@@ -78,6 +78,7 @@ function drawDad(g, pose) {
   const lift = (i) => (walking ? ((f + i) % 2) : 0);
   const legs = [[10, 0], [14, 1], [20, 1], [24, 0]];
   legs.forEach(([x, phase], i) => {
+    if (pose.arm && i === 3) return; // disco: his near front leg is up in the air (drawn by drawDiscoArm)
     const l = lift(phase);
     const fx = stretch && i >= 2 ? x + 2 : x;
     const h = 6 - l - (flying ? 2 : 0);
@@ -163,12 +164,14 @@ function drawDad(g, pose) {
 function drawDiscoArm(g, arm) {
   const r = px(g);
   if (arm === 'up') {
-    for (let i = 0; i <= 8; i++) r(24 - Math.round(i * 5 / 8), 19 - i, 3, 3, i % 4 === 2 ? 'D' : 'O'); // shoulder up to the elbow
-    r(18, -3, 3, 14, 'O'); r(18, -3, 1, 14, 'L');                           // forearm straight up, beside his ears
-    r(18, -6, 3, 3, 'K'); r(19, -9, 1, 3, 'K');                             // paw + pointing finger
+    // his near front leg lifts from the shoulder and points up, ending just above his ears
+    for (let i = 0; i <= 7; i++) r(23 - Math.round(i * 6 / 7), 21 - i, 3, 3, i % 3 === 2 ? 'D' : 'O');
+    r(17, 2, 3, 13, 'O'); r(17, 2, 1, 13, 'L');                            // behind his head, so it doesn't hide in his ears
+    r(17, -1, 3, 3, 'K'); r(18, -4, 1, 3, 'K');                            // paw + pointing finger, just above the ears
   } else if (arm === 'down') {
-    for (let i = 0; i <= 10; i++) r(26 + i, 20 + Math.round(i * 0.7), 3, 3, i % 4 === 3 ? 'D' : 'O'); // arm sweeping down and forward
-    r(37, 28, 3, 2, 'K'); r(40, 29, 2, 1, 'K');                             // paw + finger pointing at the floor
+    // the same leg swept low and forward, paw pointing at the floor
+    for (let i = 0; i <= 8; i++) r(25 + i, 21 + Math.round(i * 0.6), 3, 3, i % 4 === 3 ? 'D' : 'O');
+    r(34, 27, 3, 2, 'K'); r(37, 28, 2, 1, 'K');
   }
 }
 

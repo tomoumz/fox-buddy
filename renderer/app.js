@@ -1081,7 +1081,7 @@
     const last = beat >= DISCO.beats - 2;
     d.spin = false;
     if (last) { // big finish: paw in the air
-      dad.target = null; dad.arm = 'up'; dad.rearGoal = 0.26; dad.mouth = true; dad.eyes = 'happy';
+      dad.target = null; dad.arm = 'up'; dad.rearGoal = 0.16; dad.mouth = true; dad.eyes = 'happy';
       if (beat === DISCO.beats - 2) { dad.star = 1.4; burst('text', dad.x, GROUND - DAD.h - 60, 1, 'FAR OUT!'); burst('heart', dad.x, GROUND - DAD.h, 3); }
       return;
     }
@@ -1089,7 +1089,7 @@
       dad.target = null;
       if (b8 === 0) dad.dir = dad.x < W / 2 ? 1 : -1;
       const up = beat % 2 === 0;
-      dad.arm = up ? 'up' : 'down'; dad.rearGoal = up ? 0.22 : -0.04;
+      dad.arm = up ? 'up' : 'down'; dad.rearGoal = up ? 0.14 : -0.03;
       dad.mouth = up; dad.eyes = up ? 'happy' : 'open'; dad.wag = up ? 1 : -1;
       if (up && b8 % 4 === 0) burst('text', dad.x, GROUND - DAD.h - 70, 1, pick(L.disco.shouts));
       else if (!up) burst('note', dad.x + dad.dir * 50, GROUND - 60, 1);
@@ -1104,7 +1104,7 @@
         dad.arm = null; dad.rearGoal = 0; d.spin = true; dad.eyes = 'happy';
         if (b8 === 0) { dad.star = 1.2; dad.vy = 260; burst('text', dad.x, GROUND - DAD.h - 60, 1, 'SPIN!'); sfx.jump(); }
       } else {
-        dad.arm = b8 % 2 ? 'up' : null; dad.rearGoal = b8 % 2 ? 0.18 : 0; dad.vy = 210; dad.mouth = true;
+        dad.arm = b8 % 2 ? 'up' : null; dad.rearGoal = b8 % 2 ? 0.12 : 0; dad.vy = 210; dad.mouth = true;
         burst('note', dad.x, GROUND - 80, 1);
       }
     }

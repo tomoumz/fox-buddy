@@ -1,6 +1,6 @@
 {
-  "version": "1.8.0",
-  "file": "fox-buddy-1.8.0.tar.gz",
-  "sha256": "8111ae160e635cf85f00b40c3db0d56ee484b3b1016ea95059e883bef778261d",
-  "notes": "New: Disco night! 🪩 A mirror ball, disco lights all over your screen, and my best 70s moves 🕺"
+  "version": "1.8.1",
+  "file": "fox-buddy-1.8.1.tar.gz",
+  "sha256": "712928cc99c34af059cde1fea7d9f04c94a9e871cf7e11b912c45f85a450102c",
+  "notes": "Fix: my disco moves now use my own front paw (no more 5 legs!) and it isn't so tall 🕺"
 }
