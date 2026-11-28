@@ -1118,7 +1118,7 @@
     Disco.drawWash(ctx, W, H, beat, d.phase, d.lights);
     Disco.drawBeams(ctx, cx, cy, W, H, d.rot, beat, d.lights);
     Disco.drawSpots(ctx, W, H, d.rot, d.el, d.lights);
-    Disco.drawFloor(ctx, d.floorX, GROUND, beat, d.phase, d.lights);
+    Disco.drawFloor(ctx, W, GROUND, beat, d.phase, d.lights);
     if (d.ball > 0) Disco.drawBall(ctx, cx, cy, R, d.rot * 2.2, d.el, 0);
   }
   function blitDisco() { // Timmy in a disco pose, on his bigger canvas, tilted back for the big moves

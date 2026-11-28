@@ -105,24 +105,25 @@
   }
 
   // ---------- light-up dance floor under Timmy ----------
-  function drawFloor(ctx, cx, ground, beat, phase, amt) {
+  // The floor runs along the whole bottom of the screen (just above the dock).
+  function drawFloor(ctx, W, ground, beat, phase, amt) {
     if (amt <= 0) return;
-    const tw = 54, th = 12, n = 9, x0 = Math.round(cx - (n * tw) / 2);
+    const n = Math.max(9, Math.round(W / 54)), tw = W / n, th = 12, x0 = 0;
     ctx.save();
     for (let i = 0; i < n; i++) {
       const on = (i + beat) % 2 === 0;
       const color = COLORS[(i * 2 + beat) % COLORS.length];
       const pulse = 1 - phase * 0.5; // bright on the beat, softer after
-      const edge = 1 - Math.abs(i - (n - 1) / 2) / n; // fade out towards the sides
+      const edge = 1;
       const a = amt * edge * (on ? 0.95 * pulse : 0.35);
       // the glow rising from the tile
       const g = ctx.createLinearGradient(0, ground - th - 70, 0, ground - th);
       g.addColorStop(0, rgba(color, 0)); g.addColorStop(1, rgba(color, a * 0.35));
-      ctx.fillStyle = g; ctx.fillRect(x0 + i * tw, ground - th - 70, tw, 70);
+      ctx.fillStyle = g; ctx.fillRect(Math.round(x0 + i * tw), ground - th - 70, Math.ceil(tw), 70);
       // the tile itself
-      ctx.fillStyle = `rgba(43,27,23,${0.85 * amt * edge})`; ctx.fillRect(x0 + i * tw, ground - th, tw, th + 4);
-      ctx.fillStyle = rgba(color, a); ctx.fillRect(x0 + i * tw + 2, ground - th + 2, tw - 4, th - 2);
-      ctx.fillStyle = `rgba(255,255,255,${a * 0.6})`; ctx.fillRect(x0 + i * tw + 4, ground - th + 3, tw - 20, 2);
+      ctx.fillStyle = `rgba(43,27,23,${0.85 * amt * edge})`; ctx.fillRect(Math.round(x0 + i * tw), ground - th, Math.ceil(tw), th + 4);
+      ctx.fillStyle = rgba(color, a); ctx.fillRect(Math.round(x0 + i * tw) + 2, ground - th + 2, Math.round(tw) - 4, th - 2);
+      ctx.fillStyle = `rgba(255,255,255,${a * 0.6})`; ctx.fillRect(Math.round(x0 + i * tw) + 4, ground - th + 3, Math.round(tw) - 20, 2);
     }
     ctx.restore();
   }

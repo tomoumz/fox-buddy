@@ -1,6 +1,6 @@
 {
-  "version": "1.8.1",
-  "file": "fox-buddy-1.8.1.tar.gz",
-  "sha256": "712928cc99c34af059cde1fea7d9f04c94a9e871cf7e11b912c45f85a450102c",
-  "notes": "Fix: my disco moves now use my own front paw (no more 5 legs!) and it isn't so tall 🕺"
+  "version": "1.8.2",
+  "file": "fox-buddy-1.8.2.tar.gz",
+  "sha256": "6d59e61314e99ede3de32d96263f1bfe3324abae214b58790a3e65d73d88a344",
+  "notes": "The whole floor above your dock lights up during Disco night now 🪩"
 }
