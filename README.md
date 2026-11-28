@@ -6,7 +6,7 @@ Fire-red fur, a red bandana, and a cheeky grin.
 ## What he does
 
 - **Click Timmy for his menu**, with everything he can do in four tabs:
-  - 🎮 **Play:** Berry Catch, Fetch, Rock Paper Scissors, Chase, Dance party
+  - 🎮 **Play:** Berry Catch, Fetch, Rock Paper Scissors, Chase, Disco night
   - 💬 **Ask:** Motivate me, Creative idea, Tell a joke, Calm me down, Cheer me up, Let's talk
   - 🦊 **Timmy:** Feed a carrot, Coffee break, Do a trick, Say hi, Bedtime
   - ⚙️ **Settings:** sounds, email and message alerts, come-to-my-pointer, open at login, API key, updates, forget my memories, quit
@@ -16,6 +16,7 @@ Fire-red fur, a red bandana, and a cheeky grin.
 - **Chili Pepper visits when you miss her.** Your wife, a sweet white bunny with a little red chili-pepper clip, walks over, blows you a kiss 💋, gives you a big hug 🤗 and hops home. Call her with 🦊 Timmy tab → 💌 I miss Chili Pepper, the menu bar, or just tell Timmy "I miss my wife".
 - **His own furniture and toys.** He sits in a comfy armchair for his coffee ☕ and sleeps on a little bed with a red quilt 🛏️. When the twins visit, toys and balloons appear 🎈 (click a balloon to pop it!), and the balloons float away when the girls go home.
 - **Flies!** 🪽 Wings pop out and he flies all over your screen for a while, enjoying the view and hopping over your desktop icons ("Boing!"), then lands again. Start it from 🦊 Timmy tab → 🪽 Fly around, the menu bar, or tell him "go fly". The first time, allow "Fox Buddy wants to control Finder" so he can find your icons.
+- **Disco night! 🪩** A mirror ball drops from the top middle of your screen, coloured light beams and mirror-ball sparkles play across everything, and the floor under Timmy lights up while he does his 70s moves: point to the sky, point to the floor, the Hustle and a disco spin, to his own funky groove. It lasts about 30 seconds (press **Esc** to stop early), and you can keep clicking your apps through the lights. Start it from 🎮 Play → 🪩 Disco night, the menu bar, or tell him "let's dance".
 - **Walks to your pointer.** Rest your mouse pointer on Timmy's line for a second and he trots over to it. Switch it off in ⚙️ Settings.
 - **Talks with you like a friend.** Double-click him (or pick 💬 Let's talk) and type anything.
   With an Anthropic API key he answers in his own words and remembers things you tell him, like your name, your goals and what you love.
@@ -25,7 +26,7 @@ Fire-red fur, a red bandana, and a cheeky grin.
   - **Messages, WhatsApp, Telegram, Slack, Signal, Discord, Teams, Messenger, Outlook, Spark:** "💬 2 new messages in WhatsApp!" macOS doesn't let other apps read your chats, so for these he can say which app but not who wrote.
   - He stays quiet when he's asleep at night or your laptop is locked.
 - **Has his own little routine.** Every morning he wakes up, sits down with a steaming mug of coffee ☕, takes three slurps and powers up. During the day he gets hungry: a carrot bobs over his head and he asks you for one. Feed him from his menu (🥕 Feed Timmy) or just tell him "here's a carrot". If you forget, he eats one from his secret bandana stash, crunch crunch.
-- **Plays with you.** 🍓 Berry Catch (arcade game with a high score), 🎾 Fetch, ✊ Rock Paper Scissors, 🏃 Chase (he chases your mouse pointer), 💃 Dance party.
+- **Plays with you.** 🍓 Berry Catch (arcade game with a high score), 🎾 Fetch, ✊ Rock Paper Scissors, 🏃 Chase (he chases your mouse pointer), 🪩 Disco night.
 - **Wakes up and sleeps with you.** Good morning at 07:00, goodnight and a lullaby at 22:30. He naps when your laptop sleeps and says welcome back when you return.
 - **Looks after you.** Break and water reminders, plus little chats through the day.
 - **Lives above your dock.** Clicks pass straight through to your apps unless your pointer is on Timmy.

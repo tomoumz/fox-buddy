@@ -121,7 +121,7 @@ function buildMenu() {
         { label: '🎾 Fetch', click: () => send('command', 'game:fetch') },
         { label: '✊ Rock · Paper · Scissors', click: () => send('command', 'game:rps') },
         { label: '🏃 Chase', click: () => send('command', 'game:chase') },
-        { label: '💃 Dance party', click: () => send('command', 'game:dance') }
+        { label: '🪩 Disco night', click: () => send('command', 'game:dance') }
       ]
     },
     { type: 'separator' },
@@ -217,7 +217,7 @@ const TOOLS = [
       properties: {
         game: {
           type: 'string', enum: ['berries', 'fetch', 'rps', 'chase', 'dance'],
-          description: 'berries = Berry Catch arcade game; fetch = they throw a ball and you fetch it; rps = rock paper scissors; chase = you chase their mouse pointer; dance = dance party'
+          description: 'berries = Berry Catch arcade game; fetch = they throw a ball and you fetch it; rps = rock paper scissors; chase = you chase their mouse pointer; dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves'
         }
       },
       required: ['game'], additionalProperties: false

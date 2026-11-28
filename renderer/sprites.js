@@ -156,6 +156,22 @@ function drawDad(g, pose) {
   r(walking && f % 2 ? 25 : 26, sy + 3, 2, 2, 'W'); r(27, sy + 2, 1, 1, 'W');
 }
 
+// 🕺 Disco arm, drawn in Timmy's grid on top of drawDad (it may reach outside his
+// usual 44x34 box, so it's drawn on a bigger canvas).
+//   'up'   = arm raised, paw pointing at the sky
+//   'down' = arm swept low across the body, paw pointing at the floor
+function drawDiscoArm(g, arm) {
+  const r = px(g);
+  if (arm === 'up') {
+    for (let i = 0; i <= 8; i++) r(24 - Math.round(i * 5 / 8), 19 - i, 3, 3, i % 4 === 2 ? 'D' : 'O'); // shoulder up to the elbow
+    r(18, -3, 3, 14, 'O'); r(18, -3, 1, 14, 'L');                           // forearm straight up, beside his ears
+    r(18, -6, 3, 3, 'K'); r(19, -9, 1, 3, 'K');                             // paw + pointing finger
+  } else if (arm === 'down') {
+    for (let i = 0; i <= 10; i++) r(26 + i, 20 + Math.round(i * 0.7), 3, 3, i % 4 === 3 ? 'D' : 'O'); // arm sweeping down and forward
+    r(37, 28, 3, 2, 'K'); r(40, 29, 2, 1, 'K');                             // paw + finger pointing at the floor
+  }
+}
+
 function drawDadSleep(r, pose) {
   const b = pose.breath ? 1 : 0;
   r(9, 21 - b, 22, 11 + b, 'O');
@@ -366,4 +382,4 @@ function drawBall(g, x, y, s) {
   r(1, 0, 3, 5, '#c6f432'); r(0, 1, 5, 3, '#c6f432'); r(1, 1, 1, 3, '#ffffff'); r(3, 1, 1, 3, '#ffffff');
 }
 
-window.Sprites = { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };
+window.Sprites = { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };

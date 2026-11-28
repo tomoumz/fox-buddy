@@ -189,6 +189,12 @@ window.Lines = {
     dance: "DANCE PARTY! 🎶",
     playMenu: "Yesss! What do you want to play?"
   },
+  disco: {
+    start: ["Hit the lights! It's DISCO NIGHT! 🪩", "Look up! Here comes the mirror ball! 🪩✨", "Grab your platform shoes, baby! 🕺"],
+    hustle: ["Do the Hustle! 🕺", "Side to side, baby!", "Feel that bassline!"],
+    shouts: ["GROOVY!", "FAR OUT!", "DIG IT!", "BOOGIE!", "OUTTA SIGHT!"],
+    end: ["Whew! Was that groovy or WHAT? 🪩", "That's how we did it in '77! My paws are on fire. 🔥", "Boogie break over. Same time next Saturday night? 🕺"]
+  },
   offlineChat: [
     "I'm all ears! (To really chat, add an API key in my Settings. Meanwhile, click me for games, ideas and pep talks!)",
     "Ooh, tell me more! (Add an Anthropic API key in Settings so I can really answer. Click me for my menu!)"

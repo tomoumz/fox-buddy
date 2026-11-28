@@ -9,8 +9,9 @@
     chat: async () => ({ offline: true }),
     customFox: async () => null
   };
-  const { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
+  const { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
   const L = window.Lines;
+  const Disco = window.Disco;
 
   let cfg = await api.getConfig();
   let st = await api.getState();
@@ -46,6 +47,9 @@
   const starOff = Object.assign(document.createElement('canvas'), { width: 48, height: 48 });
   const dadG = dadOff.getContext('2d', { willReadFrequently: true });
   const starG = starOff.getContext('2d');
+  // disco poses need room above his head (paw in the air) and in front (arm)
+  const discoOff = Object.assign(document.createElement('canvas'), { width: 66, height: 60 });
+  const discoG = discoOff.getContext('2d', { willReadFrequently: true });
 
   let customImg = null;
   async function loadCustom() {
@@ -160,7 +164,7 @@
   function fitWindow(dt) {
     heightT -= dt;
     let need = 300;
-    if (flight) need = 10000; // the whole screen is his sky
+    if (flight || disco) need = 10000; // the whole screen is his sky (or his dance hall)
     for (const [, b] of bubbles) {
       if (b.speaker.flying) continue;
       const base = Math.round(H - speakerTop(b.speaker, true) + 14);
@@ -341,7 +345,7 @@
   async function menuItems(tab) {
     if (tab === 'play') return [
       ['🍓 Berry Catch', () => startGame('berries')], ['🎾 Fetch', () => startGame('fetch')], ['✊ Rock Paper Scissors', () => startGame('rps')],
-      ['🏃 Chase', () => startGame('chase')], ['💃 Dance party', () => startGame('dance')]
+      ['🏃 Chase', () => startGame('chase')], ['🪩 Disco night', () => startGame('dance')]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -849,6 +853,7 @@
     else if (!res) {
       if (/miss (my )?(wife|her)|chili/i.test(text)) return startWifeVisit();
       if (/\bfly|wings/i.test(text)) return startFlying();
+      if (/danc|disco|boogie|groov/i.test(text)) return startGame('dance');
       if (/carrot|hungry|food|eat|snack/i.test(text)) return eatCarrot(true);
       if (/play|game|bored/i.test(text)) return openPlayMenu();
       if (/motivat|lazy|procrastinat|give up|can't do/i.test(text)) return askFor('motivation');
@@ -867,6 +872,7 @@
   function endGame(silent) {
     if (!game) return;
     const g = game; game = null; hud.style.display = 'none';
+    if (g.kind === 'dance') endDisco();
     if (g.kind === 'berries') { api.blur(); }
     fetchBall = null; dad.carrying = false;
     if (mode !== 'sleep' && mode !== 'nap') mode = 'awake';
@@ -912,10 +918,10 @@
       };
     } else if (kind === 'dance') {
       mode = 'dance';
-      game = { kind, t: 5 };
-      say('dad', L.games.dance, { life: 3 });
-      sfx.dance();
-      game.onEnd = () => say('dad', 'Woo! We should start a band. "The Curly Tails."');
+      startDisco();
+      game = { kind, t: DISCO.drop + DISCO.beats * Disco.BEAT };
+      say('dad', pick(L.disco.start), { life: 3 });
+      game.onEnd = () => say('dad', pick(L.disco.end));
     }
     refreshIgnore();
   }
@@ -1020,15 +1026,111 @@
       if (game.t <= 0) endGame();
     } else if (game.kind === 'dance') {
       game.t -= dt;
-      const beat = Math.floor(game.t * 2.5);
-      if (beat !== game.beat) {
-        game.beat = beat;
-        const who = dad;
-        who.vy = 200; who.dir *= -1;
-        burst('note', who.x, GROUND - 70, 1);
-      }
+      discoDance(dt);
       if (game.t <= 0) endGame();
     }
+  }
+
+
+  // ---------- 🪩 disco night ----------
+  // The mirror ball drops from the top middle of the screen, lights play everywhere,
+  // and Timmy does his best 70s moves on a light-up floor. Esc ends it early.
+  const DISCO = { drop: 2.2, beats: 56 }; // ball drop, then 56 beats (28 s) of dancing
+  let disco = null;
+  function startDisco() {
+    if (disco && disco.stopMusic) disco.stopMusic();
+    disco = { start: performance.now(), el: 0, rot: 0, ball: 0, lights: 0, leaving: false, leaveT: 0, beat: -1, phase: 0,
+      floorX: clamp(dad.x, 270, Math.max(270, W - 270)), stopMusic: null, spinT: 0, spin: false };
+    dad.target = null; dad.arm = null; dad.rear = 0; dad.rearGoal = 0;
+    api.setHeight(10000);
+    if (cfg.sound) { try { actx = actx || new AudioContext(); disco.stopMusic = Disco.play(actx, DISCO.drop, DISCO.beats); } catch {} }
+  }
+  function endDisco() { // the lights fade, the ball goes back up
+    if (!disco || disco.leaving) return;
+    disco.leaving = true; disco.leaveT = 0;
+    if (disco.stopMusic) { disco.stopMusic(); disco.stopMusic = null; }
+    dad.arm = null; dad.rearGoal = 0; dad.target = null; dad.speed = 60; dad.mouth = false; dad.eyes = 'open';
+  }
+  function updateDisco(dt) { // the ball and lights, every frame
+    if (!disco) return;
+    const d = disco;
+    d.el = (performance.now() - d.start) / 1000;
+    d.rot = d.el * 0.9;
+    if (!d.leaving) {
+      d.ball = clamp(d.el / DISCO.drop, 0, 1);
+      d.lights = clamp((d.el - DISCO.drop + 0.4) / 0.6, 0, 1);
+    } else {
+      d.leaveT += dt;
+      d.lights = Math.max(0, d.lights - dt * 2);
+      d.ball = clamp(1 - (d.leaveT - 0.3) / 1.4, 0, 1);
+      if (d.leaveT > 1.8) disco = null;
+    }
+    dad.rear = (dad.rear || 0) + ((dad.rearGoal || 0) - (dad.rear || 0)) * Math.min(1, dt * 16);
+    if (!disco && Math.abs(dad.rear) < 0.01) dad.rear = 0;
+  }
+  function discoDance(dt) { // Timmy's choreography, synced to the music's beat
+    const d = disco;
+    if (!d || d.leaving) return;
+    if (d.el < DISCO.drop) { dad.kind = 'stand'; dad.eyes = 'open'; return; } // watching the ball come down
+    const bf = (d.el - DISCO.drop) / Disco.BEAT, beat = Math.floor(bf);
+    d.phase = bf - beat;
+    if (d.spin) { d.spinT -= dt; if (d.spinT <= 0) { d.spinT = 0.09; dad.dir *= -1; } }
+    if (beat === d.beat || beat >= DISCO.beats) return;
+    d.beat = beat;
+    const sec = Math.floor(beat / 8) % 4, b8 = beat % 8;
+    const last = beat >= DISCO.beats - 2;
+    d.spin = false;
+    if (last) { // big finish: paw in the air
+      dad.target = null; dad.arm = 'up'; dad.rearGoal = 0.26; dad.mouth = true; dad.eyes = 'happy';
+      if (beat === DISCO.beats - 2) { dad.star = 1.4; burst('text', dad.x, GROUND - DAD.h - 60, 1, 'FAR OUT!'); burst('heart', dad.x, GROUND - DAD.h, 3); }
+      return;
+    }
+    if (sec === 0 || sec === 2) { // the classic: point to the sky, point to the floor
+      dad.target = null;
+      if (b8 === 0) dad.dir = dad.x < W / 2 ? 1 : -1;
+      const up = beat % 2 === 0;
+      dad.arm = up ? 'up' : 'down'; dad.rearGoal = up ? 0.22 : -0.04;
+      dad.mouth = up; dad.eyes = up ? 'happy' : 'open'; dad.wag = up ? 1 : -1;
+      if (up && b8 % 4 === 0) burst('text', dad.x, GROUND - DAD.h - 70, 1, pick(L.disco.shouts));
+      else if (!up) burst('note', dad.x + dad.dir * 50, GROUND - 60, 1);
+    } else if (sec === 1) { // the Hustle: step side to side, hop on the beat
+      dad.arm = null; dad.rearGoal = 0; dad.mouth = false; dad.eyes = 'happy';
+      dad.target = clamp(d.floorX + (Math.floor(beat / 2) % 2 ? 70 : -70), 50, W - 50); dad.speed = 230;
+      dad.vy = 130;
+      if (b8 === 0) say('dad', pick(L.disco.hustle), { life: 2.5 });
+    } else { // spin, then clap-hops with a paw in the air
+      dad.target = null;
+      if (b8 < 4) {
+        dad.arm = null; dad.rearGoal = 0; d.spin = true; dad.eyes = 'happy';
+        if (b8 === 0) { dad.star = 1.2; dad.vy = 260; burst('text', dad.x, GROUND - DAD.h - 60, 1, 'SPIN!'); sfx.jump(); }
+      } else {
+        dad.arm = b8 % 2 ? 'up' : null; dad.rearGoal = b8 % 2 ? 0.18 : 0; dad.vy = 210; dad.mouth = true;
+        burst('note', dad.x, GROUND - 80, 1);
+      }
+    }
+  }
+  function drawDiscoBack() {
+    if (!disco) return;
+    const d = disco, beat = Math.max(0, d.beat), R = Math.round(clamp(Math.min(W, H) * 0.045, 34, 56));
+    const rest = Math.min(H * 0.2, 200);
+    const e = d.leaving ? d.ball * d.ball : 1 - Math.pow(1 - d.ball, 3) * Math.cos(d.ball * 4); // falls in with a little bounce
+    const cy = -R - 30 + (rest + R + 30) * e, cx = W / 2;
+    Disco.drawWash(ctx, W, H, beat, d.phase, d.lights);
+    Disco.drawBeams(ctx, cx, cy, W, H, d.rot, beat, d.lights);
+    Disco.drawSpots(ctx, W, H, d.rot, d.el, d.lights);
+    Disco.drawFloor(ctx, d.floorX, GROUND, beat, d.phase, d.lights);
+    if (d.ball > 0) Disco.drawBall(ctx, cx, cy, R, d.rot * 2.2, d.el, 0);
+  }
+  function blitDisco() { // Timmy in a disco pose, on his bigger canvas, tilted back for the big moves
+    discoG.setTransform(1, 0, 0, 1, 0, 0); discoG.clearRect(0, 0, 66, 60);
+    discoG.setTransform(1, 0, 0, 1, 1, 25); drawDad(discoG, dad); drawDiscoArm(discoG, dad.arm);
+    discoG.setTransform(1, 0, 0, 1, 0, 0); outline(discoG, 66, 60);
+    const x = Math.round(dad.x - DAD.w / 2), y = Math.round(GROUND - 60 * S - dad.jump - dad.lift);
+    ctx.save();
+    if (dad.dir < 0) { ctx.translate(x + DAD.w, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+    if (dad.rear) { const px = 14 * S, py = 59 * S; ctx.translate(px, py); ctx.rotate(-dad.rear); ctx.translate(-px, -py); }
+    ctx.drawImage(discoOff, 0, 0, 66 * S, 60 * S);
+    ctx.restore();
   }
 
   // ---------- commands from the tray / right-click menu ----------
@@ -1224,6 +1326,7 @@
       ctx.restore(); ctx.imageSmoothingEnabled = false;
       return;
     }
+    if (dad.arm || Math.abs(dad.rear || 0) > 0.01) return blitDisco();
     blit(dadOff, dadG, drawDad, dad, dad.x, DAD.w, DAD.h, dad.jump + dad.lift, dad.dir);
   }
   function render() {
@@ -1233,6 +1336,7 @@
       const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,120,160,0)'); g.addColorStop(1, `rgba(255,120,160,${a})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
+    drawDiscoBack();
     drawFurnitureBack();
     kits.forEach((k) => { shadow(k.x, KIT.w * 0.6, k.jump); blit(kitOff, kitG, drawKit, k, k.x, KIT.w, KIT.h, k.jump, k.dir); });
     if (wife) { shadow(wife.x, BUN.w * 0.55, wife.jump); blit(bunOff, bunG, drawBunny, wife, wife.x, BUN.w, BUN.h, wife.jump, wife.dir); }
@@ -1278,6 +1382,7 @@
     if (wife) { const keep = wife.kind; move(wife, dt); if (keep === 'kiss' || keep === 'hug') wife.kind = keep; }
     updateWife(dt);
     updateFlight(dt);
+    updateDisco(dt);
     updateFurniture(dt);
     if (dad.kind === 'sleep') { zT -= dt; if (zT <= 0) { zT = 1.6; burst('z', dad.x + 30, GROUND - 55, 1); } }
     for (const p of particles) { p.t += dt; p.x += p.vx * dt * (p.kind === 'z' ? 0.5 : 1); p.y += p.vy * dt; if (p.kind === 'z') p.x += Math.sin(p.t * 3) * 0.4; if (p.kind === 'confetti') p.vy += 260 * dt; }
