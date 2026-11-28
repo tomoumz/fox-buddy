@@ -7,7 +7,8 @@
     getConfig: async () => ({ foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ hiScore: 0, lastMorning: '' }),
     chat: async () => ({ offline: true }),
-    customFox: async () => null
+    customFox: async () => null,
+    discoMusic: async () => (window.__discoSong || null)
   };
   const { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
   const L = window.Lines;
@@ -365,8 +366,10 @@
       [`📧 Email alerts: ${onoff(p.notifyEmail)}`, toggle('toggle:email')],
       [`💬 Message alerts: ${onoff(p.notifyMessages)}`, toggle('toggle:messages')],
       [`🐾 Come to my pointer: ${onoff(p.followPointer)}`, toggle('toggle:follow')],
-      [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')]
+      [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
+      [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')]
     ];
+    if (p.discoMusic) items.push(["🎶 Back to Timmy's groove", toggle('disco-music:reset')]);
     if (p.openAtLogin !== null) items.push([`🚀 Open at login: ${onoff(p.openAtLogin)}`, toggle('toggle:login')]);
     items.push(p.hasKey ? ['🔑 Change API key', openKeyPrompt] : ['🔑 Add API key', openKeyPrompt]);
     if (p.hasKey) items.push(['🗝️ Remove API key', async () => { await api.prefAction('remove-key'); }]);
@@ -919,7 +922,7 @@
     } else if (kind === 'dance') {
       mode = 'dance';
       startDisco();
-      game = { kind, t: DISCO.drop + DISCO.beats * Disco.BEAT };
+      game = { kind, t: 120 }; // the dance itself ends the night after its last beat
       say('dad', pick(L.disco.start), { life: 3 });
       game.onEnd = () => say('dad', pick(L.disco.end));
     }
@@ -1026,8 +1029,7 @@
       if (game.t <= 0) endGame();
     } else if (game.kind === 'dance') {
       game.t -= dt;
-      discoDance(dt);
-      if (game.t <= 0) endGame();
+      if (discoDance(dt) || game.t <= 0) endGame();
     }
   }
 
@@ -1039,11 +1041,79 @@
   let disco = null;
   function startDisco() {
     if (disco && disco.stopMusic) disco.stopMusic();
+    // the beat clock: beat n lands at musicAt + first + n * beatLen seconds after the night starts
     disco = { start: performance.now(), el: 0, rot: 0, ball: 0, lights: 0, leaving: false, leaveT: 0, beat: -1, phase: 0,
-      floorX: clamp(dad.x, 270, Math.max(270, W - 270)), stopMusic: null, spinT: 0, spin: false };
+      floorX: clamp(dad.x, 270, Math.max(270, W - 270)), stopMusic: null, spinT: 0, spin: false,
+      musicAt: DISCO.drop, first: 0, beatLen: Disco.BEAT, ready: false };
     dad.target = null; dad.arm = null; dad.rear = 0; dad.rearGoal = 0;
     api.setHeight(10000);
-    if (cfg.sound) { try { actx = actx || new AudioContext(); disco.stopMusic = Disco.play(actx, DISCO.drop, DISCO.beats); } catch {} }
+    startDiscoMusic(disco);
+  }
+  // Your own song (picked in ⚙️ Settings) if there is one, otherwise Timmy's groove.
+  const songCache = { bytes: null, buf: null, beat: null };
+  async function startDiscoMusic(d) {
+    const own = cfg.sound && cfg.discoMusic ? await loadSong() : null;
+    if (disco !== d || d.leaving) return;
+    if (own) {
+      try {
+        const now = (performance.now() - d.start) / 1000;
+        const wait = Math.max(0.05, DISCO.drop - now);
+        const src = actx.createBufferSource(), g = actx.createGain();
+        src.buffer = own.buf; src.connect(g).connect(actx.destination);
+        const t0 = actx.currentTime + wait;
+        g.gain.setValueAtTime(0.9, t0); src.start(t0);
+        d.musicAt = now + wait; d.first = own.beat.first; d.beatLen = own.beat.beatLen;
+        d.stopMusic = () => { const n = actx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value, n); g.gain.linearRampToValueAtTime(0.0001, n + 1.5); setTimeout(() => { try { src.stop(); } catch {} }, 1700); };
+        d.ready = true;
+        return;
+      } catch {}
+    }
+    if (cfg.sound) { try { actx = actx || new AudioContext(); d.stopMusic = Disco.play(actx, Math.max(0.05, DISCO.drop - (performance.now() - d.start) / 1000), DISCO.beats + 4); } catch {} }
+    d.ready = true;
+  }
+  async function loadSong() {
+    try {
+      actx = actx || new AudioContext();
+      const bytes = await api.discoMusic();
+      if (!bytes) return null;
+      const key = cfg.discoMusic;
+      if (songCache.key !== key) {
+        const ab = bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes;
+        songCache.buf = await actx.decodeAudioData(ab);
+        songCache.beat = findBeat(songCache.buf);
+        songCache.key = key;
+      }
+      return songCache;
+    } catch { return null; }
+  }
+  // Finds a song's tempo and where its first beat lands, by listening for the kick drum.
+  function findBeat(buf) {
+    const sr = buf.sampleRate, hop = Math.round(sr / 200), fps = sr / hop; // ~5 ms frames
+    const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c));
+    const len = Math.min(buf.length, sr * 45);
+    const a = Math.exp(-2 * Math.PI * 180 / sr); // keep the low end: kick + bass
+    let lp = 0, e = 0, k = 0;
+    const env = [];
+    for (let i = 0; i < len; i++) {
+      let v = 0; for (const ch of chans) v += ch[i]; v /= chans.length;
+      lp = (1 - a) * v + a * lp; e += lp * lp;
+      if (++k === hop) { env.push(Math.sqrt(e / hop)); e = 0; k = 0; }
+    }
+    const raw = env.map((v, i) => (i ? Math.max(0, v - env[i - 1]) : 0)); // how much louder each moment got
+    const on = raw.map((v, i) => 0.25 * (raw[i - 1] || 0) + 0.5 * v + 0.25 * (raw[i + 1] || 0));
+    const at = (x) => { const j = Math.floor(x), f = x - j; return on[j] * (1 - f) + (on[j + 1] || 0) * f; };
+    const score = (L, ph) => { let s = 0, n = 0; for (let x = ph; x < on.length - 2; x += L) { s += at(x); n++; } return s / Math.max(1, n); };
+    let best = { s: -1, L: 100, ph: 0 };
+    for (let bpm = 84; bpm <= 152; bpm += 0.25) { // most dance music lives here
+      const L = fps * 60 / bpm;
+      for (let ph = 0; ph < L; ph += 2) { const sc = score(L, ph); if (sc > best.s) best = { s: sc, L, ph }; }
+    }
+    const bpm0 = fps * 60 / best.L, ph0 = best.ph; // finer pass around the winner, so the beat stays locked for the whole night
+    for (let bpm = bpm0 - 0.4; bpm <= bpm0 + 0.4; bpm += 0.02) {
+      const L = fps * 60 / bpm;
+      for (let ph = Math.max(0, ph0 - 3); ph <= ph0 + 3; ph += 0.25) { const sc = score(L, ph); if (sc > best.s) best = { s: sc, L, ph }; }
+    }
+    return { beatLen: best.L / fps, first: best.ph / fps };
   }
   function endDisco() { // the lights fade, the ball goes back up
     if (!disco || disco.leaving) return;
@@ -1070,12 +1140,13 @@
   }
   function discoDance(dt) { // Timmy's choreography, synced to the music's beat
     const d = disco;
-    if (!d || d.leaving) return;
-    if (d.el < DISCO.drop) { dad.kind = 'stand'; dad.eyes = 'open'; return; } // watching the ball come down
-    const bf = (d.el - DISCO.drop) / Disco.BEAT, beat = Math.floor(bf);
+    if (!d || d.leaving) return false;
+    if (!d.ready || d.el < d.musicAt + d.first) { dad.kind = 'stand'; dad.eyes = 'open'; return false; } // watching the ball come down
+    const bf = (d.el - d.musicAt - d.first) / d.beatLen, beat = Math.floor(bf);
+    if (beat >= DISCO.beats) return true; // that's the night
     d.phase = bf - beat;
     if (d.spin) { d.spinT -= dt; if (d.spinT <= 0) { d.spinT = 0.09; dad.dir *= -1; } }
-    if (beat === d.beat || beat >= DISCO.beats) return;
+    if (beat === d.beat) return false;
     d.beat = beat;
     const sec = Math.floor(beat / 8) % 4, b8 = beat % 8;
     const last = beat >= DISCO.beats - 2;
@@ -1403,5 +1474,5 @@
   // preview hook (used only for screenshots in a browser)
   window.__foxBall = () => fetchBall; // for automated tests
   window.__foxFlight = () => flight;
-  window.__fox = { props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
+  window.__fox = { findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

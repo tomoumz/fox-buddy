@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('fox', {
   setState: (patch) => ipcRenderer.send('set-state', patch),
   chat: (text, ctx) => ipcRenderer.invoke('chat', text, ctx),
   customFox: () => ipcRenderer.invoke('custom-fox'),
+  discoMusic: () => ipcRenderer.invoke('disco-music'),
   contextMenu: () => ipcRenderer.send('context-menu'),
   openApp: (name) => ipcRenderer.send('open-app', name),
   openPrivacy: () => ipcRenderer.send('open-privacy'),

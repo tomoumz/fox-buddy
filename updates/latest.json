@@ -1,6 +1,6 @@
 {
-  "version": "1.8.2",
-  "file": "fox-buddy-1.8.2.tar.gz",
-  "sha256": "6d59e61314e99ede3de32d96263f1bfe3324abae214b58790a3e65d73d88a344",
-  "notes": "The whole floor above your dock lights up during Disco night now 🪩"
+  "version": "1.9.0",
+  "file": "fox-buddy-1.9.0.tar.gz",
+  "sha256": "b6502d0723a460a4ac3266d08a3208822ea042df2446ea914c479e21bf987b5e",
+  "notes": "Disco night with YOUR song! 🪩 Pick a music file in ⚙️ Settings and I'll dance to its beat 🕺"
 }
