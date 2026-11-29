@@ -503,6 +503,7 @@ async function checkBadges() {
   }
 }
 
+// Only called when the user switches Message alerts on, never at launch.
 function askAccessibility() {
   if (IS_MAC && !systemPreferences.isTrustedAccessibilityClient(false)) {
     systemPreferences.isTrustedAccessibilityClient(true); // shows the macOS permission prompt
@@ -512,7 +513,8 @@ function askAccessibility() {
 
 function startWatchers() {
   if (!IS_MAC) return;
-  if (config.notifyMessages) askAccessibility();
+  // No permission prompt at startup: macOS would show it on every launch until it's granted.
+  // Timmy only asks when you switch 💬 Message alerts on yourself; until then badge checks just skip.
   let busy = false; // never start a check while the previous one is still running
   const tick = async () => {
     if (busy) return;

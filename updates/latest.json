@@ -1,6 +1,6 @@
 {
-  "version": "1.9.0",
-  "file": "fox-buddy-1.9.0.tar.gz",
-  "sha256": "b6502d0723a460a4ac3266d08a3208822ea042df2446ea914c479e21bf987b5e",
-  "notes": "Disco night with YOUR song! 🪩 Pick a music file in ⚙️ Settings and I'll dance to its beat 🕺"
+  "version": "1.9.1",
+  "file": "fox-buddy-1.9.1.tar.gz",
+  "sha256": "cfa4438bf8491b1937a74a9c0d0a7372fbb878353f938603562bf67973ae7499",
+  "notes": "No more permission pop-up every time I start 🦊 I'll only ask when you switch on Message alerts."
 }
