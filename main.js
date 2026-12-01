@@ -639,6 +639,7 @@ ipcMain.on('set-state', (_e, patch) => {
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
 ipcMain.handle('install-update', () => installUpdate());
+ipcMain.on('log-error', (_e, msg) => logError(new Error('renderer: ' + msg)));
 ipcMain.handle('desktop-icons', () => desktopIcons());
 ipcMain.on('set-height', (_e, h) => {
   const next = Math.max(STRIP_HEIGHT, Math.min(5000, Math.round(Number(h) || STRIP_HEIGHT))); // placeWindow caps it at the screen height

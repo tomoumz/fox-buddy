@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('fox', {
   hasApiKey: () => ipcRenderer.invoke('has-api-key'),
   openKeyPage: () => ipcRenderer.send('open-key-page'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
+  logError: (msg) => ipcRenderer.send('log-error', String(msg).slice(0, 2000)),
   desktopIcons: () => ipcRenderer.invoke('desktop-icons'),
   setHeight: (h) => ipcRenderer.send('set-height', h),
   getPrefs: () => ipcRenderer.invoke('get-prefs'),

@@ -1,6 +1,6 @@
 {
-  "version": "1.12.0",
-  "file": "fox-buddy-1.12.0.tar.gz",
-  "sha256": "7bf3bd66b797d3bcfc8ca9a6a9ba2ff504df5a1338763e15f2fb112b7f1fa1f7",
-  "notes": "🌟 Golden carrots give you a MACHINE GUN for 10 seconds, and the Boss Carrot now throws mini carrots! The plane game lives in the Play tab."
+  "version": "1.12.1",
+  "file": "fox-buddy-1.12.1.tar.gz",
+  "sha256": "73a5ea73dcfa7031e971e14f3c0d3bdfdc8f330712770910b99c1868e6bdd145",
+  "notes": "More golden carrots (machine gun every few seconds!) and a safety net so the game's sky can never get stuck on your screen."
 }

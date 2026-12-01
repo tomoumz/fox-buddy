@@ -2,7 +2,7 @@
 (async () => {
   // When opened in a plain browser (for previews) there is no Electron bridge.
   const api = window.fox || {
-    setIgnoreMouse() {}, focus() {}, blur() {}, contextMenu() {}, setState() {}, openApp() {}, openPrivacy() {}, openKeyPage() {}, installUpdate: async () => ({ ok: false }), desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => ({ sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
+    setIgnoreMouse() {}, focus() {}, blur() {}, contextMenu() {}, setState() {}, openApp() {}, openPrivacy() {}, openKeyPage() {}, installUpdate: async () => ({ ok: false }), logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => ({ sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
     on(ch, fn) { (window.__foxHandlers = window.__foxHandlers || {})[ch] = fn; },
     getConfig: async () => ({ foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ hiScore: 0, lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
@@ -16,6 +16,9 @@
 
   let cfg = await api.getConfig();
   let st = await api.getState();
+
+  window.addEventListener('error', (e) => { try { api.logError(String(e.error && e.error.stack || e.message)); } catch {} });
+  window.addEventListener('unhandledrejection', (e) => { try { api.logError('promise: ' + String(e.reason && e.reason.stack || e.reason)); } catch {} });
 
   // ---------- canvas ----------
   const canvas = document.getElementById('c');
@@ -792,7 +795,7 @@
     if (!f.banner && !f.nextLevelT && f.wave > 0) {
       f.goldT -= dt;
       if (f.goldT <= 0 && !f.carrots.some((c) => c.golden)) {
-        f.goldT = rand(16, 26);
+        f.goldT = rand(5, 8); // a golden carrot every 5-8 seconds
         const y = rand(90, H - 220);
         f.carrots.push({ x: W + 40, y, y0: y, vx: -(LS.speed * 1.7 + 120), ph: 0, amp: 45, hp: 1, max: 1, golden: true, big: false, frame: 0, ft: 0, shootT: 99 });
         tone(1568, 0.08, { type: 'sine', vol: 0.04 }); tone(2093, 0.12, { type: 'sine', vol: 0.04, when: 0.08 });
@@ -880,7 +883,7 @@
     const f = flight;
     setPhase('battle');
     if (!f.cover.length) spawnCover();
-    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(10, 18);
+    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(2, 4);
     const sv = fresh ? null : f.resume;
     f.score = sv ? sv.score : 0; f.lives = sv ? sv.lives : 3; f.splat = 0;
     f.resume = null;
@@ -1844,7 +1847,16 @@
 
   // ---------- loop ----------
   let last = performance.now(), zT = 0;
+  let lastErrAt = 0;
   function frame(t) {
+    requestAnimationFrame(frame); // schedule first, so one error can never freeze Timmy (or leave the game's sky on screen)
+    try { frameBody(t); }
+    catch (err) {
+      if (performance.now() - lastErrAt > 5000) { lastErrAt = performance.now(); try { api.logError(String(err && err.stack || err)); } catch {} }
+      if (flight && !flight.panel && flight.phase === 'battle') { try { leaveBattle(); } catch {} } // get out of the game cleanly
+    }
+  }
+  function frameBody(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     think(dt);
     updateGame(dt);
@@ -1860,7 +1872,6 @@
     updateBubbles(dt);
     fitWindow(dt);
     render();
-    requestAnimationFrame(frame);
   }
 
   // ---------- start ----------
