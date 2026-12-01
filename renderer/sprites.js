@@ -19,6 +19,11 @@ const PAL = {
   G: '#3a9d23',   // carrot leaves
   Cf: '#5b3416',  // coffee
   Wg: '#c9dcf5',  // wing feather shading
+  jk: '#a8231f', jk2: '#7d1714',   // aviator: red bomber jacket
+  hel: '#6b3e1f', hel2: '#8a5530', // leather helmet
+  brass: '#d4a017', glass: '#bfe3f5',
+  scarf: '#f3ead6', scarf2: '#d9ccb0',
+  pants: '#c9a27a', boot: '#5a3418',
   Mg: '#2ec4b6',  // mug stripe
   Y2: '#ffe27a'
 };
@@ -82,8 +87,9 @@ function drawDad(g, pose) {
     const l = lift(phase);
     const fx = stretch && i >= 2 ? x + 2 : x;
     const h = 6 - l - (flying ? 2 : 0);
-    r(fx, 26, 3, h, i < 2 ? 'D' : 'O');
-    r(fx, 26 + h - 2, 3, 2, 'K');
+    r(fx, 26, 3, h, pose.aviator ? 'pants' : i < 2 ? 'D' : 'O');
+    r(fx, 26 + h - 2, 3, 2, pose.aviator ? 'boot' : 'K');
+    if (pose.aviator) r(fx - (i >= 2 ? 0 : 0), 26 + h - 1, 4, 1, 'boot');
   });
 
   // body
@@ -91,6 +97,10 @@ function drawDad(g, pose) {
   r(11, 17 + b, 13, 1, 'L');
   r(10, 25 + b, 15, 1, 'D');
   r(14, 22 + b, 10, 3, 'C');
+  if (pose.aviator) { // red bomber jacket with a gold zip, pockets and knitted cuffs
+    r(10, 17 + b, 16, 8, 'jk'); r(10, 24 + b, 16, 2, 'jk2'); r(23, 18 + b, 1, 6, 'brass');
+    r(13, 20 + b, 4, 3, 'jk2'); r(14, 20 + b, 2, 1, 'brass'); r(18, 20 + b, 4, 3, 'jk2');
+  }
   }
 
   const hy = (stretch ? 4 : 0) + (sit ? 3 : 0) + b;
@@ -149,8 +159,18 @@ function drawDad(g, pose) {
       r(4, 12, 10, 1, 'Wg'); r(9, 14, 8, 1, 'Wg'); r(2, 11, 3, 1, 'Wg');
     }
   }
-  // red bandana with white knot
   const sy = 17 + hy - (stretch ? 2 : 0);
+  if (pose.aviator) {
+    // leather flying helmet with brass goggles on the forehead, ears poking out
+    r(21, 6 + hy, 12, 3, 'hel'); r(22, 6 + hy, 10, 1, 'hel2'); r(21, 9 + hy, 3, 6, 'hel'); r(22, 14 + hy, 2, 2, 'brass');
+    r(23, 4 + hy, 4, 3, 'brass'); r(28, 4 + hy, 4, 3, 'brass'); r(24, 5 + hy, 2, 1, 'glass'); r(29, 5 + hy, 2, 1, 'glass'); r(27, 5 + hy, 1, 1, 'brass');
+    // cream scarf, its ends flapping behind him
+    const fl = (f + (pose.breath ? 1 : 0)) % 2;
+    r(20, sy, 9, 3, 'scarf'); r(20, sy + 2, 9, 1, 'scarf2');
+    r(13, sy - 1 + fl, 8, 2, 'scarf'); r(9, sy + 1 - fl, 5, 2, 'scarf'); r(9, sy + 2 - fl, 4, 1, 'scarf2');
+    return;
+  }
+  // red bandana with white knot
   r(20, sy, 9, 3, 'B');
   r(20, sy + 1, 9, 1, 'K');
   r(21, sy, 2, 1, 'L');
@@ -291,6 +311,63 @@ function drawLips(g, x, y, s, color = '#e0254a') {
   rr(0, 3, 10, 1, '#9e1030'); rr(1, 4, 8, 2, color); rr(3, 6, 4, 1, color); rr(2, 4, 2, 1, '#ff7a90');
 }
 
+// ---------------- THE PLANE ✈️ (content grid 70 x 37) ----------------
+// A vintage blue-and-cream propeller plane, facing right, with Captain Timmy
+// (leather helmet, brass goggles, flapping cream scarf, red jacket) in the cockpit.
+const PLANEPAL = { body: '#2f6f8f', body2: '#235670', body3: '#4f8fae', cream: '#efe6d2', cream2: '#d6c9ad', dark: '#3a3a46',
+  prop: '#5a5a66', blur: '#d8d8e0', cu: '#b87333', lea: '#6b3e1f', lea2: '#8a5530' };
+function drawPlane(g, pose) {
+  const r = (x, y, w, h, c) => { g.fillStyle = PLANEPAL[c] || PAL[c] || c; g.fillRect(x, y, w, h); };
+  const f = pose.frame || 0;
+  // scarf streaming behind the cockpit
+  const sw = f % 2;
+  r(27, 12, 5, 2, 'scarf'); r(23, 11 + sw, 5, 2, 'scarf'); r(19, 12 - sw, 5, 2, 'scarf'); r(16, 11 + sw, 4, 1, 'scarf2'); // short wavy streamer
+  // tail fin + stabiliser
+  r(5, 7, 8, 12, 'body'); r(5, 7, 8, 3, 'cream'); r(4, 9, 1, 8, 'body2');
+  r(1, 20, 14, 3, 'body2'); r(1, 20, 4, 3, 'cream');
+  // fuselage with rivets
+  r(8, 17, 46, 10, 'body'); r(10, 16, 40, 1, 'body3'); r(8, 25, 46, 2, 'body2'); r(12, 18, 36, 1, 'body3');
+  for (let x = 14; x < 50; x += 6) { r(x, 21, 1, 1, 'body3'); r(x + 3, 24, 1, 1, 'body3'); }
+  // Captain Timmy
+  if (pose.pilot) {
+    r(31, 12, 11, 3, 'jk');                                                    // jacket shoulders
+    r(32, 4, 11, 10, 'O');                                                     // head
+    r(32, 1, 3, 4, 'O'); r(33, 2, 1, 2, 'C'); r(38, 0, 3, 5, 'O'); r(39, 1, 1, 3, 'C'); // ears
+    r(31, 3, 11, 4, 'hel'); r(32, 3, 9, 1, 'hel2'); r(31, 7, 3, 6, 'hel'); r(32, 12, 2, 2, 'brass'); // helmet + strap
+    r(33, 2, 3, 3, 'brass'); r(37, 2, 3, 3, 'brass'); r(34, 3, 1, 1, 'glass'); r(38, 3, 1, 1, 'glass'); // goggles
+    r(39, 8, 7, 5, 'C'); r(41, 7, 4, 1, 'O'); r(45, 8, 2, 2, 'K');              // muzzle + nose
+    if (pose.happy) { r(37, 8, 1, 1, 'K'); r(38, 7, 1, 1, 'K'); r(39, 8, 1, 1, 'K'); } else { r(37, 7, 2, 2, 'W'); r(38, 8, 1, 1, 'K'); }
+    r(36, 6, 3, 1, 'K');                                                       // cocky brow
+    r(40, 11, 1, 1, 'K'); r(41, 12, 3, 1, 'K');                                // grin
+    r(33, 13, 9, 2, 'scarf');                                                  // scarf around his neck
+  }
+  // cockpit rim + windscreen
+  r(28, 14, 18, 3, 'lea'); r(28, 14, 18, 1, 'lea2');
+  r(46, 9, 2, 8, 'glass'); r(45, 12, 1, 5, 'glass');
+  // cream nose cowl, copper exhausts, spinner
+  r(50, 15, 10, 13, 'cream'); r(50, 15, 10, 1, 'cream2'); r(51, 26, 9, 2, 'cream2');
+  r(52, 21, 3, 2, 'cu'); r(56, 21, 3, 2, 'cu');
+  r(60, 18, 4, 7, 'dark');
+  // propeller: still blade, or a spinning blur
+  if (!pose.spin) { r(63, 5, 3, 31, 'prop'); r(63, 5, 3, 3, 'cream'); r(63, 33, 3, 3, 'cream'); }
+  else if (f % 2) { r(64, 6, 1, 29, 'blur'); r(63, 15, 3, 12, 'prop'); }
+  else { r(64, 9, 1, 23, 'blur'); r(63, 6, 3, 4, 'prop'); r(63, 31, 3, 4, 'prop'); }
+  // wing
+  r(24, 25, 26, 4, 'body2'); r(26, 29, 22, 2, 'body2'); r(44, 25, 6, 6, 'cream');
+  // landing gear when on the ground
+  if (pose.gear) { r(31, 31, 2, 3, 'dark'); r(29, 33, 6, 4, 'dark'); r(30, 34, 4, 2, 'prop'); r(9, 27, 2, 4, 'dark'); r(8, 30, 4, 3, 'dark'); }
+}
+// enemy carrot 🥕 (grid 22 x 11), flying left, grumpy, leafy "propeller" at the back
+function drawEnemyCarrot(g, pose) {
+  const r = (x, y, w, h, c) => { g.fillStyle = PAL[c] || c; g.fillRect(x, y, w, h); };
+  const f = pose.frame || 0;
+  r(0, 5, 2, 2, 'R'); r(2, 4, 3, 4, 'R'); r(5, 3, 11, 6, 'R'); r(6, 2, 9, 1, 'R'); r(6, 9, 9, 1, 'R');
+  r(8, 3, 1, 6, 'R2'); r(12, 3, 1, 6, 'R2'); r(4, 6, 2, 1, 'R2');
+  r(9, 4, 3, 3, 'W'); r(9, 5, 2, 2, 'K'); r(8, 3, 4, 1, 'K');                  // grumpy eye + brow
+  if (f % 2) { r(16, 1, 5, 2, 'G'); r(16, 5, 6, 2, 'G'); r(16, 9, 5, 2, 'G'); }  // whirring leaves
+  else { r(16, 2, 4, 2, 'G'); r(16, 5, 5, 2, 'G'); r(16, 8, 4, 2, 'G'); r(20, 4, 2, 4, 'G'); }
+}
+
 // ---------------- FURNITURE & TOYS ----------------
 const PROPPAL = {
   ch: '#3f6fb5', ch2: '#2d528a', ch3: '#5a8be0', wd: '#8a5a2b', wd2: '#6b4220',
@@ -385,4 +462,4 @@ function drawBall(g, x, y, s) {
   r(1, 0, 3, 5, '#c6f432'); r(0, 1, 5, 3, '#c6f432'); r(1, 1, 1, 3, '#ffffff'); r(3, 1, 1, 3, '#ffffff');
 }
 
-window.Sprites = { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };
+window.Sprites = { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };

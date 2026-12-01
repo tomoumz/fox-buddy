@@ -112,7 +112,7 @@ function buildMenu() {
     { label: `💬 Talk to ${n}…`, click: () => send('command', 'chat') },
     { label: `🥕 Give ${n} a carrot`, click: () => send('command', 'feed') },
     { label: '☕ Coffee break', click: () => send('command', 'coffee') },
-    { label: '🪽 Fly around the screen', click: () => send('command', 'fly') },
+    { label: '✈️ Fly the plane (carrot mission!)', click: () => send('command', 'fly') },
     { label: `💌 I miss ${config.wifeName || 'Chili Pepper'}`, click: () => send('command', 'wife') },
     { label: `👧 Call ${(config.twins || ['Sussie', 'Mimi']).join(' & ')}`, click: () => send('command', 'twins') },
     { label: '✨ Do a trick', click: () => send('command', 'trick') },
@@ -232,7 +232,7 @@ const TOOLS = [
   },
   {
     name: 'fly_around',
-    description: 'Grow wings and fly all over the screen for a while, enjoying the view and hopping over the desktop icons, then land again. Use it when your friend asks you to fly, or when you both feel like it.',
+    description: 'Suit up as Captain Timmy (leather helmet, goggles, scarf, red bomber jacket), jump into your blue vintage plane, fly through the clouds over the whole screen, and fight a squadron of flying carrots together with your friend (they steer and shoot), then land. Use it when your friend wants to fly, play a shooting game, or go on a mission.',
     strict: true,
     input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false }
   },
@@ -314,7 +314,7 @@ function runTools(content, actions) {
   for (const block of content) {
     if (block.type !== 'tool_use') continue;
     let out = 'ok';
-    if (block.name === 'fly_around') { actions.push({ type: 'fly' }); out = 'Your wings pop out and you take off!'; }
+    if (block.name === 'fly_around') { actions.push({ type: 'fly' }); out = 'Your plane appears and you suit up for the mission!'; }
     else if (block.name === 'call_wife') { actions.push({ type: 'wife' }); out = 'She is hopping over right now with a kiss and a hug.'; }
     else if (block.name === 'call_twins') { actions.push({ type: 'twins' }); out = 'They are running over right now!'; }
     else if (block.name === 'eat_carrot') { actions.push({ type: 'eat' }); out = 'You are munching the carrot now.'; }

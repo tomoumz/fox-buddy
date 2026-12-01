@@ -66,6 +66,21 @@ window.Lines = {
     "Ooh, a visitor! What do you need?"
   ],
 
+  plane: {
+    appear: ["Ooh! Is that... MY plane?! ✈️", "Wait for it... ✈️"],
+    suit: ["Captain Timmy, reporting for duty! ✈️", "Goggles: on. Scarf: fabulous. Let's fly! ✈️"],
+    board: ["All aboard Fox Air! 🛫", "Hop in! *boing*"],
+    takeoff: ["Here we gooo! 🛫", "Hold on to your ears! 🛫", "Up, up and awaaay!"],
+    cruise: ["Look at those clouds! ☁️", "What a view, {you}! 🌤️", "Smooth skies today!", "I can see your whole screen from up here!", "Wind in my ears! 🌬️"],
+    alert: "🥕 CARROT SQUADRON INCOMING! Move your mouse to steer, click to shoot!",
+    moreWaves: ["More carrots! 🥕🥕🥕", "Here comes another wave!", "They brought friends! 😆"],
+    battle: ["Fire! 🔥", "Nice shot, {you}!", "They're everywhere! 😆", "Carrot cake, coming up! 🎂", "Pew pew pew!"],
+    boss: "😱 It's the BIG BOSS CARROT! Get him!",
+    victory: ["Mission accomplished! 🏆 We splatted {n} carrots!", "VICTORY! 🏆 {score} points! Heading home ✈️"],
+    abort: ["Okay, heading home! ✈️", "Roger that, back to base! ✈️"],
+    back: ["Back to my normal fox self! 🦊 That was EPIC, {you}!", "*poof* Outfit off. What a flight! 🦊"],
+    click: ["Wave to me! 👋", "Captain on board! ✈️", "Fox Air, how can I help? 😎"]
+  },
   fly: {
     start: ["Wait... I have WINGS?! 🪽 Let's fly!", "Time to see the world! 🪽✨", "Up, up and awaaay! 🪽"],
     view: ["Wheee! Look at that view! 🌤️", "I can see your whole screen from up here!", "Hi up there, menu bar! 👋", "Clouds taste like cotton candy. Probably. ☁️",

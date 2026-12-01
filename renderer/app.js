@@ -10,7 +10,7 @@
     customFox: async () => null,
     discoMusic: async () => (window.__discoSong || null)
   };
-  const { drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
+  const { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
   const L = window.Lines;
   const Disco = window.Disco;
 
@@ -40,6 +40,8 @@
   const kitOff = Object.assign(document.createElement('canvas'), { width: 24, height: 25 });
   const kitG = kitOff.getContext('2d', { willReadFrequently: true });
   const mk = (w, h) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); return [c, c.getContext('2d', { willReadFrequently: true })]; };
+  const PLANE = { w: 72 * S, h: 39 * S }, CAR = { w: 24 * S, h: 13 * S };
+  const [planeOff, planeG] = mk(72, 39), [carOff, carG] = mk(24, 13);
   const CHAIR = { w: 36 * S, h: 28 * S }, BED = { w: 62 * S, h: 26 * S }, BAL = { w: 11 * S, h: 14 * S }, TOY = { w: 18 * S, h: 16 * S };
   const [chairOff, chairG] = mk(36, 28), [bedOff, bedG] = mk(62, 26), [balOff, balG] = mk(11, 14), [toyOff, toyG] = mk(18, 16);
   const BUN = { w: 28 * S, h: 34 * S };
@@ -101,6 +103,8 @@
     lullaby: () => [784, 659, 784, 659, 698, 587, 523].forEach((f, i) => tone(f, 0.35, { when: i * 0.38, type: 'triangle', vol: 0.05 })),
     slurp: () => { tone(300, 0.25, { type: 'triangle', vol: 0.04, slide: 520 }); tone(520, 0.12, { type: 'triangle', vol: 0.03, when: 0.25, slide: 260 }); },
     kiss: () => { tone(900, 0.06, { type: 'sine', vol: 0.05, slide: 1400 }); tone(1500, 0.12, { type: 'sine', vol: 0.04, when: 0.07, slide: 700 }); },
+    shoot: () => tone(1300, 0.04, { type: 'square', vol: 0.018, slide: 500 }),
+    boom: () => { tone(220, 0.22, { type: 'sawtooth', vol: 0.04, slide: 50 }); tone(120, 0.18, { type: 'square', vol: 0.03, when: 0.04, slide: 40 }); },
     pop: () => { tone(900, 0.05, { type: 'square', vol: 0.05, slide: 120 }); tone(200, 0.08, { type: 'sawtooth', vol: 0.03, when: 0.03, slide: 60 }); },
     boing: () => tone(420, 0.12, { type: 'sine', vol: 0.03, slide: 820 }),
     crunch: () => { tone(140, 0.05, { type: 'sawtooth', vol: 0.03 }); tone(95, 0.06, { type: 'sawtooth', vol: 0.03, when: 0.06 }); tone(180, 0.04, { type: 'square', vol: 0.02, when: 0.13 }); },
@@ -280,7 +284,7 @@
     return !!(el && el.closest && el.closest('.bubble, #chat'));
   }
   function refreshIgnore() {
-    const want = !(keyOpen || drag || mode === 'berries' || mode === 'chase' || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
+    const want = !(keyOpen || drag || (flight && flight.phase === 'battle') || mode === 'berries' || mode === 'chase' || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
     if (want !== ignoring) { ignoring = want; api.setIgnoreMouse(want); document.body.style.cursor = want ? '' : 'pointer'; }
   }
 
@@ -298,6 +302,7 @@
   let lastDadClick = 0;
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (flight && flight.phase === 'battle') { flight.firing = true; flight.fireT = 0; return; }
     const hit = hitAt(e.clientX, e.clientY);
     if (hit === 'dad' && mode !== 'berries' && mode !== 'chase' && !flight) drag = { sx: e.clientX, moved: false };
     else if (hit === 'ball') throwBall(e.clientX);
@@ -306,6 +311,7 @@
     else if (hit === 'wife') { wife.blush = 1.5; sfx.kiss(); burst('heart', wife.x, GROUND - BUN.h, 3); say('wife', pick(L.wife.poke)); }
   });
   window.addEventListener('mouseup', (e) => {
+    if (flight) flight.firing = false;
     if (!drag) return;
     const d = drag; drag = null;
     if (d.moved) { dad.eyes = 'open'; say('dad', pick(['Wheee!', 'Again! That was fun!', 'Nice new spot. I like it here.'])); sfx.jump(); }
@@ -335,7 +341,7 @@
   }
   // One click on Timmy: he hops and asks what you'd like.
   function clickDad() {
-    if (flight) { burst('heart', dad.x, GROUND - DAD.h - dad.jump, 2); return say('dad', pick(L.fly.click), { life: 2.5 }); }
+    if (flight) { burst('heart', dad.x, GROUND - DAD.h - dad.jump, 2); return say('dad', pick(L.plane.click), { life: 2.5 }); }
     if (mode === 'sleep' || mode === 'nap' || mode === 'berries' || mode === 'chase') return pokeDad();
     if (closeMenus()) return; // menu already open: clicking Timmy again closes it
     dad.vy = 200; sfx.jump(); burst('heart', dad.x, GROUND - DAD.h, 1);
@@ -353,7 +359,7 @@
       ['🧘 Calm me down', () => askFor('calm')], ['🥰 Cheer me up', () => askFor('compliment')], ['💬 Let\'s talk', openChat]
     ];
     if (tab === 'timmy') return [
-      ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['🪽 Fly around', () => startFlying()], ['✨ Do a trick', doTrick],
+      ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['✈️ Fly the plane', () => startFlying()], ['✨ Do a trick', doTrick],
       [`👧 Call ${twinNames()[0]} & ${twinNames()[1]}`, () => startVisit(true)],
       [`💌 I miss ${wifeName()}`, () => startWifeVisit()],
       ['👋 Say hi', () => { dad.vy = 240; say('dad', pick(L.keyword[0][1])); }], ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
@@ -562,83 +568,237 @@
     if (visit.phase === 'leave' && (visit.t > 8 || kits.every((k) => k.x < -60 || k.x > W + 60))) { kits.length = 0; visit = null; shut(0); shut(1); endParty(false); }
   }
 
-  // ---------- flying 🪽 ----------
-  // Wings pop out, he flies all over the screen (hopping over your desktop icons), then lands.
+  // ---------- ✈️ Captain Timmy: plane, clouds and the carrot squadron ----------
+  // A plane appears, Timmy suits up (aviator outfit), jumps in, takes off, cruises through clouds,
+  // then waves of flying carrots attack: you steer with the mouse and click to shoot. Then he lands.
   let flight = null;
-  async function startFlying() {
+  const hud2 = () => document.getElementById('hud');
+  function startFlying() {
     if (flight) return;
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    endGame(true); endVisit(true); closeMenus();
+    endGame(true); endVisit(true); closeMenus(); closeChat();
     if (mode === 'eating' || mode === 'coffee') { dad.coffee = 0; dad.carrotBites = null; }
     scene++;
-    mode = 'flying'; dad.target = null; dad.flying = true; dad.wings = true; dad.kind = 'fly'; dad.vy = 0;
-    flight = { t: 0, phase: 'takeoff', wp: null, vx: 0, vy: 0, legs: 6, lineT: 3, trail: 0, icons: [], hopped: 0 };
-    api.setHeight(10000);
-    sfx.fanfare(); dad.star = 1.4; burst('text', dad.x, GROUND - DAD.h - 10, 1, 'WINGS!');
-    say('dad', pick(L.fly.start), { life: 3 });
-    try {
-      const icons = await api.desktopIcons();
-      if (flight && Array.isArray(icons) && icons.length) {
-        // visit up to 4 icons, in a sweep across the screen
-        const pickIcons = icons.sort(() => Math.random() - 0.5).slice(0, 4).sort((a, b) => a.x - b.x);
-        if (dad.x > W / 2) pickIcons.reverse();
-        flight.icons = pickIcons;
-      }
-    } catch {}
+    mode = 'flying'; dad.target = null; dad.kind = 'stand';
+    const right = dad.x < W - 380;
+    const px = clamp(dad.x + (right ? 260 : -260), 140, W - 140);
+    flight = { phase: 'suit', t: 0, homeX: dad.x, plane: { x: px, alt: 0, dir: px < W / 2 ? 1 : -1, vx: 0, vy: 0, frame: 0, ft: 0, spin: false, gear: true, pilot: false, shake: 0 },
+      clouds: [], bullets: [], carrots: [], wave: 0, waveT: 0, score: 0, splat: 0, lineT: 4, firing: false, fireT: 0, wp: null, engineT: 0, bossSeen: false };
+    poof(px, GROUND - 40); sfx.boing();
+    say('dad', pick(L.plane.appear), { life: 2 });
   }
-  function iconWaypoint(icon) {
-    // Finder gives each icon's centre; he lands on top of the picture, a bit above its name
-    return { x: clamp(icon.x, 60, W - 60), alt: clamp(GROUND - (icon.y - 38), 30, H - DAD.h - 60), icon };
+  function setPhase(ph) { flight.phase = ph; flight.t = 0; }
+  function spawnClouds() {
+    flight.clouds = [];
+    for (let i = 0; i < 9; i++) flight.clouds.push({ x: rand(0, W), y: rand(20, H - 220), w: rand(120, 260), sp: rand(18, 45), front: i % 3 === 0, a: 0 });
   }
-  function nextWaypoint() {
-    const f = flight;
-    if (f.icons.length && (f.hopped < 4) && Math.random() < 0.75) { f.wp = iconWaypoint(f.icons.shift()); f.legs--; return; }
-    const top = Math.max(90, H - DAD.h - 180);
-    f.wp = { x: rand(80, W - 80), alt: rand(Math.min(120, top), top) };
-    f.legs--;
+  const WAVES = [
+    { n: 6, kind: 'line' }, { n: 8, kind: 'vee' }, { n: 10, kind: 'zigzag' }, { n: 1, kind: 'boss' }
+  ];
+  function spawnWave(i) {
+    const w = WAVES[i];
+    const midY = H * 0.45;
+    if (w.kind === 'boss') {
+      flight.carrots.push({ x: W + 160, y: midY, vx: -120, ph: 0, hp: 16, max: 16, big: true, frame: 0, ft: 0, hold: W - 230 });
+      say('dad', L.plane.boss, { life: 3 }); sfx.hurt();
+      return;
+    }
+    for (let k = 0; k < w.n; k++) {
+      let x = W + 60 + k * 70, y = rand(80, H - 200), amp = 30;
+      if (w.kind === 'line') { y = 100 + (k / (w.n - 1)) * (H - 330); x = W + 60 + (k % 2) * 60; }
+      if (w.kind === 'vee') { y = midY + (k - (w.n - 1) / 2) * 55; x = W + 60 + Math.abs(k - (w.n - 1) / 2) * 60; amp = 15; }
+      if (w.kind === 'zigzag') { amp = 70; }
+      flight.carrots.push({ x, y, y0: y, vx: -(150 + i * 35) - rand(0, 30), ph: rand(0, 6), amp, hp: 1, big: false, frame: 0, ft: 0 });
+    }
+    say('dad', i === 0 ? L.plane.alert : pick(L.plane.moreWaves), { life: i === 0 ? 5 : 2.5 });
+  }
+  function splat(c) {
+    const big = c.big;
+    flight.splat += big ? 0 : 1;
+    flight.score += big ? 100 : 10;
+    sfx.boom();
+    burst('text', c.x - 10, c.y - 10, 1, big ? '+100!!' : '+10');
+    for (let k = 0; k < (big ? 40 : 12); k++) particles.push({ kind: 'confetti', color: Math.random() < 0.75 ? '#ff6a2a' : '#3a9d23', x: c.x + rand(-10, 10), y: c.y + rand(-6, 6), vx: rand(-140, 140), vy: rand(-140, 40), life: 1.1, t: 0 });
+  }
+  function planeCenterY() { return GROUND - flight.plane.alt - PLANE.h / 2; }
+  function steerTo(tx, talt, speed, dt) {
+    const pl = flight.plane;
+    const dx = tx - pl.x, dy = talt - pl.alt, d = Math.hypot(dx, dy) || 1;
+    const k = Math.min(1, dt * 2.4);
+    pl.vx += (dx / d * speed - pl.vx) * k; pl.vy += (dy / d * speed - pl.vy) * k;
+    pl.x = clamp(pl.x + pl.vx * dt, 100, W - 100);
+    pl.alt = clamp(pl.alt + pl.vy * dt, 0, Math.max(0, H - PLANE.h - 20));
+    return d;
   }
   function updateFlight(dt) {
     if (!flight) return;
-    const f = flight; f.t += dt;
-    dad.flap = Math.floor(f.t * (f.perch > 0 ? 2 : 8)) % 2;
-    dad.kind = 'fly';
-    if (f.phase === 'takeoff') { if (f.t < 0.8) return; f.phase = 'fly'; nextWaypoint(); }
-    if (f.perch > 0) { f.perch -= dt; if (f.perch <= 0) { f.vy = 260; nextWaypoint(); } return; } // standing on an icon for a moment
-    const dx = f.wp.x - dad.x, dy = f.wp.alt - dad.jump, d = Math.hypot(dx, dy) || 1;
-    const sp = f.phase === 'land' ? 170 : f.wp.icon ? 240 : 220;
-    const k = Math.min(1, dt * 2.6);
-    f.vx += (dx / d * sp - f.vx) * k; f.vy += (dy / d * sp - f.vy) * k;
-    dad.x = clamp(dad.x + f.vx * dt, 40, W - 40);
-    dad.jump = clamp(dad.jump + f.vy * dt, 0, Math.max(0, H - DAD.h - 40));
-    if (Math.abs(f.vx) > 20) dad.dir = Math.sign(f.vx);
-    f.trail -= dt;
-    if (f.trail <= 0) { f.trail = 0.16; particles.push({ kind: 'cloud', x: dad.x - dad.dir * 60, y: GROUND - dad.jump - 45, vx: -dad.dir * 12, vy: 4, life: 1.1, t: 0 }); }
-    if (d < 26) {
-      if (f.phase === 'land') return landFlight();
-      if (f.wp.icon) { // BOING: a little hop on top of the icon
-        f.hopped++; f.perch = 0.7; f.vx = 0; f.vy = 0; sfx.jump(); dad.star = 0.8;
-        burst('text', dad.x, GROUND - dad.jump - DAD.h - 6, 1, 'BOING!');
-        if (!bubbles.get('dad') || Math.random() < 0.6) say('dad', pick(L.fly.icon).replace('{icon}', f.wp.icon.name), { life: 2.8 });
-        return;
-      }
-      if (f.legs <= 0) {
-        f.phase = 'land'; f.wp = { x: clamp(dad.x + rand(-250, 250), 80, W - 80), alt: 0 };
-        say('dad', pick(L.fly.landing), { life: 3 });
-      } else nextWaypoint();
+    const f = flight, pl = f.plane;
+    f.t += dt;
+    pl.ft += dt * (pl.spin ? 18 : 2); pl.frame = Math.floor(pl.ft) % 2;
+    if (pl.shake > 0) pl.shake -= dt;
+    // engine hum
+    if (pl.spin) { f.engineT -= dt; if (f.engineT <= 0) { f.engineT = 0.16; tone(62 + Math.random() * 6, 0.14, { type: 'sawtooth', vol: 0.006 }); } }
+    // clouds drift past (faster in battle, so it feels like flying forward)
+    for (const c of f.clouds) {
+      const fade = (f.phase === 'land' || f.phase === 'exit') ? -1 : 1;
+      c.a = clamp(c.a + fade * dt * 0.8, 0, 1);
+      c.x -= c.sp * (f.phase === 'battle' ? 4 : 1.4) * dt;
+      if (c.x + c.w < -20) { c.x = W + rand(20, 200); c.y = rand(20, H - 220); }
     }
-    f.lineT -= dt;
-    if (f.lineT <= 0 && f.phase === 'fly' && !bubbles.get('dad')) { f.lineT = rand(5, 8); say('dad', pick(L.fly.view), { life: 3.5 }); }
+    // Timmy sits in the cockpit: keep him (and his speech bubbles) with the plane
+    if (dad.inPlane) { dad.x = pl.x + pl.dir * 6; dad.jump = pl.alt + (PLANE.h - DAD.h); dad.dir = pl.dir; dad.flying = true; }
+
+    if (f.phase === 'suit') {
+      if (f.t > 0.7 && !dad.aviator) {
+        dad.aviator = true; poof(dad.x, GROUND - 50); sfx.win(); dad.star = 1.3;
+        burst('text', dad.x, GROUND - DAD.h - 10, 1, 'SUIT UP!');
+        say('dad', pick(L.plane.suit), { life: 2.6 });
+      }
+      if (f.t > 2.8) { setPhase('board'); dad.target = pl.x - pl.dir * 10; dad.speed = 150; }
+    } else if (f.phase === 'board') {
+      if (dad.target === null && !f.jumped) { f.jumped = true; dad.vy = 330; sfx.jump(); }
+      if (f.jumped && dad.vy < 0 && dad.jump < 60) {
+        dad.inPlane = true; dad.vy = 0; pl.pilot = true; sfx.boing(); poof(pl.x, GROUND - 60);
+        say('dad', pick(L.plane.board), { life: 2.2 });
+        setPhase('taxi');
+      }
+    } else if (f.phase === 'taxi') {
+      if (f.t > 0.4) pl.spin = true;
+      if (f.t > 1.2) { pl.vx += pl.dir * 240 * dt; pl.x += pl.vx * dt; }
+      if (f.t > 2.4) { setPhase('climb'); spawnClouds(); say('dad', pick(L.plane.takeoff), { life: 2.5 }); }
+    } else if (f.phase === 'climb') {
+      const d = steerTo(clamp(pl.x + pl.dir * 300, 120, W - 120), H * 0.45, 260, dt);
+      if (pl.alt > 60) pl.gear = false;
+      if (Math.abs(pl.vx) > 20) pl.dir = Math.sign(pl.vx);
+      if (pl.alt > H * 0.35 || f.t > 4) { setPhase('cruise'); f.wp = null; }
+    } else if (f.phase === 'cruise') {
+      if (!f.wp || Math.hypot(f.wp.x - pl.x, f.wp.alt - pl.alt) < 40) f.wp = { x: rand(140, W - 140), alt: rand(H * 0.25, H - PLANE.h - 60) };
+      steerTo(f.wp.x, f.wp.alt, 230, dt);
+      if (Math.abs(pl.vx) > 20) pl.dir = Math.sign(pl.vx);
+      f.lineT -= dt;
+      if (f.lineT <= 0 && !bubbles.get('dad')) { f.lineT = rand(4, 6); say('dad', pick(L.plane.cruise), { life: 3 }); }
+      if (f.t > 9) startBattle();
+    } else if (f.phase === 'battle') {
+      // the plane follows your mouse; Timmy faces the carrots
+      const tx = mouse.inside ? clamp(mouse.x, 120, W * 0.72) : pl.x;
+      const talt = mouse.inside ? clamp(GROUND - mouse.y - PLANE.h / 2, 20, H - PLANE.h - 20) : pl.alt;
+      steerTo(tx, talt, 520, dt);
+      pl.dir = 1;
+      // shooting
+      f.fireT -= dt;
+      if (f.firing && f.fireT <= 0) {
+        f.fireT = 0.13; sfx.shoot();
+        f.bullets.push({ x: pl.x + PLANE.w / 2 - 6, y: planeCenterY() + 8, vx: 950 });
+      }
+      for (const b of f.bullets) b.x += b.vx * dt;
+      f.bullets = f.bullets.filter((b) => b.x < W + 20 && !b.dead);
+      // carrots
+      for (const c of f.carrots) {
+        c.ft += dt * 14; c.frame = Math.floor(c.ft) % 2; c.ph += dt;
+        if (c.big) { if (c.x > c.hold) c.x += c.vx * dt; c.y = H * 0.42 + Math.sin(c.ph * 1.1) * (H * 0.22); }
+        else { c.x += c.vx * dt; c.y = c.y0 + Math.sin(c.ph * 3) * c.amp; }
+        const r = c.big ? 70 : 26;
+        for (const b of f.bullets) if (!b.dead && Math.abs(b.x - c.x) < r && Math.abs(b.y - c.y) < (c.big ? 55 : 20)) {
+          b.dead = true; c.hp--; c.hit = 0.08;
+          if (c.hp <= 0) { c.dead = true; splat(c); }
+          else if (c.big) tone(300, 0.05, { type: 'square', vol: 0.03 });
+        }
+        if (!c.dead && Math.abs(c.x - pl.x) < (c.big ? 120 : 70) && Math.abs(c.y - planeCenterY()) < (c.big ? 60 : 35)) {
+          if (!c.big) { c.dead = true; splat(c); f.score -= 10; }
+          if (pl.shake <= 0) { pl.shake = 0.5; sfx.hurt(); burst('text', pl.x, planeCenterY() - 40, 1, 'OOF!'); }
+        }
+        if (c.hit > 0) c.hit -= dt;
+        if (c.x < -120) c.dead = true;
+      }
+      const bossDown = f.carrots.some((c) => c.big && c.dead && c.hp <= 0);
+      f.carrots = f.carrots.filter((c) => !c.dead);
+      if (bossDown) return endBattle('win');
+      // next wave when this one is gone
+      if (!f.carrots.length) {
+        f.waveT -= dt;
+        if (f.waveT <= 0) { if (f.wave >= WAVES.length) return endBattle('win'); spawnWave(f.wave++); f.waveT = 1.6; }
+      }
+      f.lineT -= dt;
+      if (f.lineT <= 0 && !bubbles.get('dad') && f.wave > 0) { f.lineT = rand(5, 8); say('dad', pick(L.plane.battle), { life: 2 }); }
+      if (f.t > 100) return endBattle('time');
+      const boss = f.carrots.find((c) => c.big);
+      hud2().innerHTML = `SCORE ${String(Math.max(0, f.score)).padStart(5, '0')}   🥕 ${f.splat}   WAVE ${Math.min(f.wave, WAVES.length)}/${WAVES.length}` +
+        (boss ? `   BOSS ${'█'.repeat(boss.hp)}${'░'.repeat(boss.max - boss.hp)}` : '') +
+        `\n<span style="font-size:9px;letter-spacing:1px">MOVE THE MOUSE TO STEER · CLICK OR HOLD TO SHOOT · ESC TO FLY HOME</span>`;
+    } else if (f.phase === 'return') {
+      const d = steerTo(f.homeX, 0, 220, dt);
+      if (Math.abs(pl.vx) > 20) pl.dir = Math.sign(pl.vx);
+      if (pl.alt < 90) pl.gear = true;
+      if (pl.alt < 3 && Math.abs(pl.x - f.homeX) < 60 || f.t > 12) { pl.alt = 0; pl.vy = 0; setPhase('land'); sfx.coin(); burst('text', pl.x, GROUND - PLANE.h, 1, 'TOUCHDOWN!'); }
+    } else if (f.phase === 'land') {
+      pl.vx *= Math.pow(0.08, dt); pl.x = clamp(pl.x + pl.vx * dt, 100, W - 100); pl.alt = 0;
+      if (f.t > 1.2) { pl.spin = false; }
+      if (f.t > 1.6) {
+        // hop out, outfit poofs back to normal
+        dad.inPlane = false; pl.pilot = false; dad.flying = false; dad.jump = 30; dad.vy = 200; dad.x = clamp(pl.x - pl.dir * 140, 60, W - 60);
+        setPhase('exit');
+      }
+    } else if (f.phase === 'exit') {
+      if (f.t > 0.9 && dad.aviator) { dad.aviator = false; poof(dad.x, GROUND - 50); sfx.win(); say('dad', pick(L.plane.back), { life: 4 }); }
+      if (f.t > 1.8) { poof(pl.x, GROUND - 40); flight = null; mode = 'awake'; dad.kind = 'stand'; }
+    }
   }
-  function landFlight() {
-    flight = null; dad.flying = false; dad.wings = false; dad.jump = 0; dad.vy = 0; dad.kind = 'stand';
-    mode = 'awake'; sfx.coin(); dad.star = 1.2;
-    burst('text', dad.x, GROUND - DAD.h - 10, 1, 'TOUCHDOWN!');
-    say('dad', pick(L.fly.done));
+  function startBattle() {
+    setPhase('battle');
+    f_resetBattle();
+    hud2().style.display = 'block';
+    api.focus();
+    refreshIgnore();
   }
-  function endFlight() { // interrupted (game, bedtime...): wings away, gravity brings him down gently
+  function f_resetBattle() { const f = flight; f.wave = 0; f.waveT = 1.2; f.bullets = []; f.carrots = []; f.lineT = 7; f.firing = false; }
+  function endBattle(why) {
+    const f = flight; if (!f) return;
+    f.firing = false; f.bullets = [];
+    for (const c of f.carrots) { c.dead = true; poof(c.x, c.y); }
+    f.carrots = [];
+    hud2().style.display = 'none';
+    setPhase('return');
+    api.blur(); refreshIgnore();
+    const n = f.splat;
+    if (why === 'win') { sfx.fanfare(); dad.star = 1.4; say('dad', pick(L.plane.victory).replace('{n}', n).replace('{score}', Math.max(0, f.score)), { life: 5 }); }
+    else if (why === 'time') say('dad', `The carrots retreated! We got ${n} of them! 🥕 Heading home ✈️`, { life: 4 });
+    else say('dad', pick(L.plane.abort), { life: 3 });
+  }
+  function endFlight() { // interrupted (another game, bedtime...): everything back to normal at once
     if (!flight) return;
-    flight = null; dad.flying = false; dad.wings = false; dad.kind = 'stand'; dad.vy = 0;
+    if (flight.phase === 'battle') { hud2().style.display = 'none'; api.blur(); }
+    flight = null;
+    dad.inPlane = false; dad.aviator = false; dad.flying = false; dad.jump = 0; dad.vy = 0; dad.kind = 'stand';
     if (mode === 'flying') mode = 'awake';
+    refreshIgnore();
+  }
+  function drawCloud(c) {
+    ctx.globalAlpha = c.a * (c.front ? 0.55 : 0.8);
+    ctx.fillStyle = '#ffffff';
+    const x = Math.round(c.x / 4) * 4, y = Math.round(c.y / 4) * 4, w = Math.round(c.w / 4) * 4, h = Math.round(c.w * 0.32 / 4) * 4;
+    ctx.fillRect(x, y + h * 0.45, w, h * 0.55);
+    ctx.fillRect(x + w * 0.12, y + h * 0.2, w * 0.36, h * 0.5);
+    ctx.fillRect(x + w * 0.38, y, w * 0.34, h * 0.6);
+    ctx.fillRect(x + w * 0.65, y + h * 0.25, w * 0.25, h * 0.4);
+    ctx.fillStyle = '#e3ecf7'; ctx.fillRect(x, y + h - 4, w, 4);
+    ctx.globalAlpha = 1;
+  }
+  function drawFlightBack() { if (flight) for (const c of flight.clouds) if (!c.front) drawCloud(c); }
+  function drawFlightFront() {
+    if (!flight) return;
+    const f = flight, pl = f.plane;
+    const shakeX = pl.shake > 0 ? Math.round(Math.sin(performance.now() / 20) * 4) : 0;
+    if (pl.alt < 5) shadow(pl.x, PLANE.w * 0.7, 0);
+    blit(planeOff, planeG, drawPlane, { frame: pl.frame, spin: pl.spin, gear: pl.gear, pilot: pl.pilot, happy: f.phase === 'cruise' }, pl.x + shakeX, PLANE.w, PLANE.h, pl.alt, pl.dir);
+    for (const c of f.carrots) {
+      const sc = c.big ? 3.2 : 1, w = CAR.w * sc, h = CAR.h * sc;
+      if (c.hit > 0) ctx.globalAlpha = 0.5;
+      blit(carOff, carG, drawEnemyCarrot, c, c.x, w, h, GROUND - (c.y + h / 2), 1);
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = '#ffd23f';
+    for (const b of f.bullets) { ctx.fillRect(Math.round(b.x), Math.round(b.y) - 2, 14, 4); ctx.fillStyle = '#fff3b0'; ctx.fillRect(Math.round(b.x) + 10, Math.round(b.y) - 1, 4, 2); ctx.fillStyle = '#ffd23f'; }
+    for (const c of f.clouds) if (c.front) drawCloud(c);
   }
 
   // ---------- Chili Pepper visits 🐰💕 ----------
@@ -955,6 +1115,7 @@
     sfx.jump(); say('dad', pick(['Ooh ooh ooh!', 'I got it! I GOT IT!', 'Ball!!!']), { life: 2 });
   }
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && flight && flight.phase === 'battle') return endBattle('abort');
     if (e.key === 'Escape' && !game && !chatOpen && !keyOpen) closeMenus();
     if (e.key === 'Escape' && game) endGame();
     if (game && game.kind === 'berries') {
@@ -1386,6 +1547,7 @@
       ctx.drawImage(starOff, Math.round(dad.x - size / 2), Math.round(GROUND - DAD.h / 2 - dad.jump - dad.lift - size / 2), size, size);
       ctx.globalAlpha = 1;
     }
+    if (dad.inPlane) return; // he's drawn inside the plane
     if (dad.lift < 5) shadow(dad.x, DAD.w * 0.7, dad.jump);
     if (customImg) {
       const h = dad.kind === 'sleep' ? DAD.h * 0.8 : DAD.h;
@@ -1408,11 +1570,13 @@
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
     drawDiscoBack();
+    drawFlightBack();
     drawFurnitureBack();
     kits.forEach((k) => { shadow(k.x, KIT.w * 0.6, k.jump); blit(kitOff, kitG, drawKit, k, k.x, KIT.w, KIT.h, k.jump, k.dir); });
     if (wife) { shadow(wife.x, BUN.w * 0.55, wife.jump); blit(bunOff, bunG, drawBunny, wife, wife.x, BUN.w, BUN.h, wife.jump, wife.dir); }
     drawDadEntity();
     drawFurnitureFront();
+    drawFlightFront();
     if (dad.hunger >= 70 && mode === 'awake' && dad.kind !== 'sleep') { // little "I'm hungry" carrot bobbing over his head
       const bob = Math.sin(performance.now() / 300) * 3;
       ctx.globalAlpha = 0.9;
