@@ -1,6 +1,6 @@
 {
-  "version": "1.11.0",
-  "file": "fox-buddy-1.11.0.tar.gz",
-  "sha256": "2da3860220b0e2ceee78cc03d70d41d1484b2eaf0edbff3000c0a9eea31e9921",
-  "notes": "Plane game upgrade: clouds cover the desktop while we play, endless levels, hearts, pause & save for later, and a scoreboard with dates 🏆"
+  "version": "1.12.0",
+  "file": "fox-buddy-1.12.0.tar.gz",
+  "sha256": "7bf3bd66b797d3bcfc8ca9a6a9ba2ff504df5a1338763e15f2fb112b7f1fa1f7",
+  "notes": "🌟 Golden carrots give you a MACHINE GUN for 10 seconds, and the Boss Carrot now throws mini carrots! The plane game lives in the Play tab."
 }

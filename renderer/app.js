@@ -103,6 +103,9 @@
     lullaby: () => [784, 659, 784, 659, 698, 587, 523].forEach((f, i) => tone(f, 0.35, { when: i * 0.38, type: 'triangle', vol: 0.05 })),
     slurp: () => { tone(300, 0.25, { type: 'triangle', vol: 0.04, slide: 520 }); tone(520, 0.12, { type: 'triangle', vol: 0.03, when: 0.25, slide: 260 }); },
     kiss: () => { tone(900, 0.06, { type: 'sine', vol: 0.05, slide: 1400 }); tone(1500, 0.12, { type: 'sine', vol: 0.04, when: 0.07, slide: 700 }); },
+    powerup: () => [523, 659, 784, 1047, 1319, 1568, 2093].forEach((fq, i) => tone(fq, 0.09, { type: 'square', vol: 0.035, when: i * 0.05 })),
+    mgShoot: () => tone(900, 0.03, { type: 'sawtooth', vol: 0.014, slide: 300 }),
+    throwIt: () => tone(260, 0.12, { type: 'triangle', vol: 0.03, slide: 520 }),
     shoot: () => tone(1300, 0.04, { type: 'square', vol: 0.018, slide: 500 }),
     boom: () => { tone(220, 0.22, { type: 'sawtooth', vol: 0.04, slide: 50 }); tone(120, 0.18, { type: 'square', vol: 0.03, when: 0.04, slide: 40 }); },
     pop: () => { tone(900, 0.05, { type: 'square', vol: 0.05, slide: 120 }); tone(200, 0.08, { type: 'sawtooth', vol: 0.03, when: 0.03, slide: 60 }); },
@@ -360,7 +363,7 @@
       ['🧘 Calm me down', () => askFor('calm')], ['🥰 Cheer me up', () => askFor('compliment')], ['💬 Let\'s talk', openChat]
     ];
     if (tab === 'timmy') return [
-      ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['✈️ Fly the plane', () => startFlying()], ['✨ Do a trick', doTrick],
+      ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['✨ Do a trick', doTrick],
       [`👧 Call ${twinNames()[0]} & ${twinNames()[1]}`, () => startVisit(true)],
       [`💌 I miss ${wifeName()}`, () => startWifeVisit()],
       ['👋 Say hi', () => { dad.vy = 240; say('dad', pick(L.keyword[0][1])); }], ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
@@ -665,8 +668,13 @@
   }
   function splat(c) {
     const f = flight, big = c.big;
-    if (!big) f.splat++;
-    const pts = (big ? 100 : c.armored ? 20 : 10) * f.level;
+    if (!big && !c.golden) f.splat++;
+    const pts = (big ? 100 : c.golden ? 50 : c.armored ? 20 : c.mini ? 5 : 10) * f.level;
+    if (c.golden) { // 🌟 power-up: machine gun for 10 seconds
+      f.mg = 10; sfx.powerup(); dad.star = 1.2;
+      f.banner = { text: '🔫 MACHINE GUN!', sub: '10 seconds of rapid fire!', t: 1.6 };
+      say('dad', pick(['MACHINE GUN!! 🔥', 'Golden carrot! Rapid fire, go go go! 🔥', 'Ooh, POWER-UP! 🌟']), { life: 2 });
+    }
     f.score += pts;
     sfx.boom();
     burst('text', c.x - 10, c.y - 10, 1, '+' + pts);
@@ -772,9 +780,24 @@
     pl.dir = 1;
     // shooting
     f.fireT -= dt;
-    if (f.firing && f.fireT <= 0) { f.fireT = 0.13; sfx.shoot(); f.bullets.push({ x: pl.x + PLANE.w / 2 - 6, y: planeCenterY() + 8, vx: 950 }); }
-    for (const b of f.bullets) b.x += b.vx * dt;
-    f.bullets = f.bullets.filter((b) => b.x < W + 20 && !b.dead);
+    if (f.mg > 0) f.mg -= dt;
+    if (f.firing && f.fireT <= 0) {
+      const nx = pl.x + PLANE.w / 2 - 6, ny = planeCenterY() + 8;
+      if (f.mg > 0) { f.fireT = 0.05; sfx.mgShoot(); for (const vy of [-140, 0, 140]) f.bullets.push({ x: nx, y: ny, vx: 1150, vy, hot: true }); }
+      else { f.fireT = 0.13; sfx.shoot(); f.bullets.push({ x: nx, y: ny, vx: 950, vy: 0 }); }
+    }
+    for (const b of f.bullets) { b.x += b.vx * dt; b.y += (b.vy || 0) * dt; }
+    f.bullets = f.bullets.filter((b) => b.x < W + 20 && b.y > -20 && b.y < H + 20 && !b.dead);
+    // now and then a shiny golden carrot zooms past
+    if (!f.banner && !f.nextLevelT && f.wave > 0) {
+      f.goldT -= dt;
+      if (f.goldT <= 0 && !f.carrots.some((c) => c.golden)) {
+        f.goldT = rand(16, 26);
+        const y = rand(90, H - 220);
+        f.carrots.push({ x: W + 40, y, y0: y, vx: -(LS.speed * 1.7 + 120), ph: 0, amp: 45, hp: 1, max: 1, golden: true, big: false, frame: 0, ft: 0, shootT: 99 });
+        tone(1568, 0.08, { type: 'sine', vol: 0.04 }); tone(2093, 0.12, { type: 'sine', vol: 0.04, when: 0.08 });
+      }
+    }
     // enemy seeds
     for (const sd of f.seeds) {
       sd.x += sd.vx * dt; sd.y += sd.vy * dt;
@@ -786,31 +809,43 @@
     for (const c of f.carrots) {
       c.ft += dt * 14; c.frame = Math.floor(c.ft) % 2; c.ph += dt;
       if (c.big) { if (c.x > c.hold) c.x += c.vx * dt; c.y = H * 0.42 + Math.sin(c.ph * (0.9 + f.level * 0.08)) * (H * 0.24); }
+      else if (c.mini) { c.x += c.vx * dt; c.vy += 320 * dt; c.y += c.vy * dt; if (c.y > H + 40) c.dead = true; } // thrown by the boss, in an arc
       else if (c.dive) { c.x += c.vx * dt; c.y += clamp(py - c.y, -1, 1) * 90 * dt; }   // they home in on the plane
       else { c.x += c.vx * dt; c.y = c.y0 + Math.sin(c.ph * 3) * c.amp; }
+      if (c.golden && Math.random() < dt * 25) particles.push({ kind: 'confetti', color: pick(['#ffd23f', '#fff3b0', '#ffffff']), x: c.x + 30, y: c.y + rand(-8, 8), vx: rand(20, 60), vy: rand(-30, 30), life: 0.6, t: 0 });
       // shooting back
-      if ((c.shooter || (c.big && LS.bossShoots)) && c.x < W - 40) {
+      if (c.big && c.x < W - 40) {
+        c.throwT = (c.throwT ?? 1.5) - dt;
+        if (c.throwT <= 0) {
+          c.throwT = Math.max(0.9, 2.6 - 0.15 * f.level);
+          const n = Math.min(4, 1 + Math.floor(f.level / 2));
+          for (let k = 0; k < n; k++) f.carrots.push({ x: c.x - 70, y: c.y - 10, vx: -(260 + 25 * f.level) * rand(0.85, 1.15), vy: rand(-260, 40) - k * 40, ph: 0, hp: 1, max: 1, mini: true, big: false, frame: 0, ft: 0, shootT: 99 });
+          sfx.throwIt();
+          c.throws = (c.throws || 0) + 1;
+        }
+      }
+      if ((c.shooter || (c.big && f.level >= 3 && LS.bossShoots)) && c.x < W - 40) {
         c.shootT -= dt;
         if (c.shootT <= 0) {
-          c.shootT = c.big ? LS.bossRate : rand(1.6, 3.2);
+          c.shootT = c.big ? LS.bossRate * 1.6 : rand(1.6, 3.2);
           const aim = Math.atan2(py - c.y, pl.x - c.x);
           const spread = c.big ? [-0.25, 0, 0.25] : [0];
           for (const a of spread) f.seeds.push({ x: c.x - 20, y: c.y, vx: Math.cos(aim + a) * LS.seedSpeed, vy: Math.sin(aim + a) * LS.seedSpeed });
           tone(500, 0.05, { type: 'square', vol: 0.015, slide: 250 });
         }
       }
-      const r = c.big ? 70 : 26;
-      for (const b of f.bullets) if (!b.dead && Math.abs(b.x - c.x) < r && Math.abs(b.y - c.y) < (c.big ? 55 : 20)) {
+      const r = c.big ? 70 : c.mini ? 18 : 26;
+      for (const b of f.bullets) if (!b.dead && Math.abs(b.x - c.x) < r && Math.abs(b.y - c.y) < (c.big ? 55 : c.mini ? 14 : 20)) {
         b.dead = true; c.hp--; c.hit = 0.08;
         if (c.hp <= 0) { c.dead = true; splat(c); }
         else tone(c.big ? 300 : 700, 0.05, { type: 'square', vol: 0.03 }); // clang on the helmet / boss
       }
-      if (!c.dead && Math.abs(c.x - pl.x) < (c.big ? 120 : 70) && Math.abs(c.y - py) < (c.big ? 60 : 35)) {
+      if (!c.dead && !c.golden && Math.abs(c.x - pl.x) < (c.big ? 120 : c.mini ? 60 : 70) && Math.abs(c.y - py) < (c.big ? 60 : c.mini ? 28 : 35)) {
         if (!c.big) { c.dead = true; splat(c); }
         hurtPlane(); if (!flight || flight.panel) return;
       }
       if (c.hit > 0) c.hit -= dt;
-      if (c.x < -120) c.dead = true;
+      if (c.x < -120 || (c.mini && c.x > W + 80)) c.dead = true;
     }
     const bossDown = f.carrots.some((c) => c.big && c.dead && c.hp <= 0);
     f.carrots = f.carrots.filter((c) => !c.dead);
@@ -824,7 +859,7 @@
       f.nextLevelT = 2.8;
     }
     if (f.nextLevelT > 0) { f.nextLevelT -= dt; if (f.nextLevelT <= 0) startLevel(f.level + 1); }
-    else if (!f.carrots.length && !f.banner) {
+    else if (!f.carrots.some((c) => !c.golden && !c.mini) && !f.banner) {
       f.waveT -= dt;
       if (f.waveT <= 0 && f.wave < f.waves.length) { spawnWave(f.wave++); f.waveT = 1.6; }
     }
@@ -836,6 +871,7 @@
     const f = flight, boss = f.carrots.find((c) => c.big);
     hud2().innerHTML = `LEVEL ${f.level}   SCORE ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   WAVE ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
       (boss ? `\nBOSS ${'█'.repeat(Math.ceil(boss.hp / boss.max * 20))}${'░'.repeat(20 - Math.ceil(boss.hp / boss.max * 20))}` : '') +
+      (f.mg > 0 ? `\n<span style="color:#ff5a3c">🔫 MACHINE GUN ${'▮'.repeat(Math.ceil(f.mg))}${'▯'.repeat(10 - Math.ceil(f.mg))} ${Math.ceil(f.mg)}s</span>` : '') +
       `\n<span style="font-size:9px;letter-spacing:1px">MOVE THE MOUSE TO STEER · CLICK OR HOLD TO SHOOT · ESC OR P TO PAUSE</span>`;
   }
 
@@ -844,7 +880,7 @@
     const f = flight;
     setPhase('battle');
     if (!f.cover.length) spawnCover();
-    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8;
+    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(10, 18);
     const sv = fresh ? null : f.resume;
     f.score = sv ? sv.score : 0; f.lives = sv ? sv.lives : 3; f.splat = 0;
     f.resume = null;
@@ -981,14 +1017,14 @@
     if (!(f.inv > 0 && Math.floor(f.inv * 10) % 2)) // blinks while invincible after a hit
       blit(planeOff, planeG, drawPlane, { frame: pl.frame, spin: pl.spin, gear: pl.gear, pilot: pl.pilot, happy: f.phase === 'cruise' }, pl.x + shakeX, PLANE.w, PLANE.h, pl.alt, pl.dir);
     for (const c of f.carrots) {
-      const sc = c.big ? 3.2 : 1, w = CAR.w * sc, h = CAR.h * sc;
+      const sc = c.big ? 3.2 : c.mini ? 0.62 : 1, w = CAR.w * sc, h = CAR.h * sc;
       if (c.hit > 0) ctx.globalAlpha = 0.5;
       blit(carOff, carG, drawEnemyCarrot, c, c.x, w, h, GROUND - (c.y + h / 2), 1);
       ctx.globalAlpha = 1;
     }
     for (const sd of f.seeds) { ctx.fillStyle = '#5a3418'; ctx.fillRect(Math.round(sd.x) - 4, Math.round(sd.y) - 4, 8, 8); ctx.fillStyle = '#a8703c'; ctx.fillRect(Math.round(sd.x) - 2, Math.round(sd.y) - 3, 3, 3); }
     ctx.fillStyle = '#ffd23f';
-    for (const b of f.bullets) { ctx.fillRect(Math.round(b.x), Math.round(b.y) - 2, 14, 4); ctx.fillStyle = '#fff3b0'; ctx.fillRect(Math.round(b.x) + 10, Math.round(b.y) - 1, 4, 2); ctx.fillStyle = '#ffd23f'; }
+    for (const b of f.bullets) { ctx.fillStyle = b.hot ? '#ff3b1f' : '#ffd23f'; ctx.fillRect(Math.round(b.x), Math.round(b.y) - 2, b.hot ? 18 : 14, 4); ctx.fillStyle = '#fff3b0'; ctx.fillRect(Math.round(b.x) + (b.hot ? 14 : 10), Math.round(b.y) - 1, 4, 2); }
     for (const c of f.clouds) if (c.front) drawCloud(c);
     if (f.banner && !f.panel) { // big LEVEL banner in the middle of the screen (hidden under the pause box)
       const a = Math.min(1, f.banner.t * 2);

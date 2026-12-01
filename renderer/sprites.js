@@ -361,13 +361,17 @@ function drawPlane(g, pose) {
 function drawEnemyCarrot(g, pose) {
   const r = (x, y, w, h, c) => { g.fillStyle = PAL[c] || c; g.fillRect(x, y, w, h); };
   const f = pose.frame || 0;
-  r(0, 5, 2, 2, 'R'); r(2, 4, 3, 4, 'R'); r(5, 3, 11, 6, 'R'); r(6, 2, 9, 1, 'R'); r(6, 9, 9, 1, 'R');
-  r(8, 3, 1, 6, 'R2'); r(12, 3, 1, 6, 'R2'); r(4, 6, 2, 1, 'R2');
-  r(9, 4, 3, 3, 'W'); r(9, 5, 2, 2, 'K'); r(8, 3, 4, 1, 'K');                  // grumpy eye + brow
+  const gold = !!pose.golden; // the special power-up carrot: shiny gold, happy face, white leaves
+  const B = gold ? '#ffd23f' : 'R', B2 = gold ? '#e0a800' : 'R2';
+  r(0, 5, 2, 2, B); r(2, 4, 3, 4, B); r(5, 3, 11, 6, B); r(6, 2, 9, 1, B); r(6, 9, 9, 1, B);
+  r(8, 3, 1, 6, B2); r(12, 3, 1, 6, B2); r(4, 6, 2, 1, B2);
+  if (gold) { r(6, 3, 2, 2, '#fffbe0'); r(9, 4, 2, 2, 'K'); r(9, 4, 1, 1, 'W'); r(10, 7, 3, 1, 'K'); r(3, 1, 1, 3, '#ffffff'); r(2, 2, 3, 1, '#ffffff'); } // shine, happy eye, smile, sparkle
+  else { r(9, 4, 3, 3, 'W'); r(9, 5, 2, 2, 'K'); r(8, 3, 4, 1, 'K'); }        // grumpy eye + brow
   if (pose.armored) { r(5, 1, 11, 2, '#8a8f99'); r(6, 0, 9, 1, '#b5bac4'); r(14, 3, 2, 1, '#8a8f99'); } // tin helmet: takes two hits
   if (pose.shooter) { r(1, 6, 2, 1, '#5a3418'); }                                                  // seed-spitter
-  if (f % 2) { r(16, 1, 5, 2, 'G'); r(16, 5, 6, 2, 'G'); r(16, 9, 5, 2, 'G'); }  // whirring leaves
-  else { r(16, 2, 4, 2, 'G'); r(16, 5, 5, 2, 'G'); r(16, 8, 4, 2, 'G'); r(20, 4, 2, 4, 'G'); }
+  const Lf = gold ? '#fff3b0' : 'G';
+  if (f % 2) { r(16, 1, 5, 2, Lf); r(16, 5, 6, 2, Lf); r(16, 9, 5, 2, Lf); }  // whirring leaves
+  else { r(16, 2, 4, 2, Lf); r(16, 5, 5, 2, Lf); r(16, 8, 4, 2, Lf); r(20, 4, 2, 4, Lf); }
 }
 
 // ---------------- FURNITURE & TOYS ----------------

@@ -112,12 +112,12 @@ function buildMenu() {
     { label: `💬 Talk to ${n}…`, click: () => send('command', 'chat') },
     { label: `🥕 Give ${n} a carrot`, click: () => send('command', 'feed') },
     { label: '☕ Coffee break', click: () => send('command', 'coffee') },
-    { label: '✈️ Fly the plane (carrot mission!)', click: () => send('command', 'fly') },
     { label: `💌 I miss ${config.wifeName || 'Chili Pepper'}`, click: () => send('command', 'wife') },
     { label: `👧 Call ${(config.twins || ['Sussie', 'Mimi']).join(' & ')}`, click: () => send('command', 'twins') },
     { label: '✨ Do a trick', click: () => send('command', 'trick') },
     {
       label: '🎮 Play with me', submenu: [
+        { label: '✈️ Plane mission (carrot squadron!)', click: () => send('command', 'fly') },
         { label: '🍓 Berry Catch (arcade)', click: () => send('command', 'game:berries') },
         { label: '🎾 Fetch', click: () => send('command', 'game:fetch') },
         { label: '✊ Rock · Paper · Scissors', click: () => send('command', 'game:rps') },
