@@ -364,6 +364,8 @@ function drawEnemyCarrot(g, pose) {
   r(0, 5, 2, 2, 'R'); r(2, 4, 3, 4, 'R'); r(5, 3, 11, 6, 'R'); r(6, 2, 9, 1, 'R'); r(6, 9, 9, 1, 'R');
   r(8, 3, 1, 6, 'R2'); r(12, 3, 1, 6, 'R2'); r(4, 6, 2, 1, 'R2');
   r(9, 4, 3, 3, 'W'); r(9, 5, 2, 2, 'K'); r(8, 3, 4, 1, 'K');                  // grumpy eye + brow
+  if (pose.armored) { r(5, 1, 11, 2, '#8a8f99'); r(6, 0, 9, 1, '#b5bac4'); r(14, 3, 2, 1, '#8a8f99'); } // tin helmet: takes two hits
+  if (pose.shooter) { r(1, 6, 2, 1, '#5a3418'); }                                                  // seed-spitter
   if (f % 2) { r(16, 1, 5, 2, 'G'); r(16, 5, 6, 2, 'G'); r(16, 9, 5, 2, 'G'); }  // whirring leaves
   else { r(16, 2, 4, 2, 'G'); r(16, 5, 5, 2, 'G'); r(16, 8, 4, 2, 'G'); r(20, 4, 2, 4, 'G'); }
 }

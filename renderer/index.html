@@ -46,6 +46,28 @@
   #keybox input { width: 280px; font: inherit; font-size: 12px; padding: 7px 9px; border: 0; outline: 0; background: #fffaf0; color: #2b1b17;
     box-shadow: 0 -3px 0 #ffc408, 0 3px 0 #ffc408, -3px 0 0 #ffc408, 3px 0 0 #ffc408; }
   #keybox small { display: block; text-align: center; color: #fff; font-size: 9px; margin-top: 6px; text-shadow: 0 1px 2px #000; }
+  #pauseBtn { position: absolute; top: 10px; right: 16px; display: none; font: inherit; font-size: 13px; font-weight: 800; padding: 7px 12px; border: 0; cursor: pointer;
+    background: #fffaf0; color: #2b1b17; box-shadow: 0 -3px 0 #2b1b17, 0 3px 0 #2b1b17, -3px 0 0 #2b1b17, 3px 0 0 #2b1b17; pointer-events: auto; z-index: 5; }
+  #gamePanel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 380px; max-width: 92vw; max-height: 86vh; overflow: auto; padding: 18px 22px;
+    background: #fffaf0; color: #2b1b17; text-align: center; pointer-events: auto; z-index: 6;
+    box-shadow: 0 -4px 0 #2b1b17, 0 4px 0 #2b1b17, -4px 0 0 #2b1b17, 4px 0 0 #2b1b17, 0 10px 0 rgba(0,0,0,.25); }
+  #gamePanel.record { box-shadow: 0 -4px 0 #d4a017, 0 4px 0 #d4a017, -4px 0 0 #d4a017, 4px 0 0 #d4a017, 0 10px 0 rgba(0,0,0,.25); }
+  #gamePanel h2 { margin: 2px 0 8px; font-size: 22px; letter-spacing: 2px; }
+  #gamePanel h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: 3px; color: #b5511b; }
+  #gamePanel p { margin: 4px 0; font-size: 13px; }
+  #gamePanel p.big { font-size: 34px; font-weight: 900; letter-spacing: 4px; }
+  #gamePanel p.newrec { color: #b8860b; font-weight: 900; font-size: 18px; letter-spacing: 2px; animation: blink 0.6s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  table.scores { margin: 0 auto; border-collapse: collapse; font-size: 13px; }
+  table.scores td { padding: 4px 9px; text-align: left; }
+  table.scores tr:nth-child(odd) td { background: #f3ead6; }
+  table.scores tr.mine td { background: #cfe8ff; font-weight: 800; }
+  table.scores tr.record td, table.scores tr.best td { background: #ffd23f; font-weight: 900; }
+  .bubbleScores { margin-top: 8px; }
+  .bubbleScores table.scores { font-size: 11px; }
+  .panelBtns { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .panelBtns button { font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; border: 0; padding: 8px 14px; background: #ec7a2c; color: #fff; box-shadow: 0 3px 0 #b5511b; }
+  .panelBtns button:hover { background: #f59a4a; }
   #hud { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: none; color: #fff; font-size: 13px; font-weight: 800;
     letter-spacing: 2px; text-shadow: 2px 2px 0 #2b1b17, -1px -1px 0 #2b1b17; white-space: pre; pointer-events: none; text-align: center; }
   #hud .hi { color: #ffd23f; }

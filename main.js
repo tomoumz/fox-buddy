@@ -631,10 +631,11 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ hiScore: state.hiScore, lastMorning: state.lastMorning }));
+ipcMain.handle('get-state', () => ({ hiScore: state.hiScore, lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [] }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['hiScore', 'lastMorning']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['hiScore', 'lastMorning', 'flightSave', 'flightScores']) if (k in patch) allowed[k] = patch[k];
+  if (Array.isArray(allowed.flightScores)) allowed.flightScores = allowed.flightScores.slice(0, 10); // plane game: top 10 scores with dates
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
 ipcMain.handle('install-update', () => installUpdate());

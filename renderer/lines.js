@@ -77,6 +77,9 @@ window.Lines = {
     battle: ["Fire! 🔥", "Nice shot, {you}!", "They're everywhere! 😆", "Carrot cake, coming up! 🎂", "Pew pew pew!"],
     boss: "😱 It's the BIG BOSS CARROT! Get him!",
     victory: ["Mission accomplished! 🏆 We splatted {n} carrots!", "VICTORY! 🏆 {score} points! Heading home ✈️"],
+    levelClear: ["Level clear! Here comes the next one! 🚀", "Boss down! You're a natural, {you}! 🏆", "Ha! Next level, here we come!"],
+    over: ["Oof, they got us this time! Again? ✈️", "Game over... but what a fight! 🥕"],
+    record: ["NEW RECORD!! 🏆 You're the best co-pilot ever, {you}!", "A NEW HIGH SCORE! 🏆 I'm framing this one!"],
     abort: ["Okay, heading home! ✈️", "Roger that, back to base! ✈️"],
     back: ["Back to my normal fox self! 🦊 That was EPIC, {you}!", "*poof* Outfit off. What a flight! 🦊"],
     click: ["Wave to me! 👋", "Captain on board! ✈️", "Fox Air, how can I help? 😎"]
