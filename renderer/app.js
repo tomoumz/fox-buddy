@@ -19,7 +19,7 @@
       if (a === 'snooze') return true;
       if (a === 'fmt') return new Date(arg).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       return null; },
-    copyText(t) { window.__copied = t; }, saveText: async () => true, logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => ({ sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, getPrefsVoice: true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
+    copyText(t) { window.__copied = t; }, saveText: async () => true, logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => (window.__fakePrefs || { sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, getPrefsVoice: true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
     on(ch, fn) { (window.__foxHandlers = window.__foxHandlers || {})[ch] = fn; },
     getConfig: async () => ({ foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ hiScore: 0, lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
@@ -473,7 +473,7 @@
   async function menuItems(tab) {
     if (tab === 'play') return [
       ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()],
-      ['🍓 Berry Catch', () => startGame('berries')], ['🎾 Fetch', () => startGame('fetch')], ['✊ Rock Paper Scissors', () => startGame('rps')],
+      ['🍓 Berry Catch', () => startGame('berries')], ['🎾 Fetch', () => startGame('fetch')], ['✊ Rock Paper ✂️', () => startGame('rps')],
       ['🏃 Chase', () => startGame('chase')], ['🪩 Disco night', () => startGame('dance')]
     ];
     if (tab === 'ask') return [
@@ -482,53 +482,69 @@
     ];
     if (tab === 'timmy') return [
       ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['✨ Do a trick', doTrick],
-      [`👧 Call ${twinNames()[0]} & ${twinNames()[1]}`, () => startVisit(true)],
-      [`💌 I miss ${wifeName()}`, () => startWifeVisit()],
+      ['👧 Call the twins', () => startVisit(true)],
+      [`💌 ${wifeName()}`, () => startWifeVisit()],
       ['👋 Say hi', () => { dad.vy = 240; say('dad', pick(L.keyword[0][1])); }], ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
     ];
     const p = await api.getPrefs();
     const onoff = (v) => (v ? 'ON ✅' : 'OFF');
     const toggle = (action) => async () => { await api.prefAction(action); openMainMenu('settings'); };
-    const items = [
-      [`🔊 Sounds: ${onoff(p.sound)}`, toggle('toggle:sound')],
-      [`📧 Email alerts: ${onoff(p.notifyEmail)}`, toggle('toggle:email')],
-      [`💬 Message alerts: ${onoff(p.notifyMessages)}`, toggle('toggle:messages')],
-      [`🐾 Come to my pointer: ${onoff(p.followPointer)}`, toggle('toggle:follow')],
-      [`🗣️ Voice: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
-      ...(p.elevenKey
-        ? [[`🎙️ ElevenLabs: ${p.elevenVoiceName || 'pick a voice'}`, () => pickElevenVoice(false)], [`🔈 ElevenLabs voice: ${onoff(p.elevenOn)}`, toggle('toggle:eleven')], [`🎚️ Voice quality: ${({ eleven_v3: 'best accent', eleven_multilingual_v2: 'good', eleven_flash_v2_5: 'fast' })[p.elevenModel] || 'best accent'}`, toggle('cycle:eleven-model')], ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
-        : [['🎙️ ElevenLabs voice: set up', () => openKeyPrompt('eleven')]]),
-      ['🖥️ Mac voice: change', () => nextVoice()],
-      [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
-      [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')]
-    ];
-    if (p.discoMusic) items.push(["🎶 Back to Timmy's groove", toggle('disco-music:reset')]);
-    if (p.openAtLogin !== null) items.push([`🚀 Open at login: ${onoff(p.openAtLogin)}`, toggle('toggle:login')]);
-    items.push(p.hasKey ? ['🔑 Change API key', openKeyPrompt] : ['🔑 Add API key', openKeyPrompt]);
-    if (p.hasKey) items.push(['🗝️ Remove API key', async () => { await api.prefAction('remove-key'); }]);
+    const voiceName = !p.voice ? 'off' : p.elevenKey && p.elevenOn && p.elevenVoiceName ? p.elevenVoiceName : 'Mac voice';
+    const groups = {
+      alerts: { label: '🔔 Alerts & sounds', items: [
+        [`🔊 Sounds: ${onoff(p.sound)}`, toggle('toggle:sound')],
+        [`📧 Email alerts: ${onoff(p.notifyEmail)}`, toggle('toggle:email')],
+        [`💬 Message alerts: ${onoff(p.notifyMessages)}`, toggle('toggle:messages')],
+        [`🐾 Come to my pointer: ${onoff(p.followPointer)}`, toggle('toggle:follow')],
+        ...(p.openAtLogin !== null ? [[`🚀 Open at login: ${onoff(p.openAtLogin)}`, toggle('toggle:login')]] : [])
+      ] },
+      voice: { label: `🗣️ Voice: ${voiceName}`, items: [
+        [`🗣️ Talking out loud: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
+        ...(p.elevenKey
+          ? [[`🎙️ ElevenLabs voice: ${p.elevenVoiceName || 'pick one'}`, () => pickElevenVoice(false)],
+             [`🔈 Use ElevenLabs: ${onoff(p.elevenOn)}`, toggle('toggle:eleven')],
+             [`🎚️ Quality: ${({ eleven_v3: 'best accent', eleven_multilingual_v2: 'good', eleven_flash_v2_5: 'fast' })[p.elevenModel] || 'best accent'}`, toggle('cycle:eleven-model')],
+             ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
+          : [['🎙️ Set up ElevenLabs voice', () => openKeyPrompt('eleven')]]),
+        ['🖥️ Try another Mac voice', () => nextVoice()]
+      ] },
+      family: { label: '🎈 Family & fun', items: [
+        [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
+        [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')],
+        ...(p.discoMusic ? [["🎶 Back to Timmy's groove", toggle('disco-music:reset')]] : [])
+      ] },
+      account: { label: '🔑 API key & memory', items: [
+        p.hasKey ? ['🔑 Change API key', openKeyPrompt] : ['🔑 Add API key', openKeyPrompt],
+        ...(p.hasKey ? [['🗝️ Remove API key', async () => { await api.prefAction('remove-key'); }]] : []),
+        ['🧽 Forget my memories', async () => { await api.prefAction('forget'); }],
+        ['📝 More settings', async () => { await api.prefAction('open-settings'); shut('dad'); }]
+      ] }
+    };
+    if (settingsGroup && groups[settingsGroup]) return [...groups[settingsGroup].items, ['← Back', () => { settingsGroup = null; openMainMenu('settings'); }]];
+    settingsGroup = null;
+    const items = Object.entries(groups).map(([id, g]) => [g.label, () => { settingsGroup = id; openMainMenu('settings'); }]);
     items.push(
-      [p.update ? `⬆️ Update to v${p.update}` : `⬆️ Check updates (v${p.version})`, async () => { shut('dad'); await api.prefAction('check-updates'); }],
-      ['🧽 Forget my memories', async () => { await api.prefAction('forget'); }],
-      ['📝 More settings', async () => { await api.prefAction('open-settings'); shut('dad'); }],
+      [p.update ? `⬆️ Update to v${p.update}` : `⬆️ Updates (v${p.version})`, async () => { shut('dad'); await api.prefAction('check-updates'); }],
       ['👋 Quit Timmy', async () => { say('dad', 'Bye bye! See you soon! 👋', { life: 3 }); await api.prefAction('quit'); }]
     );
     return items;
   }
-  let menuTab = 'ask';
+  let menuTab = 'ask', settingsGroup = null;
   async function openMainMenu(tab) {
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     scene++; // drop any queued small talk so it can't cover the menu
+    if (!tab) settingsGroup = null; // a fresh click on Timmy starts at the top
     menuTab = tab || menuTab;
     const items = menuTab === 'tasks' ? [] : await menuItems(menuTab);
     const todo = menuTab === 'tasks' ? await api.assistantGet() : null;
     api.focus(); // so a click anywhere else closes the menu (see 'blur' below)
     const open = todo ? todo.tasks.filter((t) => !t.done).length : 0;
-    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'play' ? L.games.playMenu : pick(L.askMenu);
+    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'play' ? L.games.playMenu : menuTab === 'settings' ? ({ alerts: 'Alerts & sounds 🔔', voice: 'My voice 🗣️', family: 'Family & fun 🎈', account: 'API key & memory 🔑' })[settingsGroup] || 'Settings ⚙️ What should I change?' : pick(L.askMenu);
     say('dad', title, { menu: true, life: 90, custom: (el) => {
       const tabs = document.createElement('div'); tabs.className = 'tabs';
       for (const [id, label] of TABS) {
         const t = document.createElement('button'); t.textContent = label; if (id === menuTab) t.className = 'on';
-        t.onclick = (e) => { e.stopPropagation(); openMainMenu(id); };
+        t.onclick = (e) => { e.stopPropagation(); settingsGroup = null; openMainMenu(id); };
         tabs.appendChild(t);
       }
       el.appendChild(tabs);

@@ -1,6 +1,6 @@
 {
-  "version": "1.15.1",
-  "file": "fox-buddy-1.15.1.tar.gz",
-  "sha256": "c119a62e4db8c954296e0733178f3d8d9f98292a36f9d65f6e11d84d6e963527",
-  "notes": "Fix: Timmy's ElevenLabs voice now actually plays (it was blocked and fell back to the Mac voice)"
+  "version": "1.16.0",
+  "file": "fox-buddy-1.16.0.tar.gz",
+  "sha256": "c3b2ca4d4704db02a75d07cd1db85c320b1e035ff1b2bde4fa900ee0160158ae",
+  "notes": "Tidier menu: Settings is grouped into 4 short sections, shorter buttons, tabs on one line"
 }
