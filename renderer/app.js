@@ -2,7 +2,19 @@
 (async () => {
   // When opened in a plain browser (for previews) there is no Electron bridge.
   const api = window.fox || {
-    setIgnoreMouse() {}, focus() {}, blur() {}, contextMenu() {}, setState() {}, openApp() {}, openPrivacy() {}, openKeyPage() {}, installUpdate: async () => ({ ok: false }), logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => ({ sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
+    setIgnoreMouse() {}, focus() {}, blur() {}, contextMenu() {}, setState() {}, openApp() {}, openPrivacy() {}, openKeyPage() {}, installUpdate: async () => ({ ok: false }),
+    assistantGet: async () => (window.__fakeAssistant = window.__fakeAssistant || { tasks: [], reminders: [] }),
+    assistantAction: async (a, arg) => { const d = window.__fakeAssistant = window.__fakeAssistant || { tasks: [], reminders: [] };
+      if (a === 'add-task') { const t = { id: Math.random().toString(36).slice(2, 8), text: arg, done: false }; d.tasks.push(t); return t; }
+      if (a === 'toggle-task') { const t = d.tasks.find((x) => x.id === arg); if (t) t.done = !t.done; return t; }
+      if (a === 'delete-task') { d.tasks = d.tasks.filter((x) => x.id !== arg); return true; }
+      if (a === 'clear-done') { d.tasks = d.tasks.filter((x) => !x.done); return true; }
+      if (a === 'add-reminder') { const r = { id: Math.random().toString(36).slice(2, 8), text: arg.text, at: arg.at || Date.now() + 3600000 }; d.reminders.push(r); return r; }
+      if (a === 'done-reminder' || a === 'cancel-reminder') { d.reminders = d.reminders.filter((x) => x.id !== arg); return true; }
+      if (a === 'snooze') return true;
+      if (a === 'fmt') return new Date(arg).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return null; },
+    copyText(t) { window.__copied = t; }, saveText: async () => true, logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => ({ sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, getPrefsVoice: true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
     on(ch, fn) { (window.__foxHandlers = window.__foxHandlers || {})[ch] = fn; },
     getConfig: async () => ({ foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ hiScore: 0, lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
@@ -132,10 +144,51 @@
     for (let k = 0; k < n; k++) particles.push({ kind, x: x + rand(-10, 10), y, vx: rand(-20, 20), vy: kind === 'crumb' ? rand(20, 70) : rand(-60, -30), life: kind === 'z' ? 3 : 1.6, t: 0, text });
   }
 
+  // ---------- 🗣️ his voice ----------
+  // Uses the Mac's built-in voices (free, offline). Timmy: a bit higher and playful;
+  // the twins: squeaky toddler voices; Chili Pepper: soft and warm.
+  let voices = [];
+  const loadVoices = () => { try { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; } catch { voices = []; } };
+  if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  const voiceOn = () => cfg.voice !== false && !!window.speechSynthesis && voices.length > 0;
+  const english = () => voices.filter((v) => /^en([-_]|$)/i.test(v.lang));
+  const firstOf = (names) => { const list = english(); for (const n of names) { const v = list.find((x) => x.name.startsWith(n)); if (v) return v; } return list[0] || voices[0] || null; };
+  const dadVoice = () => (cfg.voiceName && voices.find((v) => v.name === cfg.voiceName)) || firstOf(['Daniel', 'Alex', 'Aaron', 'Tom', 'Fred', 'Samantha']);
+  const softVoice = () => firstOf(['Samantha', 'Karen', 'Moira', 'Tessa', 'Victoria', 'Fiona']);
+  function speak(who, text) {
+    if (!voiceOn()) return;
+    const clean = String(text)
+      .replace(/\p{Extended_Pictographic}|️|‍|[⏰✅✈️🗣️🎙️]/gu, '')
+      .replace(/\*[^*]+\*/g, '')            // *happy tail wag* is acted, not read out
+      .replace(/https?:\/\/\S+/g, 'a link')
+      .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
+    if (!clean || /^[.\s!?]+$/.test(clean)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(clean);
+      if (who === 'dad') { speechSynthesis.cancel(); u.voice = dadVoice(); u.pitch = 1.25; u.rate = 1.05; }
+      else if (who === 'wife') { u.voice = softVoice(); u.pitch = 1.35; u.rate = 1.0; }
+      else { u.voice = softVoice(); u.pitch = 1.9; u.rate = 1.15; }      // Sussie & Mimi
+      u.volume = 0.9;
+      speechSynthesis.speak(u);
+    } catch {}
+  }
+  async function nextVoice() {
+    loadVoices();
+    const list = english();
+    if (!list.length) return say('dad', "I can't find any voices on this Mac 🤔 (System Settings → Accessibility → Spoken Content)", { life: 6 });
+    const cur = dadVoice();
+    const i = Math.max(0, list.findIndex((v) => cur && v.name === cur.name));
+    const v = list[(i + 1) % list.length];
+    cfg.voiceName = v.name; cfg.voice = true;
+    await api.prefAction('set-voice', v.name);
+    if (!(await api.getPrefs()).voice) await api.prefAction('toggle:voice');
+    say('dad', `Hi! This is my ${v.name.split(' ')[0]} voice. Do you like it? Tap Change voice again for another one.`, { life: 6 });
+  }
+
   // ---------- speech bubbles ----------
   const bubbleRoot = document.getElementById('bubbles');
   const bubbles = new Map(); // speaker -> {el, text, shown, t, life}
-  function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false } = {}) {
+  function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false, keep = false, cls = '' } = {}) {
     const speaker = who === 'dad' ? dad : who === 'wife' ? wife : kits[who];
     if (!speaker) return null;
     // a twin right next to a talking Timmy would cover his bubble: send a heart instead (or, if you clicked her, let her talk)
@@ -145,7 +198,7 @@
     }
     shut(who);
     const el = document.createElement('div');
-    el.className = 'bubble' + (menu || (buttons && buttons.length > 3) ? ' menu' : '') + (who === 'dad' ? '' : who === 'wife' ? ' wife' : ' kid');
+    el.className = 'bubble' + (menu || (buttons && buttons.length > 3) ? ' menu' : '') + (who === 'dad' ? '' : who === 'wife' ? ' wife' : ' kid') + (cls ? ' ' + cls : '');
     const name = who === 'dad' ? cfg.foxName : who === 'wife' ? wifeName() : twinNames()[who];
     el.innerHTML = `<span class="who"></span><span class="txt"><span class="shown"></span><span class="rest"></span></span>`;
     el.querySelector('.who').textContent = name;
@@ -158,8 +211,9 @@
     if (custom) custom(el);
     bubbleRoot.appendChild(el);
     const full = fill(text, typeof who === 'number' ? twinNames()[1 - who] : undefined);
+    if (!menu && !/^\.{1,4}$/.test(full)) speak(who, full);
     el.querySelector('.rest').textContent = full; // lay out the whole message now, so the bubble never resizes while typing
-    const b = { chat, menu: !!custom, interactive: !!(buttons || custom), el, speaker, full, shown: 0, t: 0, life: life || (buttons || custom ? 60 : Math.max(4, full.length * 0.07 + 2.5)), kid: who !== 'dad' };
+    const b = { keep, chat, menu: !!custom, interactive: !!(buttons || custom), el, speaker, full, shown: 0, t: 0, life: life || (buttons || custom ? 60 : Math.max(4, full.length * 0.07 + 2.5)), kid: who !== 'dad' };
     bubbles.set(who, b);
     return b;
   }
@@ -197,7 +251,7 @@
         b.shown = Math.min(chars.length, b.shown + dt * 40);
         const now = Math.floor(b.shown);
         if (now !== before) {
-          if (before % 2 === 0 && chars[before] !== ' ') sfx.blip(b.kid);
+          if (before % 2 === 0 && chars[before] !== ' ' && !voiceOn()) sfx.blip(b.kid);
           b.el.querySelector('.shown').textContent = chars.slice(0, now).join('');
           b.el.querySelector('.rest').textContent = chars.slice(now).join('');
         }
@@ -354,7 +408,7 @@
     openAskMenu();
   }
   // Timmy's menu: everything he can do, in four tabs.
-  const TABS = [['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
+  const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
       ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()],
@@ -379,6 +433,8 @@
       [`📧 Email alerts: ${onoff(p.notifyEmail)}`, toggle('toggle:email')],
       [`💬 Message alerts: ${onoff(p.notifyMessages)}`, toggle('toggle:messages')],
       [`🐾 Come to my pointer: ${onoff(p.followPointer)}`, toggle('toggle:follow')],
+      [`🗣️ Voice: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
+      ['🎙️ Change voice', () => nextVoice()],
       [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
       [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')]
     ];
@@ -399,9 +455,12 @@
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     scene++; // drop any queued small talk so it can't cover the menu
     menuTab = tab || menuTab;
-    const items = await menuItems(menuTab);
+    const items = menuTab === 'tasks' ? [] : await menuItems(menuTab);
+    const todo = menuTab === 'tasks' ? await api.assistantGet() : null;
     api.focus(); // so a click anywhere else closes the menu (see 'blur' below)
-    say('dad', menuTab === 'play' ? L.games.playMenu : pick(L.askMenu), { menu: true, life: 90, custom: (el) => {
+    const open = todo ? todo.tasks.filter((t) => !t.done).length : 0;
+    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'play' ? L.games.playMenu : pick(L.askMenu);
+    say('dad', title, { menu: true, life: 90, custom: (el) => {
       const tabs = document.createElement('div'); tabs.className = 'tabs';
       for (const [id, label] of TABS) {
         const t = document.createElement('button'); t.textContent = label; if (id === menuTab) t.className = 'on';
@@ -409,6 +468,7 @@
         tabs.appendChild(t);
       }
       el.appendChild(tabs);
+      if (menuTab === 'tasks') return buildTasksTab(el, todo);
       const grid = document.createElement('div'); grid.className = 'btns grid' + (menuTab === 'settings' ? ' two' : '');
       for (const [label, fn] of items) {
         const b = document.createElement('button'); b.textContent = label;
@@ -418,10 +478,106 @@
       el.appendChild(grid);
     } });
   }
+  // ---------- 📋 personal assistant: to-do list, reminders, finished work ----------
+  const btn = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
+  async function buildTasksTab(el, todo) {
+    const list = document.createElement('div'); list.className = 'tasklist';
+    const open = todo.tasks.filter((t) => !t.done), done = todo.tasks.filter((t) => t.done).slice(-3);
+    if (!open.length && !done.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No tasks yet. Add one, or just tell me: "add buy milk to my list"'; list.appendChild(p); }
+    for (const t of [...open, ...done]) {
+      const row = document.createElement('div'); row.className = 'trow' + (t.done ? ' done' : '');
+      row.appendChild(btn((t.done ? '☑ ' : '☐ ') + t.text, async () => { await api.assistantAction('toggle-task', t.id); if (!t.done) { sfx.coin(); burst('text', dad.x, GROUND - DAD.h - 10, 1, 'DONE!'); } openMainMenu('tasks'); }, 'tt'));
+      row.appendChild(btn('✕', async () => { await api.assistantAction('delete-task', t.id); openMainMenu('tasks'); }, 'tx'));
+      list.appendChild(row);
+    }
+    const upcoming = todo.reminders.filter((r) => !r.fired).slice(0, 4);
+    if (upcoming.length) {
+      const h = document.createElement('div'); h.className = 'thead'; h.textContent = '⏰ Reminders'; list.appendChild(h);
+      for (const r of upcoming) {
+        const row = document.createElement('div'); row.className = 'trow rem';
+        const when = await api.assistantAction('fmt', r.at);
+        row.appendChild(btn(`${r.text} · ${when}`, () => {}, 'tt'));
+        row.appendChild(btn('✕', async () => { await api.assistantAction('cancel-reminder', r.id); openMainMenu('tasks'); }, 'tx'));
+        list.appendChild(row);
+      }
+    }
+    el.appendChild(list);
+    const row = document.createElement('div'); row.className = 'btns';
+    row.appendChild(btn('➕ Add task', askForTask));
+    row.appendChild(btn('⏰ Add reminder', askForReminder));
+    row.appendChild(btn('💼 Give me a job', () => { shut('dad'); openChat('job'); }));
+    if (done.length) row.appendChild(btn('🧹 Clear done', async () => { await api.assistantAction('clear-done'); openMainMenu('tasks'); }));
+    el.appendChild(row);
+  }
+  // a small typing box inside Timmy's bubble
+  function askInput(title, placeholder, onSubmit, extra) {
+    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
+    scene++;
+    say('dad', title, { menu: true, life: 180, keep: true, custom: (el) => {
+      const input = document.createElement('input'); input.className = 'ask'; input.placeholder = placeholder; input.maxLength = 200;
+      input.onkeydown = (e) => { if (e.key === 'Enter' && input.value.trim()) { e.preventDefault(); onSubmit(input.value.trim(), null); } if (e.key === 'Escape') shut('dad'); };
+      el.appendChild(input);
+      if (extra) extra(el, input);
+      const row = document.createElement('div'); row.className = 'btns';
+      row.appendChild(btn('✅ OK', () => { if (input.value.trim()) onSubmit(input.value.trim(), null); }));
+      row.appendChild(btn('Cancel', () => shut('dad')));
+      el.appendChild(row);
+      api.focus(); setTimeout(() => input.focus(), 40);
+    } });
+  }
+  function askForTask() {
+    askInput('What should I add to your list? 📋', 'e.g. buy milk, finish the invoice…', async (text) => {
+      await api.assistantAction('add-task', text); sfx.coin(); openMainMenu('tasks');
+    });
+  }
+  function askForReminder() {
+    const presets = [['In 10 min', 10 * 60000], ['In 30 min', 30 * 60000], ['In 1 hour', 3600000], ['Tonight 8pm', 'tonight'], ['Tomorrow 9am', 'tomorrow at 9am']];
+    let input;
+    const save = async (text, when) => {
+      let at = typeof when === 'number' ? Date.now() + when : when ? await api.assistantAction('when', when) : await api.assistantAction('when', text);
+      if (!at) return say('dad', 'When should I remind you? Pick a time button, or write it like "call mom at 5pm" ⏰', { life: 5 });
+      const clean = text.replace(/\b(in\s+\d+\s*\w+|at\s+\d{1,2}(:\d{2})?\s*(am|pm)?|\d{1,2}(:\d{2})?\s*(am|pm)|tomorrow|tonight|today)\b/gi, '').replace(/^(remind me\s+)?(to\s+)?/i, '').replace(/\s+/g, ' ').trim() || text;
+      const r = await api.assistantAction('add-reminder', { text: clean, at });
+      sfx.coin(); say('dad', `Got it! I'll remind you: "${r.text}" ${await api.assistantAction('fmt', r.at)} ⏰`, { life: 5 });
+    };
+    askInput('What should I remind you about? ⏰', 'e.g. call mom at 5pm', (text) => save(text, null), (el, inp) => {
+      input = inp;
+      const chips = document.createElement('div'); chips.className = 'btns chips';
+      for (const [label, when] of presets) chips.appendChild(btn(label, () => { if (input.value.trim()) save(input.value.trim(), when); else input.focus(); }));
+      el.appendChild(chips);
+    });
+  }
+  // a reminder is due: Timmy hops up, rings and tells you (stays until you answer)
+  api.on('reminder', (r) => {
+    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
+    scene++;
+    dad.vy = 300; dad.star = 1.4;
+    [1319, 1568, 1319, 1568].forEach((fq, i) => tone(fq, 0.18, { type: 'sine', vol: 0.06, when: i * 0.22 }));
+    burst('text', dad.x, GROUND - DAD.h - dad.jump - 10, 1, '⏰ REMINDER');
+    say('dad', `⏰ Hey {you}! Reminder: ${r.text}${r.late || ''}`, { life: 3600, keep: true, buttons: [
+      ['✅ Done', async () => { await api.assistantAction('done-reminder', r.id); shut('dad'); sfx.coin(); say('dad', pick(['Nice! ✅', 'Done and done! 💪', 'Great job! 🦊']), { life: 2 }); }],
+      ['⏰ Snooze 10 min', async () => { await api.assistantAction('snooze', r.id); shut('dad'); say('dad', "Okay, I'll ask again in 10 minutes ⏰", { life: 3 }); }]
+    ] });
+  });
+  api.on('assistant-changed', () => { const b = bubbles.get('dad'); if (b && b.menu && menuTab === 'tasks' && b.el.querySelector('.tasklist')) openMainMenu('tasks'); });
+  // finished work: a panel you can read, copy and save
+  function showWork(title, content) {
+    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
+    scene++; dad.star = 1.2; sfx.win();
+    say('dad', `💼 ${title}`, { menu: true, keep: true, life: 3600, cls: 'work', custom: (el) => {
+      const pre = document.createElement('div'); pre.className = 'workText'; pre.textContent = content; el.appendChild(pre);
+      const row = document.createElement('div'); row.className = 'btns';
+      row.appendChild(btn('📋 Copy', () => { api.copyText(content); burst('text', dad.x, GROUND - DAD.h - 10, 1, 'COPIED!'); sfx.coin(); }));
+      row.appendChild(btn('💾 Save', async () => { if (await api.saveText(title, content)) say('dad', 'Saved! 💾', { life: 2 }); }));
+      row.appendChild(btn('Close', () => shut('dad')));
+      el.appendChild(row);
+    } });
+  }
+
   // Close Timmy's menu and any question bubbles. Returns true if something was open.
   function closeMenus() {
     let closed = false;
-    for (const [who, b] of bubbles) if (b.interactive) { shut(who); closed = true; }
+    for (const [who, b] of bubbles) if (b.interactive && !b.keep) { shut(who); closed = true; }
     if (closed) refreshIgnore();
     return closed;
   }
@@ -477,6 +633,7 @@
       if (act.type === 'twins') setTimeout(() => startVisit(true), 2500);
       if (act.type === 'fly') setTimeout(() => startFlying(), 2500);
       if (act.type === 'wife') setTimeout(() => startWifeVisit(), 2500);
+      if (act.type === 'work') setTimeout(() => showWork(act.title, act.content), 2200);
     }
     if (res.text) dad.wag = 1;
     return res;
@@ -1179,6 +1336,15 @@
       dad.vy = 280; dad.star = 1.4; sfx.coin();
       burst('text', dad.x, GROUND - DAD.h - 10, 1, '+100 AWAKE');
       say('dad', pick(L.coffeeDone) + ' ' + pick(L.morning));
+      later(async () => {
+        const d = await api.assistantGet(); const open = d.tasks.filter((t) => !t.done);
+        const today = d.reminders.filter((r) => !r.fired && new Date(r.at).toDateString() === new Date().toDateString());
+        if (!open.length && !today.length) return;
+        const bits = [];
+        if (open.length) bits.push(`${open.length} thing${open.length > 1 ? 's' : ''} on your list: ${open.slice(0, 3).map((t) => t.text).join(', ')}${open.length > 3 ? '…' : ''}`);
+        if (today.length) bits.push(`${today.length} reminder${today.length > 1 ? 's' : ''} today`);
+        say('dad', `📋 Today: ${bits.join(', and ')}. Let's do this!`, { life: 30, buttons: [['📋 Open my list', () => openMainMenu('tasks')], ['👍 Got it', () => shut('dad')]] });
+      }, 6500);
     }, 8600);
   }
 
@@ -1223,15 +1389,17 @@
     chatBox.style.left = clamp(dad.x + (right ? 235 : -235), 150, W - 150) + 'px';
     chatBox.style.bottom = '10px';
   }
-  function openChat() {
+  function openChat(job) {
     if (mode === 'sleep') { say('dad', 'zzz... (it\'s sleepy time — talk tomorrow? 🌙)'); return; }
+    chatInput.placeholder = job === 'job' ? 'what should I do? e.g. write an email to…, plan my week…' : 'say something to your fox…';
     if (mode === 'nap') wakeUp('quiet');
     closeMenus();
     scene++;
     chatOpen = true; chatBox.style.display = 'block';
     dad.target = null; if (dad.kind === 'walk') dad.kind = 'stand';
     placeChat();
-    if (!bubbles.get('dad')) say('dad', pick(["I'm all ears! 🦊", "What's up, {you}?", "Tell me everything!"]), { chat: true });
+    if (job === 'job') say('dad', pick(["What's the job, boss? 💼", 'Give me a job, I\'ll get it done! 💼']), { chat: true });
+    else if (!bubbles.get('dad')) say('dad', pick(["I'm all ears! 🦊", "What's up, {you}?", "Tell me everything!"]), { chat: true });
     else bubbles.get('dad').chat = true;
     api.focus(); setTimeout(() => chatInput.focus(), 30);
     refreshIgnore();
@@ -1613,6 +1781,8 @@
     else if (cmd.startsWith('ask:')) { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); askFor(cmd.slice(4)); }
     else if (cmd === 'feed') eatCarrot(true);
     else if (cmd === 'twins') startVisit(true);
+    else if (cmd === 'tasks') openMainMenu('tasks');
+    else if (cmd === 'job') openChat('job');
     else if (cmd === 'fly') startFlying();
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }
@@ -1885,5 +2055,6 @@
   window.__foxBall = () => fetchBall; // for automated tests
   window.__foxFlight = () => flight;
   window.__foxSt = () => st; // for automated tests
+  window.__foxAssist = { showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
   window.__fox = { findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

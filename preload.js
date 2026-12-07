@@ -17,12 +17,16 @@ contextBridge.exposeInMainWorld('fox', {
   hasApiKey: () => ipcRenderer.invoke('has-api-key'),
   openKeyPage: () => ipcRenderer.send('open-key-page'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
+  assistantGet: () => ipcRenderer.invoke('assistant-get'),
+  assistantAction: (action, arg) => ipcRenderer.invoke('assistant-action', action, arg),
+  copyText: (t) => ipcRenderer.send('copy-text', t),
+  saveText: (title, t) => ipcRenderer.invoke('save-text', title, t),
   logError: (msg) => ipcRenderer.send('log-error', String(msg).slice(0, 2000)),
   desktopIcons: () => ipcRenderer.invoke('desktop-icons'),
   setHeight: (h) => ipcRenderer.send('set-height', h),
   getPrefs: () => ipcRenderer.invoke('get-prefs'),
-  prefAction: (a) => ipcRenderer.invoke('pref-action', a),
+  prefAction: (a, arg) => ipcRenderer.invoke('pref-action', a, arg),
   on: (channel, fn) => {
-    if (['command', 'power', 'config', 'notify', 'update'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
+    if (['command', 'power', 'config', 'notify', 'update', 'reminder', 'assistant-changed'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   }
 });

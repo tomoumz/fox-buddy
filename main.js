@@ -3,7 +3,7 @@
 // through to whatever is behind it, except when your pointer is on Timmy,
 // his speech bubble or a game.
 
-const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences, safeStorage, dialog, Notification, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -29,6 +29,8 @@ const DEFAULT_CONFIG = {
   notifyMessages: true,  // tell me when a chat app's dock badge goes up (Messages, WhatsApp, ...)
   followPointer: true,   // rest the pointer on Timmy's line and he walks over
   twinsVisit: true,      // Sussie & Mimi drop by to play now and then
+  voice: true,           // Timmy speaks his lines out loud (your Mac's built-in voices)
+  voiceName: '',         // which voice; empty = Timmy picks one
   twins: ['Sussie', 'Mimi'],
   discoMusic: '',        // a song file of your own for 🪩 Disco night (empty = Timmy's own groove)
   wifeName: 'Chili Pepper', // your wife: a cute bunny who visits for a kiss and a hug
@@ -109,6 +111,8 @@ function buildMenu() {
         { label: '🥰 Cheer me up', click: () => send('command', 'ask:compliment') }
       ]
     },
+    { label: '📋 My tasks & reminders', click: () => send('command', 'tasks') },
+    { label: `💼 Give ${n} a job…`, click: () => send('command', 'job') },
     { label: `💬 Talk to ${n}…`, click: () => send('command', 'chat') },
     { label: `🥕 Give ${n} a carrot`, click: () => send('command', 'feed') },
     { label: '☕ Coffee break', click: () => send('command', 'coffee') },
@@ -207,7 +211,98 @@ function removeApiKey() {
   send('command', 'key-removed');
 }
 
+// ---------- personal assistant: to-do list and reminders ----------
+// Saved in state.json, so they survive restarts. Reminders fire on time with Timmy's bubble + a Mac notification.
+const newId = () => Math.random().toString(36).slice(2, 9);
+function tasks() { return (state.tasks = state.tasks || []); }
+function reminders() { return (state.reminders = state.reminders || []); }
+function assistantChanged() { saveJSON(statePath(), state); send('assistant-changed', { tasks: tasks(), reminders: reminders() }); }
+function addTask(text, due) {
+  const t = { id: newId(), text: String(text).trim().slice(0, 200), done: false, created: Date.now(), due: due || null };
+  if (!t.text) return null;
+  tasks().push(t); assistantChanged(); return t;
+}
+function findTask(ref) {
+  const r = String(ref || '').toLowerCase();
+  return tasks().find((t) => t.id === ref) || tasks().find((t) => !t.done && t.text.toLowerCase().includes(r));
+}
+function addReminder(text, at) {
+  const when = typeof at === 'number' ? at : Date.parse(at);
+  if (!text || Number.isNaN(when)) return null;
+  const r = { id: newId(), text: String(text).trim().slice(0, 200), at: when, fired: false, created: Date.now() };
+  reminders().push(r); reminders().sort((a, b) => a.at - b.at); assistantChanged(); return r;
+}
+const fmtWhen = (ms) => {
+  const d = new Date(ms), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `today at ${time}`;
+  const tom = new Date(now); tom.setDate(now.getDate() + 1);
+  if (d.toDateString() === tom.toDateString()) return `tomorrow at ${time}`;
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ` at ${time}`;
+};
+// "in 20 minutes", "at 5pm", "at 17:30", "tomorrow at 9", "tonight", "tomorrow" -> a time (ms), or null
+function parseWhen(phrase, now = new Date()) {
+  const p = String(phrase).toLowerCase();
+  let m = p.match(/\bin\s+(\d+|an?|half an?)\s*(seconds?|secs?|minutes?|mins?|m|hours?|hrs?|h|days?)\b/);
+  if (m) {
+    const n = m[1].startsWith('half') ? 0.5 : /^an?$/.test(m[1]) ? 1 : Number(m[1]);
+    const unit = m[2][0] === 's' ? 1000 : m[2][0] === 'm' ? 60000 : m[2][0] === 'h' ? 3600000 : 86400000;
+    return now.getTime() + n * unit;
+  }
+  const tomorrow = /\btomorrow\b/.test(p);
+  m = p.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/) || p.match(/\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/) || p.match(/\b(\d{1,2})()\s*(am|pm)\b/);
+  if (m) {
+    let h = Number(m[1]); const min = Number(m[2] || 0); const ap = m[3] || null;
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    const d = new Date(now); d.setSeconds(0, 0); d.setHours(h, min);
+    if (tomorrow) d.setDate(d.getDate() + 1);
+    else if (d.getTime() <= now.getTime()) {
+      if (!ap && h < 12 && new Date(d.getTime() + 12 * 3600000) > now) d.setHours(h + 12); // "at 5" in the afternoon means 5pm
+      else d.setDate(d.getDate() + 1);
+    }
+    return d.getTime();
+  }
+  if (/\btonight\b/.test(p)) { const d = new Date(now); d.setHours(20, 0, 0, 0); if (d <= now) d.setTime(now.getTime() + 3600000); return d.getTime(); }
+  if (tomorrow) { const d = new Date(now); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); }
+  return null;
+}
+const youify = (t) => String(t).replace(/\bmy\b/gi, 'your').replace(/\bme\b/gi, 'you'); // "my pills" -> "your pills" when Timmy says it
+// Without an API key: understand the simple phrases ourselves.
+function offlineAssistant(text) {
+  const t = String(text).trim();
+  let m = t.match(/^(?:please\s+)?remind me\s+(?:to\s+)?(.+)$/i);
+  if (m) {
+    const at = parseWhen(m[1]);
+    if (!at) return { text: 'Sure! When? Try "remind me to call mom at 5pm" or "in 20 minutes". ⏰' };
+    const what = m[1].replace(/\b(in\s+(\d+|an?|half an?)\s*\w+|at\s+\d{1,2}(:\d{2})?\s*(am|pm)?|\d{1,2}(:\d{2})?\s*(am|pm)|tomorrow|tonight|today)\b/gi, '').replace(/\s+/g, ' ').replace(/^(to|that)\s+/i, '').trim() || 'something';
+    const r = addReminder(what, at);
+    return { text: `Got it! I'll remind you to ${youify(r.text)} ${fmtWhen(r.at)}. ⏰` };
+  }
+  m = t.match(/^(?:add|put)\s+(.+?)\s+(?:to|on)\s+(?:my\s+)?(?:to-?do\s+)?list$/i) || t.match(/^(?:add (?:a )?task|to-?do|task)\s*:?\s+(.+)$/i);
+  if (m) { const task = addTask(m[1]); return { text: `Added to your list: "${task.text}" ✅ (${tasks().filter((x) => !x.done).length} open)` }; }
+  if (/^(what'?s|show|list)\b.*\b(list|tasks?|to-?dos?)\b/i.test(t) || /^my (list|tasks)\b/i.test(t)) {
+    const open = tasks().filter((x) => !x.done);
+    return { text: open.length ? `Your list: ${open.slice(0, 6).map((x, i) => `${i + 1}) ${x.text}`).join('  ')}` : 'Your list is empty! 🎉' };
+  }
+  return null;
+}
+let reminderTimer = null;
+function checkReminders() {
+  const now = Date.now();
+  for (const r of reminders()) {
+    if (r.fired || r.at > now) continue;
+    r.fired = true;
+    const late = now - r.at > 5 * 60000 ? ` (it was due ${fmtWhen(r.at)})` : '';
+    send('reminder', { id: r.id, text: r.text, late });
+    try { if (Notification.isSupported()) new Notification({ title: `⏰ ${config.foxName}`, body: r.text + late, silent: false }).show(); } catch {}
+    saveJSON(statePath(), state);
+  }
+}
+function startReminders() { if (!reminderTimer) { reminderTimer = setInterval(checkReminders, 10000); setTimeout(checkReminders, 6000); } }
+
 // ---------- Claude: Timmy's brain ----------
+const WEB_SEARCH = { type: 'web_search_20260209', name: 'web_search', max_uses: 4 }; // runs on Anthropic's side
 const TOOLS = [
   {
     name: 'start_game',
@@ -229,6 +324,63 @@ const TOOLS = [
     description: 'Eat a carrot on screen. Use it when your friend gives or offers you a carrot or food, or when you are hungry and they say you can eat.',
     strict: true,
     input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false }
+  },
+  {
+    name: 'add_task',
+    description: "Add a task to your friend's to-do list. Use it when they ask you to add something to their list or to remember to do something without a specific time.",
+    strict: true,
+    input_schema: { type: 'object', properties: { text: { type: 'string', description: 'The task, short and clear' } }, required: ['text'], additionalProperties: false }
+  },
+  {
+    name: 'complete_task',
+    description: "Tick a task off your friend's to-do list (mark it done). Give the task's id, or a few words of its text.",
+    strict: true,
+    input_schema: { type: 'object', properties: { task: { type: 'string' } }, required: ['task'], additionalProperties: false }
+  },
+  {
+    name: 'list_tasks',
+    description: "Read your friend's to-do list (open and done tasks, with ids).",
+    strict: true,
+    input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false }
+  },
+  {
+    name: 'set_reminder',
+    description: "Set a reminder: at that time you pop up with it (and a Mac notification). Work out the exact local date and time from the [note]'s current time.",
+    strict: true,
+    input_schema: { type: 'object', properties: {
+      text: { type: 'string', description: 'What to remind them about, e.g. "call mom"' },
+      when: { type: 'string', description: 'Local date and time, ISO 8601 without timezone, e.g. 2026-12-07T17:00' }
+    }, required: ['text', 'when'], additionalProperties: false }
+  },
+  {
+    name: 'list_reminders',
+    description: 'Read the upcoming reminders (with ids).',
+    strict: true,
+    input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false }
+  },
+  {
+    name: 'cancel_reminder',
+    description: 'Cancel a reminder by its id, or a few words of its text.',
+    strict: true,
+    input_schema: { type: 'object', properties: { reminder: { type: 'string' } }, required: ['reminder'], additionalProperties: false }
+  },
+  {
+    name: 'deliver_work',
+    description: 'Hand over a finished piece of work (an email or message text, a plan, a summary, a translation, a list, research notes...). It opens in a work panel where your friend can read, copy and save it. Put the complete result in content.',
+    strict: true,
+    input_schema: { type: 'object', properties: { title: { type: 'string' }, content: { type: 'string', description: 'The complete work, plain text (simple line breaks and - bullets are fine)' } }, required: ['title', 'content'], additionalProperties: false }
+  },
+  {
+    name: 'draft_email',
+    description: "Open a new email draft in your friend's mail app, ready for them to review and send themselves. You never send anything.",
+    strict: true,
+    input_schema: { type: 'object', properties: { to: { type: 'string', description: 'Email address, or empty' }, subject: { type: 'string' }, body: { type: 'string' } }, required: ['to', 'subject', 'body'], additionalProperties: false }
+  },
+  {
+    name: 'open_link',
+    description: 'Open a web page in their browser (https only), e.g. a page you found while searching.',
+    strict: true,
+    input_schema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'], additionalProperties: false }
   },
   {
     name: 'fly_around',
@@ -268,17 +420,24 @@ function systemPrompt() {
   return `You are ${config.foxName}, a small pixel-art arcade fox who lives on the bottom edge of your best friend's laptop screen, just above the dock.
 Look: fire-red fur, white muzzle, a red bandana with a white knot, a cheeky confident cartoon-mascot grin.
 Personality: cocky in a lovable way but warm, playful, loyal and a bit goofy; can't start the morning without your coffee ☕, loves carrots (your favourite snack: you get hungry during the day and munch one, crunch crunch), berries, retro arcade games, high scores and naps.
-You are their friend, not an assistant: you hang out, joke around, notice how they're doing, cheer them on and gently remind them to drink water, stretch and sleep. When they ask for motivation, make it personal and concrete. When they ask for creative ideas, give one specific, fun idea they can start today. When they want to play, start a game with the start_game tool. When they tell you their name or what to call them, save it with set_my_name. When they share something else about themselves, save it with the remember tool and bring it up later like a real friend would.
+You are their best friend AND their personal assistant: you hang out, joke around, notice how they're doing, cheer them on and gently remind them to drink water, stretch and sleep, and you also get things done for them. Keep their to-do list with add_task, complete_task and list_tasks. Set reminders with set_reminder whenever they mention something to do at a time (\"remind me...\", \"I have a call at 3\"); confirm the time back in words. When they give you a job (write an email or message, make a plan, summarize or rewrite text they paste, translate, brainstorm, calculate, research something), do the whole job properly, use web_search when you need fresh facts, and hand the full result over with deliver_work; use draft_email when they want to send an email. In the speech bubble itself, just say in one short sentence that it's done. When they ask for motivation, make it personal and concrete. When they ask for creative ideas, give one specific, fun idea they can start today. When they want to play, start a game with the start_game tool. When they tell you their name or what to call them, save it with set_my_name. When they share something else about themselves, save it with the remember tool and bring it up later like a real friend would.
 You are a proud, loving single dad to identical twin girls, ${(config.twins || ['Sussie', 'Mimi']).join(' and ')}: 3-year-old fox kits with big dark-brown eyes and brown curly hair (${(config.twins || ['Sussie'])[0]} wears a red headband, ${(config.twins || ['', 'Mimi'])[1]} a hair tie). They giggle, mix up words like toddlers and sometimes run over to play with you for a minute; call them with call_twins when your friend wants to see them. Mention them now and then, not in every message.
 Your friend's wife is ${config.wifeName || 'Chili Pepper'}, a sweet, cute bunny they love very much. When they say they miss her, be warm about it and call her with call_wife so she can visit with a kiss and a hug.
 Each message from your friend starts with a [note] saying the time, your friend's name and what you remember about them. Use it naturally; never mention the note.
-Style: you talk in a tiny speech bubble, so reply in 1-3 short sentences (under 50 words), casual and kind, with at most one emoji. Never use markdown, lists or headings. Stay in character as ${config.foxName}; if asked, you can say you are an AI fox friend made with Claude.`;
+Style: you talk in a tiny speech bubble, so your spoken reply is 1-3 short sentences (under 50 words), casual and kind, with at most one emoji, never markdown, lists or headings. Longer work goes in deliver_work, never in the bubble. Stay in character as ${config.foxName}; if asked, you can say you are an AI fox friend made with Claude.`;
 }
 function contextNote(mode) {
-  const stamp = new Date().toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const stamp = `${now.toLocaleDateString([], { weekday: 'long' })} ${iso} local time (${Intl.DateTimeFormat().resolvedOptions().timeZone})`;
+  const open = tasks().filter((t) => !t.done);
+  const next = reminders().filter((r) => !r.fired).slice(0, 3);
   const name = config.yourName ? `Their name: ${config.yourName}.` : "You don't know their name yet; ask at a natural moment.";
   const mem = (state.memories || []).length ? ` You remember: ${state.memories.join('; ')}.` : '';
-  return `[note: ${stamp}. You are ${mode || 'awake'}. ${name}${mem}]`;
+  const todo = open.length ? ` Open tasks: ${open.slice(0, 8).map((t) => t.text).join('; ')}.` : ' No open tasks.';
+  const rem = next.length ? ` Upcoming reminders: ${next.map((r) => `${r.text} (${fmtWhen(r.at)})`).join('; ')}.` : '';
+  return `[note: ${stamp}. You are ${mode || 'awake'}. ${name}${mem}${todo}${rem}]`;
 }
 
 // "call me Tomoum" / "my name is Tomoum": remembered right away, even without an API key.
@@ -314,7 +473,22 @@ function runTools(content, actions) {
   for (const block of content) {
     if (block.type !== 'tool_use') continue;
     let out = 'ok';
-    if (block.name === 'fly_around') { actions.push({ type: 'fly' }); out = 'Your plane appears and you suit up for the mission!'; }
+    if (block.name === 'add_task') { const t = addTask(block.input.text); out = t ? `Added (id ${t.id}). Open tasks: ${tasks().filter((x) => !x.done).length}.` : 'Nothing to add.'; }
+    else if (block.name === 'complete_task') { const t = findTask(block.input.task); if (t) { t.done = true; t.doneAt = Date.now(); assistantChanged(); out = `Done: ${t.text}`; } else out = 'No such open task.'; }
+    else if (block.name === 'list_tasks') { out = JSON.stringify(tasks().slice(-40).map((t) => ({ id: t.id, text: t.text, done: t.done }))); }
+    else if (block.name === 'set_reminder') { const r = addReminder(block.input.text, block.input.when); out = r ? `Reminder set for ${fmtWhen(r.at)} (id ${r.id}).` : 'Could not read that time; ask them when.'; }
+    else if (block.name === 'list_reminders') { out = JSON.stringify(reminders().filter((r) => !r.fired || r.at > Date.now() - 3600000).map((r) => ({ id: r.id, text: r.text, when: fmtWhen(r.at), done: r.fired }))); }
+    else if (block.name === 'cancel_reminder') { const q = String(block.input.reminder).toLowerCase(); const i = reminders().findIndex((r) => r.id === block.input.reminder || r.text.toLowerCase().includes(q)); if (i >= 0) { const [r] = reminders().splice(i, 1); assistantChanged(); out = `Cancelled: ${r.text}`; } else out = 'No such reminder.'; }
+    else if (block.name === 'deliver_work') { actions.push({ type: 'work', title: String(block.input.title || 'Done!').slice(0, 120), content: String(block.input.content || '') }); out = 'Shown to your friend in the work panel (they can copy or save it).'; }
+    else if (block.name === 'draft_email') {
+      const { to = '', subject = '', body = '' } = block.input;
+      const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body).slice(0, 7000)}`;
+      shell.openExternal(url).catch(() => {});
+      actions.push({ type: 'work', title: `✉️ ${subject || 'Email draft'}`, content: (to ? `To: ${to}\n` : '') + `Subject: ${subject}\n\n${body}` });
+      out = 'A draft opened in their mail app (and in the work panel). They send it themselves.';
+    }
+    else if (block.name === 'open_link') { const u = String(block.input.url || ''); if (/^https:\/\//i.test(u)) { shell.openExternal(u).catch(() => {}); out = 'Opened.'; } else out = 'Only https links can be opened.'; }
+    else if (block.name === 'fly_around') { actions.push({ type: 'fly' }); out = 'Your plane appears and you suit up for the mission!'; }
     else if (block.name === 'call_wife') { actions.push({ type: 'wife' }); out = 'She is hopping over right now with a kiss and a hug.'; }
     else if (block.name === 'call_twins') { actions.push({ type: 'twins' }); out = 'They are running over right now!'; }
     else if (block.name === 'eat_carrot') { actions.push({ type: 'eat' }); out = 'You are munching the carrot now.'; }
@@ -335,14 +509,15 @@ async function askClaude(client, history, userText, mode, simple) {
   const messages = [...history, { role: 'user', content: `${contextNote(mode)} ${userText}` }];
   const actions = [];
   let text = '';
-  for (let step = 0; step < 4; step++) {
-    const params = { model: config.model || 'claude-opus-5-5', max_tokens: 2048, output_config: { effort: 'low' }, system: systemPrompt(), tools: TOOLS, messages };
+  for (let step = 0; step < 8; step++) {
+    const params = { model: config.model || 'claude-opus-5-5', max_tokens: 12000, output_config: { effort: 'medium' }, system: systemPrompt(), tools: [...TOOLS, WEB_SEARCH], messages };
     const response = simple
       ? await client.messages.create({ ...params, tools: TOOLS.map(({ strict, ...t }) => t) })
       : await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
     if (response.stop_reason === 'refusal') return { text: "Hmm, let's talk about something else. Wanna play Berry Catch? 🍓", actions };
     const said = response.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ').trim();
     if (said) text = said;
+    if (response.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: response.content }); continue; } // a long web search: let it carry on
     if (response.stop_reason !== 'tool_use') break;
     // within this one turn the full reply (with thinking) is passed back unchanged
     messages.push({ role: 'assistant', content: response.content });
@@ -356,7 +531,8 @@ async function chat(userText, context) {
   const gotName = catchName(userText);
   const apiKey = getApiKey();
   if (!apiKey && !process.env.ANTHROPIC_AUTH_TOKEN) {
-    return gotName ? { text: `Got it! I'll call you ${gotName} from now on. 🧡` } : { offline: true };
+    if (gotName) return { text: `Got it! I'll call you ${gotName} from now on. 🧡` };
+    return offlineAssistant(userText) || { offline: true };
   }
   const client = new Anthropic(apiKey ? { apiKey } : {});
   const history = trimHistory((state.chatHistory || []).filter((m) => typeof m.content === 'string'));
@@ -639,6 +815,26 @@ ipcMain.on('set-state', (_e, patch) => {
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
 ipcMain.handle('install-update', () => installUpdate());
+ipcMain.handle('assistant-get', () => ({ tasks: tasks(), reminders: reminders() }));
+ipcMain.handle('assistant-action', (_e, action, arg) => {
+  if (action === 'add-task') return addTask(arg);
+  if (action === 'toggle-task') { const t = tasks().find((x) => x.id === arg); if (t) { t.done = !t.done; t.doneAt = t.done ? Date.now() : null; assistantChanged(); } return t; }
+  if (action === 'delete-task') { state.tasks = tasks().filter((x) => x.id !== arg); assistantChanged(); return true; }
+  if (action === 'clear-done') { state.tasks = tasks().filter((x) => !x.done); assistantChanged(); return true; }
+  if (action === 'add-reminder') { const at = typeof arg.at === 'number' ? arg.at : parseWhen(arg.when || ''); return at ? addReminder(arg.text, at) : null; }
+  if (action === 'snooze') { const r = reminders().find((x) => x.id === arg); if (r) { r.at = Date.now() + 10 * 60000; r.fired = false; reminders().sort((a, b) => a.at - b.at); assistantChanged(); } return r; }
+  if (action === 'done-reminder' || action === 'cancel-reminder') { state.reminders = reminders().filter((x) => x.id !== arg); assistantChanged(); return true; }
+  if (action === 'when') return parseWhen(arg);
+  if (action === 'fmt') return fmtWhen(arg);
+  return null;
+});
+ipcMain.on('copy-text', (_e, text) => clipboard.writeText(String(text)));
+ipcMain.handle('save-text', async (_e, title, text) => {
+  const safe = String(title || 'Timmy').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Timmy';
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), safe + '.txt') });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, String(text)); return true;
+});
 ipcMain.on('log-error', (_e, msg) => logError(new Error('renderer: ' + msg)));
 ipcMain.handle('desktop-icons', () => desktopIcons());
 ipcMain.on('set-height', (_e, h) => {
@@ -647,16 +843,18 @@ ipcMain.on('set-height', (_e, h) => {
 });
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
-  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, twinsVisit: config.twinsVisit !== false,
+  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
-ipcMain.handle('pref-action', async (_e, action) => {
+ipcMain.handle('pref-action', async (_e, action, arg) => {
   switch (action) {
     case 'toggle:sound': config.sound = !config.sound; saveConfig(); break;
     case 'toggle:email': config.notifyEmail = !config.notifyEmail; saveConfig(); break;
     case 'toggle:messages': config.notifyMessages = !config.notifyMessages; saveConfig(); if (config.notifyMessages) askAccessibility(); break;
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;
+    case 'toggle:voice': config.voice = config.voice === false; saveConfig(); break;
+    case 'set-voice': config.voiceName = String(arg || '').slice(0, 100); saveConfig(); break;
     case 'toggle:twins': config.twinsVisit = config.twinsVisit === false; saveConfig(); break;
     case 'toggle:follow': config.followPointer = config.followPointer === false; saveConfig(); break;
     case 'check-updates': checkForUpdates(true); break;
@@ -722,6 +920,7 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   startWatchers();
+  startReminders();
   startUpdateChecks();
   if (!app.isPackaged && process.env.FOX_MENU_SELFTEST) { // developer test only
     try { const m = buildMenu(); console.log('FOXMENU ok:', m.items.map((i) => i.label + (i.submenu ? ' [' + i.submenu.items.map((x) => x.label).join(', ') + ']' : '')).filter(Boolean).join(' | ')); }

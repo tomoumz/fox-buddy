@@ -1,6 +1,6 @@
 {
-  "version": "1.12.1",
-  "file": "fox-buddy-1.12.1.tar.gz",
-  "sha256": "73a5ea73dcfa7031e971e14f3c0d3bdfdc8f330712770910b99c1868e6bdd145",
-  "notes": "More golden carrots (machine gun every few seconds!) and a safety net so the game's sky can never get stuck on your screen."
+  "version": "1.13.0",
+  "file": "fox-buddy-1.13.0.tar.gz",
+  "sha256": "3d8723266e497745160e3332fbd98557256da6c23e159b6b9aefb397c92811b3",
+  "notes": "I'm your personal assistant now! 📋 To-do list, ⏰ reminders, 💼 jobs (emails, plans, research), and 🗣️ I can talk out loud!"
 }

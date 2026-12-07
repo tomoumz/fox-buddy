@@ -20,6 +20,21 @@
   .bubble.wife .who { color: #e0254a; }
   .bubble.kid { background: #fff0f6; font-size: 11px; max-width: 170px; }
   .bubble.kid .who { color: #d6338a; }
+  .bubble.work { width: 540px; max-width: calc(100vw - 24px); }
+  .workText { margin-top: 8px; max-height: 280px; overflow: auto; white-space: pre-wrap; background: #f3ead6; padding: 10px 12px; font-size: 12px; font-weight: 500;
+    line-height: 1.5; text-align: left; user-select: text; -webkit-user-select: text; cursor: text; }
+  .tasklist { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+  .tasklist .trow { display: flex; gap: 4px; }
+  .tasklist button.tt { flex: 1; text-align: left; background: #ffffff; color: #2b1b17; box-shadow: 0 2px 0 #c9b9a3; padding: 6px 8px; }
+  .tasklist button.tt:hover { background: #fff3e0; }
+  .tasklist .done button.tt { text-decoration: line-through; opacity: .55; }
+  .tasklist .rem button.tt { background: #fff7d6; cursor: default; }
+  .tasklist button.tx { background: #e8dccb; color: #7a6a5c; box-shadow: 0 2px 0 #c9b9a3; padding: 4px 8px; }
+  .tasklist .thead { font-size: 10px; letter-spacing: 2px; color: #b5511b; margin-top: 6px; text-transform: uppercase; }
+  .tasklist .empty { font-size: 11px; color: #7a6a5c; margin: 4px 0; }
+  .bubble input.ask { width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; font-size: 12px; padding: 7px 9px; border: 0; outline: 0; background: #ffffff; color: #2b1b17;
+    box-shadow: 0 -2px 0 #2ec4b6, 0 2px 0 #2ec4b6, -2px 0 0 #2ec4b6, 2px 0 0 #2ec4b6; user-select: text; -webkit-user-select: text; }
+  .bubble .chips button { background: #2ec4b6; box-shadow: 0 2px 0 #1a8f86; }
   .bubble .tabs { display: flex; gap: 4px; margin: 7px 0 2px; }
   .bubble .tabs button { flex: 1; background: #e8dccb; color: #2b1b17; box-shadow: 0 2px 0 #c9b9a3; padding: 5px 4px; }
   .bubble .tabs button.on { background: #2b1b17; color: #fff; box-shadow: 0 2px 0 #000; }
