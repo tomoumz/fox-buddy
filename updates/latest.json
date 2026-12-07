@@ -1,6 +1,6 @@
 {
-  "version": "1.16.0",
-  "file": "fox-buddy-1.16.0.tar.gz",
-  "sha256": "c3b2ca4d4704db02a75d07cd1db85c320b1e035ff1b2bde4fa900ee0160158ae",
-  "notes": "Tidier menu: Settings is grouped into 4 short sections, shorter buttons, tabs on one line"
+  "version": "1.17.0",
+  "file": "fox-buddy-1.17.0.tar.gz",
+  "sha256": "3543e6f2bba94d0557f869ae35c6331e4270efe0bdb62477053e25b3ba5e7f6b",
+  "notes": "Pick your own battle song for the plane game (Settings → Music & family)"
 }

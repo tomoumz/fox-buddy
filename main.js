@@ -37,6 +37,7 @@ const DEFAULT_CONFIG = {
   elevenModel: 'eleven_v3', // v3 keeps a designed voice's accent best; 'eleven_multilingual_v2' or 'eleven_flash_v2_5' are cheaper/faster
   twins: ['Sussie', 'Mimi'],
   discoMusic: '',        // a song file of your own for 🪩 Disco night (empty = Timmy's own groove)
+  battleMusic: '',       // a song file of your own that plays during the ✈️ plane battle (empty = none)
   wifeName: 'Chili Pepper', // your wife: a cute bunny who visits for a kiss and a hug
   anthropicApiKey: '',
   model: 'claude-opus-5-5',
@@ -930,7 +931,7 @@ ipcMain.on('set-height', (_e, h) => {
 ipcMain.handle('get-prefs', () => ({
   sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
-  hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
+  hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, battleMusic: config.battleMusic && fs.existsSync(config.battleMusic) ? path.basename(config.battleMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
 ipcMain.handle('pref-action', async (_e, action, arg) => {
   switch (action) {
@@ -957,6 +958,17 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
       break;
     }
     case 'disco-music:reset': config.discoMusic = ''; saveConfig(); break;
+    case 'battle-music:pick': {
+      if (IS_MAC) app.focus({ steal: true });
+      const r = await dialog.showOpenDialog({
+        title: 'Pick a song for the plane battle', buttonLabel: 'Use this song', properties: ['openFile'],
+        defaultPath: app.getPath('music'),
+        filters: [{ name: 'Music', extensions: ['mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'flac', 'ogg'] }]
+      });
+      if (!r.canceled && r.filePaths[0]) { config.battleMusic = r.filePaths[0]; saveConfig(); }
+      break;
+    }
+    case 'battle-music:reset': config.battleMusic = ''; saveConfig(); break;
     case 'remove-key': removeApiKey(); break;
     case 'forget': state.memories = []; state.chatHistory = []; saveJSON(statePath(), state); send('command', 'forgot'); break;
     case 'open-settings': shell.openPath(configPath()); break;
@@ -980,6 +992,13 @@ ipcMain.on('open-privacy', () => {
 // 🪩 the song for Disco night, as raw bytes (the page decodes it); null = use Timmy's own groove
 ipcMain.handle('disco-music', () => {
   const p = config.discoMusic;
+  if (!p) return null;
+  try { if (fs.statSync(p).size > 80 * 1024 * 1024) return null; return fs.readFileSync(p); }
+  catch { return null; }
+});
+// ✈️ the song for the plane battle, as raw bytes (the page decodes it); null = no song
+ipcMain.handle('battle-music', () => {
+  const p = config.battleMusic;
   if (!p) return null;
   try { if (fs.statSync(p).size > 80 * 1024 * 1024) return null; return fs.readFileSync(p); }
   catch { return null; }

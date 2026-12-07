@@ -21,11 +21,12 @@
       return null; },
     copyText(t) { window.__copied = t; }, saveText: async () => true, logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => (window.__fakePrefs || { sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, getPrefsVoice: true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
     on(ch, fn) { (window.__foxHandlers = window.__foxHandlers || {})[ch] = fn; },
-    getConfig: async () => ({ foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
+    getConfig: async () => (window.__fakeConfig || { foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ hiScore: 0, lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
     chat: async () => ({ offline: true }),
     customFox: async () => null,
-    discoMusic: async () => (window.__discoSong || null)
+    discoMusic: async () => (window.__discoSong || null),
+    battleMusic: async () => (window.__battleSong || null)
   };
   const { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
   const L = window.Lines;
@@ -508,7 +509,9 @@
           : [['🎙️ Set up ElevenLabs voice', () => openKeyPrompt('eleven')]]),
         ['🖥️ Try another Mac voice', () => nextVoice()]
       ] },
-      family: { label: '🎈 Family & fun', items: [
+      family: { label: '🎵 Music & family', items: [
+        [`✈️ Battle song: ${p.battleMusic ? p.battleMusic.replace(/\.[^.]+$/, '').slice(0, 22) : 'none'}`, toggle('battle-music:pick')],
+        ...(p.battleMusic ? [['🔇 No battle song', toggle('battle-music:reset')]] : []),
         [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
         [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')],
         ...(p.discoMusic ? [["🎶 Back to Timmy's groove", toggle('disco-music:reset')]] : [])
@@ -539,7 +542,7 @@
     const todo = menuTab === 'tasks' ? await api.assistantGet() : null;
     api.focus(); // so a click anywhere else closes the menu (see 'blur' below)
     const open = todo ? todo.tasks.filter((t) => !t.done).length : 0;
-    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'play' ? L.games.playMenu : menuTab === 'settings' ? ({ alerts: 'Alerts & sounds 🔔', voice: 'My voice 🗣️', family: 'Family & fun 🎈', account: 'API key & memory 🔑' })[settingsGroup] || 'Settings ⚙️ What should I change?' : pick(L.askMenu);
+    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'play' ? L.games.playMenu : menuTab === 'settings' ? ({ alerts: 'Alerts & sounds 🔔', voice: 'My voice 🗣️', family: 'Music & family 🎵', account: 'API key & memory 🔑' })[settingsGroup] || 'Settings ⚙️ What should I change?' : pick(L.askMenu);
     say('dad', title, { menu: true, life: 90, custom: (el) => {
       const tabs = document.createElement('div'); tabs.className = 'tabs';
       for (const [id, label] of TABS) {
@@ -1135,9 +1138,49 @@
     f.resume = null;
     if (sv) { saveGame(null); say('dad', `Welcome back, Captain! Continuing Level ${sv.level} ✈️`, { life: 3 }); }
     startLevel(sv ? sv.level : 1);
+    stopBattleMusic(0); startBattleMusic(f);
     hud2().style.display = 'block'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }
+  // ✈️ your own battle song (⚙️ Settings → 🎵 Music & family): loops while you fight, pauses with the game
+  const battle = { key: null, buf: null, src: null, gain: null, startAt: 0, offset: 0 };
+  async function startBattleMusic(f) {
+    if (!cfg.sound || !cfg.battleMusic) return;
+    try {
+      actx = actx || new AudioContext();
+      if (actx.state === 'suspended') actx.resume();
+      if (battle.key !== cfg.battleMusic) {
+        const bytes = await api.battleMusic();
+        if (!bytes) return;
+        const ab = bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes;
+        battle.buf = await actx.decodeAudioData(ab); battle.key = cfg.battleMusic;
+      }
+      if (flight !== f || !f || f.phase !== 'battle' || battle.src) return; // the battle ended while it loaded
+      battle.offset = 0;
+      if (!f.paused) playBattleFrom(0);
+    } catch (e) { try { api.logError('battle song: ' + (e && e.message)); } catch {} }
+  }
+  function playBattleFrom(off) {
+    if (!battle.buf || !actx) return;
+    const src = actx.createBufferSource(), g = actx.createGain();
+    src.buffer = battle.buf; src.loop = true; src.connect(g).connect(actx.destination);
+    const n = actx.currentTime;
+    g.gain.setValueAtTime(0.0001, n); g.gain.linearRampToValueAtTime(0.55, n + 0.6); // under Timmy's voice and the zaps
+    src.start(n, off % battle.buf.duration);
+    battle.src = src; battle.gain = g; battle.startAt = n - off;
+  }
+  function fadeOutBattle(sec) {
+    const { src, gain } = battle; battle.src = null; battle.gain = null;
+    if (!src) return;
+    try {
+      const n = actx.currentTime;
+      gain.gain.cancelScheduledValues(n); gain.gain.setValueAtTime(gain.gain.value, n); gain.gain.linearRampToValueAtTime(0.0001, n + Math.max(0.05, sec));
+      setTimeout(() => { try { src.stop(); } catch {} }, Math.max(0.05, sec) * 1000 + 100);
+    } catch { try { src.stop(); } catch {} }
+  }
+  function pauseBattleMusic() { if (!battle.src) return; battle.offset = (actx.currentTime - battle.startAt) % battle.buf.duration; fadeOutBattle(0.15); }
+  function resumeBattleMusic() { if (!battle.src && battle.buf && cfg.sound && cfg.battleMusic && battle.key === cfg.battleMusic && flight && flight.phase === 'battle') playBattleFrom(battle.offset); }
+  function stopBattleMusic(sec) { battle.offset = 0; fadeOutBattle(sec || 0); }
   function pauseBtn() {
     let b = document.getElementById('pauseBtn');
     if (!b) {
@@ -1160,10 +1203,10 @@
   function togglePause() {
     const f = flight; if (!f || f.phase !== 'battle') return;
     if (f.panel && !f.paused) return; // the scoreboard is up
-    if (f.paused) { f.paused = false; hidePanel(); return; }
-    f.paused = true; f.firing = false;
+    if (f.paused) { f.paused = false; hidePanel(); resumeBattleMusic(); return; }
+    f.paused = true; f.firing = false; pauseBattleMusic();
     showPanel(`<h2>⏸ PAUSED</h2><p>Level ${f.level} · ${Math.max(0, f.score)} points · ${'❤️'.repeat(f.lives)}</p>`, [
-      ['▶️ Resume', () => { f.paused = false; hidePanel(); }],
+      ['▶️ Resume', () => { f.paused = false; hidePanel(); resumeBattleMusic(); }],
       ['💾 Save & play later', () => {
         saveGame({ level: f.level, score: Math.max(0, f.score), lives: f.lives, date: new Date().toISOString() });
         f.paused = false; hidePanel();
@@ -1194,6 +1237,7 @@
   function finishGame(why) {
     const f = flight; if (!f) return;
     f.firing = false; f.carrots = []; f.seeds = []; f.bullets = []; f.banner = null;
+    stopBattleMusic(2.5);
     const score = Math.max(0, f.score);
     const { top, entry, isRecord } = recordScore(score, f.level);
     if (isRecord) { sfx.fanfare(); dad.star = 1.4; for (let k = 0; k < 30; k++) particles.push({ kind: 'confetti', color: pick(BALLOON_COLORS), x: W / 2 + rand(-200, 200), y: H * 0.3, vx: rand(-200, 200), vy: rand(-200, 0), life: 2, t: 0 }); }
@@ -1207,7 +1251,7 @@
   function leaveBattle() { // back to the cruise home: the sky cover fades, the desktop comes back
     const f = flight; if (!f) return;
     f.firing = false; f.carrots = []; f.seeds = []; f.bullets = []; f.banner = null; f.paused = false;
-    hidePanel(); hud2().style.display = 'none'; pauseBtn().style.display = 'none';
+    stopBattleMusic(1.5); hidePanel(); hud2().style.display = 'none'; pauseBtn().style.display = 'none';
     setPhase('return');
     api.blur(); refreshIgnore();
   }
@@ -1228,6 +1272,7 @@
   }
   function endFlight() { // interrupted (another game, bedtime...): everything back to normal at once
     if (!flight) return;
+    stopBattleMusic(0.4);
     if (flight.phase === 'battle') { hud2().style.display = 'none'; pauseBtn().style.display = 'none'; hidePanel(); api.blur(); }
     flight = null;
     dad.inPlane = false; dad.aviator = false; dad.flying = false; dad.jump = 0; dad.vy = 0; dad.kind = 'stand';
@@ -2143,6 +2188,7 @@
   // preview hook (used only for screenshots in a browser)
   window.__foxBall = () => fetchBall; // for automated tests
   window.__foxFlight = () => flight;
+  window.__foxBattle = () => ({ playing: !!battle.src, loaded: !!battle.buf, secs: battle.buf ? +battle.buf.duration.toFixed(1) : 0, at: battle.src ? +((actx.currentTime - battle.startAt) % battle.buf.duration).toFixed(1) : +battle.offset.toFixed(1) });
   window.__foxSt = () => st; // for automated tests
   window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
   window.__fox = { findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
