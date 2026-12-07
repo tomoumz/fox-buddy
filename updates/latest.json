@@ -1,6 +1,6 @@
 {
-  "version": "1.14.0",
-  "file": "fox-buddy-1.14.0.tar.gz",
-  "sha256": "5d9ff0917e888e379c8950c3dfb77c003779eed4b53abe227c4b565b26321ead",
-  "notes": "🎙️ I can speak with an ElevenLabs voice now! Settings → ElevenLabs voice → set up."
+  "version": "1.15.0",
+  "file": "fox-buddy-1.15.0.tar.gz",
+  "sha256": "af906ca4ead6bbafea692ce1c74353430cb4b0ec4dea7da9ecc21047961951f1",
+  "notes": "Timmy keeps his voice's accent: ElevenLabs v3 model by default, plus a Voice quality setting"
 }

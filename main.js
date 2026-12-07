@@ -34,6 +34,7 @@ const DEFAULT_CONFIG = {
   elevenVoice: '',       // ElevenLabs voice id for Timmy (needs an ElevenLabs API key)
   elevenVoiceName: '',
   elevenOn: true,        // use the ElevenLabs voice when it's set up
+  elevenModel: 'eleven_v3', // v3 keeps a designed voice's accent best; 'eleven_multilingual_v2' or 'eleven_flash_v2_5' are cheaper/faster
   twins: ['Sussie', 'Mimi'],
   discoMusic: '',        // a song file of your own for 🪩 Disco night (empty = Timmy's own groove)
   wifeName: 'Chili Pepper', // your wife: a cute bunny who visits for a kiss and a hug
@@ -256,19 +257,24 @@ async function elevenVoices() {
     return { ok: true, voices };
   } catch { return { ok: false, error: "I can't reach ElevenLabs right now." }; }
 }
+const ELEVEN_MODELS = ['eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'];
 const voiceCacheDir = () => path.join(userDir(), 'voice-cache');
 async function elevenSpeak(text, voiceId) {
   const key = getElevenKey(); const vid = voiceId || config.elevenVoice;
   if (!key || !vid) return { ok: false, error: 'not set up' };
   const clean = String(text).slice(0, 600);
-  const hash = crypto.createHash('sha1').update(vid + '|' + clean).digest('hex');
+  const model = ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3';
+  const hash = crypto.createHash('sha1').update(vid + '|' + model + '|' + clean).digest('hex');
   const file = path.join(voiceCacheDir(), hash + '.mp3');
   try { if (fs.existsSync(file)) return { ok: true, audio: fs.readFileSync(file), cached: true }; } catch {}
   try {
-    const res = await elevenFetch(`/v1/text-to-speech/${encodeURIComponent(vid)}?output_format=mp3_44100_64`, {
+    const tts = (m) => elevenFetch(`/v1/text-to-speech/${encodeURIComponent(vid)}?output_format=mp3_44100_64`, {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'audio/mpeg' },
-      body: JSON.stringify({ text: clean, model_id: 'eleven_flash_v2_5', voice_settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } })
+      // v3 only takes stability 0 / 0.5 / 1 ("natural" = 0.5); a high similarity keeps the accent
+      body: JSON.stringify({ text: clean, model_id: m, voice_settings: m === 'eleven_v3' ? { stability: 0.5, similarity_boost: 0.9 } : { stability: 0.45, similarity_boost: 0.9, style: 0.3, use_speaker_boost: true } })
     });
+    let res = await tts(model);
+    if (!res.ok && model === 'eleven_v3' && res.status !== 401 && res.status !== 402) res = await tts('eleven_multilingual_v2'); // v3 not on this plan yet
     if (!res.ok) {
       let why = `error ${res.status}`;
       try { const j = await res.json(); why = (j.detail && (j.detail.message || j.detail.status)) || why; } catch {}
@@ -922,7 +928,7 @@ ipcMain.on('set-height', (_e, h) => {
 });
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
-  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenOn: config.elevenOn !== false, voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
+  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
@@ -933,6 +939,7 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'toggle:messages': config.notifyMessages = !config.notifyMessages; saveConfig(); if (config.notifyMessages) askAccessibility(); break;
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;
     case 'toggle:eleven': config.elevenOn = config.elevenOn === false; saveConfig(); break;
+    case 'cycle:eleven-model': { const i = ELEVEN_MODELS.indexOf(config.elevenModel); config.elevenModel = ELEVEN_MODELS[(i + 1) % ELEVEN_MODELS.length]; saveConfig(); break; }
     case 'remove-eleven': removeElevenKey(); break;
     case 'toggle:voice': config.voice = config.voice === false; saveConfig(); break;
     case 'set-voice': config.voiceName = String(arg || '').slice(0, 100); saveConfig(); break;

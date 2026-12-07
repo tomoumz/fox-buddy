@@ -492,7 +492,7 @@
       [`🐾 Come to my pointer: ${onoff(p.followPointer)}`, toggle('toggle:follow')],
       [`🗣️ Voice: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
       ...(p.elevenKey
-        ? [[`🎙️ ElevenLabs: ${p.elevenVoiceName || 'pick a voice'}`, () => pickElevenVoice(false)], [`🔈 ElevenLabs voice: ${onoff(p.elevenOn)}`, toggle('toggle:eleven')], ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
+        ? [[`🎙️ ElevenLabs: ${p.elevenVoiceName || 'pick a voice'}`, () => pickElevenVoice(false)], [`🔈 ElevenLabs voice: ${onoff(p.elevenOn)}`, toggle('toggle:eleven')], [`🎚️ Voice quality: ${({ eleven_v3: 'best accent', eleven_multilingual_v2: 'good', eleven_flash_v2_5: 'fast' })[p.elevenModel] || 'best accent'}`, toggle('cycle:eleven-model')], ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
         : [['🎙️ ElevenLabs voice: set up', () => openKeyPrompt('eleven')]]),
       ['🖥️ Mac voice: change', () => nextVoice()],
       [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
