@@ -1,6 +1,6 @@
 {
-  "version": "1.13.0",
-  "file": "fox-buddy-1.13.0.tar.gz",
-  "sha256": "3d8723266e497745160e3332fbd98557256da6c23e159b6b9aefb397c92811b3",
-  "notes": "I'm your personal assistant now! 📋 To-do list, ⏰ reminders, 💼 jobs (emails, plans, research), and 🗣️ I can talk out loud!"
+  "version": "1.14.0",
+  "file": "fox-buddy-1.14.0.tar.gz",
+  "sha256": "5d9ff0917e888e379c8950c3dfb77c003779eed4b53abe227c4b565b26321ead",
+  "notes": "🎙️ I can speak with an ElevenLabs voice now! Settings → ElevenLabs voice → set up."
 }

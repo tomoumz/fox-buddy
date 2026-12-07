@@ -31,6 +31,9 @@ const DEFAULT_CONFIG = {
   twinsVisit: true,      // Sussie & Mimi drop by to play now and then
   voice: true,           // Timmy speaks his lines out loud (your Mac's built-in voices)
   voiceName: '',         // which voice; empty = Timmy picks one
+  elevenVoice: '',       // ElevenLabs voice id for Timmy (needs an ElevenLabs API key)
+  elevenVoiceName: '',
+  elevenOn: true,        // use the ElevenLabs voice when it's set up
   twins: ['Sussie', 'Mimi'],
   discoMusic: '',        // a song file of your own for 🪩 Disco night (empty = Timmy's own groove)
   wifeName: 'Chili Pepper', // your wife: a cute bunny who visits for a kiss and a hug
@@ -209,6 +212,77 @@ function removeApiKey() {
   if (config.anthropicApiKey) { config.anthropicApiKey = ''; saveJSON(configPath(), config); }
   rebuildMenus();
   send('command', 'key-removed');
+}
+
+// ---------- ElevenLabs voice ----------
+// Your own ElevenLabs account: Timmy speaks every line live in the voice you pick.
+// The key is stored encrypted (macOS Keychain). Spoken lines are cached on disk, so a repeated
+// line ("Good morning!") never costs ElevenLabs credits twice.
+const ELEVEN = (!app.isPackaged && process.env.FOX_ELEVEN_BASE) || 'https://api.elevenlabs.io';
+function getElevenKey() {
+  if (state.elevenKeyEnc) { try { return safeStorage.decryptString(Buffer.from(state.elevenKeyEnc, 'base64')); } catch {} }
+  return state.elevenKeyPlain || '';
+}
+async function elevenFetch(pathname, opts = {}, key = getElevenKey()) {
+  return fetch(ELEVEN + pathname, { ...opts, headers: { 'xi-api-key': key, ...(opts.headers || {}) } });
+}
+async function setElevenKey(raw) {
+  const key = String(raw || '').trim();
+  if (key.length < 20) return { ok: false, error: "That doesn't look like an ElevenLabs API key. Copy it again?" };
+  let res;
+  try { res = await elevenFetch('/v1/voices', {}, key); }
+  catch { return { ok: false, error: "I can't reach ElevenLabs right now. Is the internet on?" }; }
+  if (res.status === 401 || res.status === 403) return { ok: false, error: 'ElevenLabs says that key isn\'t valid (or it has no permission to read voices). Make a new one?' };
+  if (!res.ok) return { ok: false, error: `ElevenLabs answered with an error (${res.status}). Try again in a bit?` };
+  if (safeStorage.isEncryptionAvailable()) { state.elevenKeyEnc = safeStorage.encryptString(key).toString('base64'); delete state.elevenKeyPlain; }
+  else state.elevenKeyPlain = key;
+  saveJSON(statePath(), state); rebuildMenus();
+  return { ok: true };
+}
+function removeElevenKey() {
+  delete state.elevenKeyEnc; delete state.elevenKeyPlain; saveJSON(statePath(), state);
+  config.elevenVoice = ''; config.elevenVoiceName = ''; saveConfig();
+}
+async function elevenVoices() {
+  if (!getElevenKey()) return { ok: false, error: 'no-key' };
+  try {
+    const res = await elevenFetch('/v1/voices');
+    if (!res.ok) return { ok: false, error: `ElevenLabs error ${res.status}` };
+    const j = await res.json();
+    const voices = (j.voices || []).map((v) => ({ id: v.voice_id, name: v.name, category: v.category || '', desc: (v.labels && Object.values(v.labels).join(', ')) || '' }));
+    // your own voices (designed / cloned / added from the library) first
+    const rank = (c) => (c === 'generated' || c === 'cloned' || c === 'professional' ? 0 : 1);
+    voices.sort((a, b) => rank(a.category) - rank(b.category) || a.name.localeCompare(b.name));
+    return { ok: true, voices };
+  } catch { return { ok: false, error: "I can't reach ElevenLabs right now." }; }
+}
+const voiceCacheDir = () => path.join(userDir(), 'voice-cache');
+async function elevenSpeak(text, voiceId) {
+  const key = getElevenKey(); const vid = voiceId || config.elevenVoice;
+  if (!key || !vid) return { ok: false, error: 'not set up' };
+  const clean = String(text).slice(0, 600);
+  const hash = crypto.createHash('sha1').update(vid + '|' + clean).digest('hex');
+  const file = path.join(voiceCacheDir(), hash + '.mp3');
+  try { if (fs.existsSync(file)) return { ok: true, audio: fs.readFileSync(file), cached: true }; } catch {}
+  try {
+    const res = await elevenFetch(`/v1/text-to-speech/${encodeURIComponent(vid)}?output_format=mp3_44100_64`, {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'audio/mpeg' },
+      body: JSON.stringify({ text: clean, model_id: 'eleven_flash_v2_5', voice_settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } })
+    });
+    if (!res.ok) {
+      let why = `error ${res.status}`;
+      try { const j = await res.json(); why = (j.detail && (j.detail.message || j.detail.status)) || why; } catch {}
+      logError(new Error('elevenlabs: ' + why));
+      return { ok: false, error: String(why).slice(0, 140), status: res.status };
+    }
+    const audio = Buffer.from(await res.arrayBuffer());
+    try {
+      fs.mkdirSync(voiceCacheDir(), { recursive: true }); fs.writeFileSync(file, audio);
+      const files = fs.readdirSync(voiceCacheDir()); // keep the cache small: newest 400 lines
+      if (files.length > 400) files.map((f) => ({ f, t: fs.statSync(path.join(voiceCacheDir(), f)).mtimeMs })).sort((a, b) => a.t - b.t).slice(0, files.length - 400).forEach(({ f }) => fs.rmSync(path.join(voiceCacheDir(), f), { force: true }));
+    } catch {}
+    return { ok: true, audio };
+  } catch { return { ok: false, error: 'offline' }; }
 }
 
 // ---------- personal assistant: to-do list and reminders ----------
@@ -815,6 +889,11 @@ ipcMain.on('set-state', (_e, patch) => {
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
 ipcMain.handle('install-update', () => installUpdate());
+ipcMain.handle('eleven-set-key', (_e, key) => setElevenKey(key));
+ipcMain.handle('eleven-voices', () => elevenVoices());
+ipcMain.handle('eleven-speak', (_e, text, voiceId) => elevenSpeak(text, voiceId));
+ipcMain.handle('eleven-pick', (_e, id, name) => { config.elevenVoice = String(id || ''); config.elevenVoiceName = String(name || '').slice(0, 80); config.elevenOn = !!id; saveConfig(); return true; });
+ipcMain.on('open-eleven-keys', () => shell.openExternal('https://elevenlabs.io/app/settings/api-keys'));
 ipcMain.handle('assistant-get', () => ({ tasks: tasks(), reminders: reminders() }));
 ipcMain.handle('assistant-action', (_e, action, arg) => {
   if (action === 'add-task') return addTask(arg);
@@ -843,7 +922,7 @@ ipcMain.on('set-height', (_e, h) => {
 });
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
-  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
+  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenOn: config.elevenOn !== false, voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
@@ -853,6 +932,8 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'toggle:email': config.notifyEmail = !config.notifyEmail; saveConfig(); break;
     case 'toggle:messages': config.notifyMessages = !config.notifyMessages; saveConfig(); if (config.notifyMessages) askAccessibility(); break;
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;
+    case 'toggle:eleven': config.elevenOn = config.elevenOn === false; saveConfig(); break;
+    case 'remove-eleven': removeElevenKey(); break;
     case 'toggle:voice': config.voice = config.voice === false; saveConfig(); break;
     case 'set-voice': config.voiceName = String(arg || '').slice(0, 100); saveConfig(); break;
     case 'toggle:twins': config.twinsVisit = config.twinsVisit === false; saveConfig(); break;
@@ -922,6 +1003,18 @@ app.whenReady().then(() => {
   startWatchers();
   startReminders();
   startUpdateChecks();
+  if (!app.isPackaged && process.env.FOX_ELEVEN_SELFTEST) { // developer test only
+    setTimeout(async () => {
+      console.log('FOXEL bad key:', JSON.stringify(await setElevenKey('bad-key-1234567890123456')));
+      console.log('FOXEL good key:', JSON.stringify(await setElevenKey('good-key-1234567890123456')));
+      const v = await elevenVoices(); console.log('FOXEL voices:', JSON.stringify(v.voices.map((x) => x.name + '/' + x.category)));
+      config.elevenVoice = v.voices[0].id;
+      const a = await elevenSpeak('Hi! I am Timmy.'); console.log('FOXEL speak 1:', a.ok, a.audio && a.audio.length, 'bytes, cached:', !!a.cached);
+      const b = await elevenSpeak('Hi! I am Timmy.'); console.log('FOXEL speak 2 (same line):', b.ok, 'cached:', !!b.cached);
+      const c = await elevenSpeak('OUT OF CREDITS please'); console.log('FOXEL quota:', JSON.stringify({ ok: c.ok, error: c.error }));
+      app.exit(0);
+    }, 1200);
+  }
   if (!app.isPackaged && process.env.FOX_MENU_SELFTEST) { // developer test only
     try { const m = buildMenu(); console.log('FOXMENU ok:', m.items.map((i) => i.label + (i.submenu ? ' [' + i.submenu.items.map((x) => x.label).join(', ') + ']' : '')).filter(Boolean).join(' | ')); }
     catch (e) { console.log('FOXMENU FAILED:', e && e.stack); }

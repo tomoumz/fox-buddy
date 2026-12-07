@@ -3,6 +3,11 @@
   // When opened in a plain browser (for previews) there is no Electron bridge.
   const api = window.fox || {
     setIgnoreMouse() {}, focus() {}, blur() {}, contextMenu() {}, setState() {}, openApp() {}, openPrivacy() {}, openKeyPage() {}, installUpdate: async () => ({ ok: false }),
+    elevenSetKey: async (k) => (window.__fakeEleven ? window.__fakeEleven.setKey(k) : { ok: false, error: 'preview' }),
+    elevenVoices: async () => (window.__fakeEleven ? window.__fakeEleven.voices() : { ok: false, error: 'no-key' }),
+    elevenSpeak: async (t, v) => (window.__fakeEleven ? window.__fakeEleven.speak(t, v) : { ok: false, error: 'not set up' }),
+    elevenPick: async (id, name) => { cfg.elevenVoice = id; cfg.elevenVoiceName = name; return true; },
+    openElevenKeys() {},
     assistantGet: async () => (window.__fakeAssistant = window.__fakeAssistant || { tasks: [], reminders: [] }),
     assistantAction: async (a, arg) => { const d = window.__fakeAssistant = window.__fakeAssistant || { tasks: [], reminders: [] };
       if (a === 'add-task') { const t = { id: Math.random().toString(36).slice(2, 8), text: arg, done: false }; d.tasks.push(t); return t; }
@@ -150,11 +155,33 @@
   let voices = [];
   const loadVoices = () => { try { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; } catch { voices = []; } };
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-  const voiceOn = () => cfg.voice !== false && !!window.speechSynthesis && voices.length > 0;
+  const elevenReady = () => cfg.voice !== false && cfg.elevenOn !== false && !!cfg.elevenVoice;
+  const voiceOn = () => elevenReady() || (cfg.voice !== false && !!window.speechSynthesis && voices.length > 0);
   const english = () => voices.filter((v) => /^en([-_]|$)/i.test(v.lang));
   const firstOf = (names) => { const list = english(); for (const n of names) { const v = list.find((x) => x.name.startsWith(n)); if (v) return v; } return list[0] || voices[0] || null; };
   const dadVoice = () => (cfg.voiceName && voices.find((v) => v.name === cfg.voiceName)) || firstOf(['Daniel', 'Alex', 'Aaron', 'Tom', 'Fred', 'Samantha']);
   const softVoice = () => firstOf(['Samantha', 'Karen', 'Moira', 'Tessa', 'Victoria', 'Fiona']);
+  let elevenAudio = null, elevenTurn = 0, elevenWarned = false;
+  async function elevenPlay(text) {
+    const turn = ++elevenTurn;
+    if (elevenAudio) { try { elevenAudio.pause(); } catch {} elevenAudio = null; }
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
+    const res = await api.elevenSpeak(text);
+    if (turn !== elevenTurn) return;                       // he already started saying something newer
+    if (!res || !res.ok) {
+      if (!elevenWarned && res && res.error && res.error !== 'offline' && res.error !== 'not set up') {
+        elevenWarned = true;
+        setTimeout(() => say('dad', `My ElevenLabs voice isn't working (${res.error}). I'll use my Mac voice for now.`, { life: 6 }), 300);
+      }
+      return macSpeak('dad', text);                         // never go silent
+    }
+    try {
+      const url = URL.createObjectURL(new Blob([res.audio], { type: 'audio/mpeg' }));
+      const a = new Audio(url); a.volume = 0.95; elevenAudio = a;
+      a.onended = () => URL.revokeObjectURL(url);
+      await a.play();
+    } catch { macSpeak('dad', text); }
+  }
   function speak(who, text) {
     if (!voiceOn()) return;
     const clean = String(text)
@@ -163,6 +190,11 @@
       .replace(/https?:\/\/\S+/g, 'a link')
       .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
     if (!clean || /^[.\s!?]+$/.test(clean)) return;
+    if (who === 'dad' && elevenReady()) return elevenPlay(clean);
+    macSpeak(who, clean);
+  }
+  function macSpeak(who, clean) {
+    if (cfg.voice === false || !window.speechSynthesis || !voices.length) return;
     try {
       const u = new SpeechSynthesisUtterance(clean);
       if (who === 'dad') { speechSynthesis.cancel(); u.voice = dadVoice(); u.pitch = 1.25; u.rate = 1.05; }
@@ -183,6 +215,31 @@
     await api.prefAction('set-voice', v.name);
     if (!(await api.getPrefs()).voice) await api.prefAction('toggle:voice');
     say('dad', `Hi! This is my ${v.name.split(' ')[0]} voice. Do you like it? Tap Change voice again for another one.`, { life: 6 });
+  }
+
+  // choose Timmy's voice from your ElevenLabs account (he says a sample line in each)
+  async function pickElevenVoice(first) {
+    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
+    scene++;
+    const r = await api.elevenVoices();
+    if (!r.ok) return say('dad', r.error === 'no-key' ? 'First I need your ElevenLabs API key 🎙️' : `Hmm, I couldn't get your voices (${r.error}).`, { life: 6, buttons: r.error === 'no-key' ? [['🔑 Add key', () => openKeyPrompt('eleven')]] : null });
+    if (!r.voices.length) return say('dad', 'Your ElevenLabs account has no voices yet. Add or design one there (Voices → My Voices), then try again! 🎙️', { life: 8 });
+    say('dad', first ? 'IT WORKS! 🎉 Now pick my voice. Tap one to hear it:' : 'Tap a voice to hear it 🎙️', { menu: true, keep: true, life: 300, custom: (el) => {
+      const list = document.createElement('div'); list.className = 'tasklist voices';
+      for (const v of r.voices.slice(0, 40)) {
+        const row = document.createElement('div'); row.className = 'trow' + (v.id === cfg.elevenVoice ? ' picked' : '');
+        row.appendChild(btn(`${v.id === cfg.elevenVoice ? '✅ ' : '▶ '}${v.name}${v.category === 'generated' || v.category === 'cloned' ? ' ⭐' : ''}${v.desc ? ' · ' + v.desc.slice(0, 40) : ''}`, async () => {
+          await api.elevenPick(v.id, v.name); cfg.elevenVoice = v.id; cfg.elevenVoiceName = v.name; cfg.elevenOn = true; cfg.voice = true;
+          list.querySelectorAll('.trow').forEach((x) => x.classList.remove('picked')); row.classList.add('picked');
+          elevenPlay(`Hi ${youName()}! I'm ${cfg.foxName}. Do you like my new voice?`);
+        }, 'tt'));
+        list.appendChild(row);
+      }
+      el.appendChild(list);
+      const row = document.createElement('div'); row.className = 'btns';
+      row.appendChild(btn('✅ Keep this voice', () => { shut('dad'); say('dad', cfg.elevenVoice ? 'Great choice! This is my voice now 🦊🎙️' : 'Pick one first! 🎙️', { life: 4 }); }));
+      el.appendChild(row);
+    } });
   }
 
   // ---------- speech bubbles ----------
@@ -434,7 +491,10 @@
       [`💬 Message alerts: ${onoff(p.notifyMessages)}`, toggle('toggle:messages')],
       [`🐾 Come to my pointer: ${onoff(p.followPointer)}`, toggle('toggle:follow')],
       [`🗣️ Voice: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
-      ['🎙️ Change voice', () => nextVoice()],
+      ...(p.elevenKey
+        ? [[`🎙️ ElevenLabs: ${p.elevenVoiceName || 'pick a voice'}`, () => pickElevenVoice(false)], [`🔈 ElevenLabs voice: ${onoff(p.elevenOn)}`, toggle('toggle:eleven')], ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
+        : [['🎙️ ElevenLabs voice: set up', () => openKeyPrompt('eleven')]]),
+      ['🖥️ Mac voice: change', () => nextVoice()],
       [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
       [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')]
     ];
@@ -643,10 +703,14 @@
   let keyOpen = false;
   const keyBox = document.getElementById('keybox');
   const keyInput = document.getElementById('keyInput');
-  function openKeyPrompt() {
+  let keyKind = 'anthropic';
+  function openKeyPrompt(kind) {
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     scene++; closeChat();
-    say('dad', "Give me an Anthropic API key and I can really talk with you, remember things about you and come up with ideas just for you! 🔑", { life: 120, buttons: [['Get a key (opens website)', () => api.openKeyPage()]] });
+    keyKind = kind === 'eleven' ? 'eleven' : 'anthropic';
+    keyInput.placeholder = keyKind === 'eleven' ? 'paste your ElevenLabs API key' : 'paste your key: sk-ant-…';
+    if (keyKind === 'eleven') say('dad', "Paste your ElevenLabs API key and I'll talk in any voice from your ElevenLabs account! 🎙️ (ElevenLabs → your profile → API Keys → Create)", { life: 120, keep: true, buttons: [['Open ElevenLabs API keys', () => api.openElevenKeys()]] });
+    else say('dad', "Give me an Anthropic API key and I can really talk with you, remember things about you and come up with ideas just for you! 🔑", { life: 120, buttons: [['Get a key (opens website)', () => api.openKeyPage()]] });
     keyOpen = true; keyBox.style.display = 'block';
     keyBox.style.bottom = '6px';
     keyBox.style.left = clamp(dad.x + (dad.x > W / 2 ? -330 : 330), 170, W - 170) + 'px';
@@ -661,6 +725,11 @@
     closeKeyPrompt();
     if (!key.trim()) return;
     say('dad', 'Checking your key... 🔍', { life: 30 });
+    if (keyKind === 'eleven') {
+      const r = await api.elevenSetKey(key);
+      if (r.ok) { sfx.win(); dad.star = 1.4; return pickElevenVoice(true); }
+      sfx.hurt(); return say('dad', r.error, { buttons: [['Try again', () => openKeyPrompt('eleven')], ['Later', () => shut('dad')]] });
+    }
     const res = await api.setApiKey(key);
     if (res.ok) {
       sfx.win(); dad.vy = 300; dad.star = 1.4; burst('heart', dad.x, GROUND - DAD.h, 3);
@@ -2055,6 +2124,6 @@
   window.__foxBall = () => fetchBall; // for automated tests
   window.__foxFlight = () => flight;
   window.__foxSt = () => st; // for automated tests
-  window.__foxAssist = { showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
+  window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
   window.__fox = { findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

@@ -3,3 +3,5 @@ dist/
 release/
 *.zip
 .DS_Store
+# Local secrets written by `elevenlabs onboard`
+/.env
