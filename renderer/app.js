@@ -433,7 +433,7 @@
   function hitAt(x, y) {
     if (balloonAt(x, y) >= 0) return 'balloon';
     // the ball comes first: it often sits right in front of Timmy's face
-    if (fetchBall && !dad.carrying && Math.hypot(fetchBall.x - x, fetchBall.y - y) < 28) return 'ball';
+    if (fetchBall && !dad.carrying && Math.hypot(fetchBall.x - x, fetchBall.y - y) < 34) return 'ball';
     if (inR(dadRect(), x, y)) return 'dad';
     if (wife && inR({ x: wife.x - BUN.w / 2 + 12, y: GROUND - BUN.h + 6 - wife.jump, w: BUN.w - 24, h: BUN.h - 6 }, x, y)) return 'wife';
     for (const k of kits) if (inR({ x: k.x - KIT.w / 2 + 6, y: GROUND - KIT.h + 4 - k.jump, w: KIT.w - 12, h: KIT.h - 4 }, x, y)) return k;
@@ -1644,7 +1644,7 @@
     } else if (kind === 'fetch') {
       mode = 'fetch';
       game = { kind, idle: 0, throws: 0 };
-      fetchBall = { x: dad.x + dad.dir * 50, y: GROUND - 8, vx: 0, vy: 0, rest: true };
+      fetchBall = { x: dad.x + dad.dir * 70, y: GROUND - 14, vx: 0, vy: 0, rest: true };
       say('dad', L.games.fetchIntro);
       game.onEnd = () => say('dad', 'Best. Game. Ever. My legs are tired though. 😅');
     } else if (kind === 'rps') {
@@ -1688,10 +1688,10 @@
     // like hitting a real ball: it flies away from the side you clicked;
     // a click right in the middle sends it away from Timmy so he has to chase it
     const off = fetchBall.x - (clickX ?? mouse.x);
-    let dir = Math.abs(off) > 3 ? Math.sign(off) : Math.sign(fetchBall.x - dad.x) || 1;
+    let dir = Math.sign(fetchBall.x - dad.x) || Math.sign(off) || 1; // always away from Timmy, so he has to run for it
     if ((dir < 0 && fetchBall.x < 120) || (dir > 0 && fetchBall.x > W - 120)) dir = -dir; // no room that way: bounce it back
-    const power = 0.75 + Math.min(1, Math.abs(off) / 14) * 0.35; // a hit near the edge goes a bit farther
-    fetchBall.vx = dir * rand(300, 480) * power; fetchBall.vy = -rand(280, 380); fetchBall.rest = false;
+    const power = 0.75 + Math.min(1, Math.abs(off) / 18) * 0.35; // a hit near the edge goes a bit farther
+    fetchBall.vx = dir * rand(300, 480) * power; fetchBall.vy = -rand(280, 380); fetchBall.rest = false; fetchBall.air = 0;
     sfx.jump(); say('dad', pick(['Ooh ooh ooh!', 'I got it! I GOT IT!', 'Ball!!!']), { life: 2 });
   }
   window.addEventListener('keydown', (e) => {
@@ -1741,18 +1741,18 @@
       const b = fetchBall;
       game.idle += dt;
       if (!b.rest && !dad.carrying) {
-        b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+        b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.air = (b.air || 0) + dt;
         if (b.x < 20 || b.x > W - 20) { b.vx *= -0.7; b.x = clamp(b.x, 20, W - 20); }
-        if (b.y > GROUND - 8) { b.y = GROUND - 8; b.vy *= -0.5; b.vx *= 0.75; tone(180, 0.04, { vol: 0.02 }); if (Math.abs(b.vy) < 40) { b.vy = 0; } }
+        if (b.y > GROUND - 14) { b.y = GROUND - 14; b.vy *= -0.5; b.vx *= 0.75; tone(180, 0.04, { vol: 0.02 }); if (Math.abs(b.vy) < 40) { b.vy = 0; } }
         if (b.vy === 0 && Math.abs(b.vx) < 15) { b.vx = 0; }
         dad.target = b.x; dad.speed = 210;
-        if (Math.abs(dad.x - b.x) < 30 && b.y > GROUND - 40) { dad.carrying = true; sfx.coin(); }
+        if (b.air > 0.4 && Math.abs(dad.x - b.x) < 30 && b.y > GROUND - 40) { dad.carrying = true; sfx.coin(); }
       } else if (dad.carrying) {
         const home = mouse.inside ? clamp(mouse.x, 60, W - 60) : W / 2;
         dad.target = home;
         b.x = dad.x + dad.dir * 52; b.y = GROUND - 52 - dad.jump;
         if (Math.abs(dad.x - home) < 12) {
-          dad.carrying = false; b.rest = true; b.vx = b.vy = 0; b.y = GROUND - 8; b.x = dad.x + dad.dir * 50;
+          dad.carrying = false; b.rest = true; b.vx = b.vy = 0; b.y = GROUND - 14; b.x = dad.x + dad.dir * 70;
           dad.target = null; dad.wag = 1; burst('heart', dad.x, GROUND - DAD.h, 1);
           say('dad', pick(['Again? Again?! Click the ball!', 'Got it! *proud wag*', 'Throw it farther this time!']));
           game.idle = 0;
@@ -2165,7 +2165,15 @@
       drawCarrotIcon(ctx, Math.round(dad.x - dad.dir * 40 - 7), Math.round(GROUND - DAD.h + 8 + bob), 3);
       ctx.globalAlpha = 1;
     }
-    if (fetchBall) drawBall(ctx, Math.round(fetchBall.x - 7), Math.round(fetchBall.y - 7), 3);
+    if (fetchBall) {
+      drawBall(ctx, Math.round(fetchBall.x - 14), Math.round(fetchBall.y - 14), 4);
+      if (game && game.kind === 'fetch' && fetchBall.rest && !dad.carrying) { // a bouncing "click me" arrow over the waiting ball
+        const ax = Math.round(fetchBall.x), ay = Math.round(fetchBall.y - 34 - Math.abs(Math.sin(performance.now() / 180)) * 8);
+        ctx.fillStyle = '#2b1b17'; ctx.fillRect(ax - 5, ay - 16, 10, 12); ctx.fillRect(ax - 11, ay - 6, 22, 4); ctx.fillRect(ax - 8, ay - 2, 16, 4); ctx.fillRect(ax - 5, ay + 2, 10, 3); ctx.fillRect(ax - 2, ay + 5, 4, 3);
+        ctx.fillStyle = '#ffd23f'; ctx.fillRect(ax - 3, ay - 14, 6, 10); ctx.fillRect(ax - 8, ay - 5, 16, 3); ctx.fillRect(ax - 5, ay - 2, 10, 3); ctx.fillRect(ax - 2, ay + 1, 4, 3);
+        ctx.font = 'bold 10px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#2b1b17'; ctx.fillText('CLICK!', ax + 1, ay - 20); ctx.fillStyle = '#ffffff'; ctx.fillText('CLICK!', ax, ay - 21); ctx.textAlign = 'left';
+      }
+    }
     if (game && game.kind === 'berries') {
       for (const it of game.items) {
         const x = Math.round(it.x - 9), y = Math.round(it.y - 9);

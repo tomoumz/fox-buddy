@@ -1,6 +1,6 @@
 {
-  "version": "1.19.0",
-  "file": "fox-buddy-1.19.0.tar.gz",
-  "sha256": "2756734ea864a349e958864f23c332b8058db365ef9a27409c650df107b8fde6",
-  "notes": "Speech bubbles type in time with the voice: the words appear as they are spoken"
+  "version": "1.19.1",
+  "file": "fox-buddy-1.19.1.tar.gz",
+  "sha256": "cfb06324ea3497d8c19ff40f30ca6f6f23b5614afe2476e71dd8245828ec3f97",
+  "notes": "Fetch: a bigger ball with an outline and a bouncing CLICK! arrow; it always flies away from Timmy"
 }

@@ -463,9 +463,13 @@ function drawCarrotIcon(g, x, y, s) {
   r(1, -3, 1, 3, 'G'); r(3, -3, 1, 3, 'G'); r(2, -4, 1, 4, 'G');
   r(0, 0, 5, 2, 'R'); r(1, 2, 3, 2, 'R'); r(2, 4, 1, 2, 'R'); r(1, 1, 3, 1, 'R2');
 }
-function drawBall(g, x, y, s) {
+function drawBall(g, x, y, s) { // a 7x7 tennis ball with a dark outline, so it shows on any wallpaper
   const r = (a, b, w, h, c) => { g.fillStyle = c; g.fillRect(x + a * s, y + b * s, w * s, h * s); };
-  r(1, 0, 3, 5, '#c6f432'); r(0, 1, 5, 3, '#c6f432'); r(1, 1, 1, 3, '#ffffff'); r(3, 1, 1, 3, '#ffffff');
+  r(2, 0, 3, 7, '#2b1b17'); r(1, 1, 5, 5, '#2b1b17'); r(0, 2, 7, 3, '#2b1b17');   // outline
+  r(2, 1, 3, 5, '#c6f432'); r(1, 2, 5, 3, '#c6f432');                            // felt
+  r(4, 4, 1, 1, '#93b81c'); r(3, 5, 2, 1, '#93b81c'); r(5, 3, 1, 1, '#93b81c');  // shade
+  r(2, 1, 1, 1, '#ffffff'); r(1, 2, 1, 1, '#ffffff'); r(3, 2, 1, 1, '#ffffff');  // seam
+  r(3, 4, 1, 1, '#ffffff'); r(4, 5, 1, 1, '#ffffff'); r(5, 4, 1, 1, '#ffffff');
 }
 
 window.Sprites = { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };
