@@ -180,7 +180,11 @@
       const a = new Audio(url); a.volume = 0.95; elevenAudio = a;
       a.onended = () => URL.revokeObjectURL(url);
       await a.play();
-    } catch { macSpeak('dad', text); }
+    } catch (e) {
+      try { api.logError && api.logError('eleven play: ' + (e && e.message)); } catch {}
+      if (!elevenWarned) { elevenWarned = true; setTimeout(() => say('dad', `I couldn't play my ElevenLabs voice (${(e && e.name) || 'audio error'}). Using my Mac voice for now.`, { life: 6 }), 300); }
+      macSpeak('dad', text);
+    }
   }
   function speak(who, text) {
     if (!voiceOn()) return;
