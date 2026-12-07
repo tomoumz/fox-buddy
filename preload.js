@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld('fox', {
   elevenSetKey: (k) => ipcRenderer.invoke('eleven-set-key', k),
   elevenVoices: () => ipcRenderer.invoke('eleven-voices'),
   elevenSpeak: (text, voiceId) => ipcRenderer.invoke('eleven-speak', text, voiceId),
-  elevenPick: (id, name) => ipcRenderer.invoke('eleven-pick', id, name),
+  elevenPick: (id, name, who) => ipcRenderer.invoke('eleven-pick', id, name, who),
   openElevenKeys: () => ipcRenderer.send('open-eleven-keys'),
   assistantGet: () => ipcRenderer.invoke('assistant-get'),
   assistantAction: (action, arg) => ipcRenderer.invoke('assistant-action', action, arg),

@@ -34,6 +34,8 @@ const DEFAULT_CONFIG = {
   elevenVoice: '',       // ElevenLabs voice id for Timmy (needs an ElevenLabs API key)
   elevenVoiceName: '',
   elevenOn: true,        // use the ElevenLabs voice when it's set up
+  elevenVoiceKids: '', elevenVoiceKidsName: '',   // the twins' ElevenLabs voice (empty = Mac voice)
+  elevenVoiceWife: '', elevenVoiceWifeName: '',   // Chili Pepper's ElevenLabs voice (empty = Mac voice)
   elevenModel: 'eleven_v3', // v3 keeps a designed voice's accent best; 'eleven_multilingual_v2' or 'eleven_flash_v2_5' are cheaper/faster
   twins: ['Sussie', 'Mimi'],
   discoMusic: '',        // a song file of your own for 🪩 Disco night (empty = Timmy's own groove)
@@ -243,7 +245,7 @@ async function setElevenKey(raw) {
 }
 function removeElevenKey() {
   delete state.elevenKeyEnc; delete state.elevenKeyPlain; saveJSON(statePath(), state);
-  config.elevenVoice = ''; config.elevenVoiceName = ''; saveConfig();
+  config.elevenVoice = ''; config.elevenVoiceName = ''; config.elevenVoiceKids = ''; config.elevenVoiceKidsName = ''; config.elevenVoiceWife = ''; config.elevenVoiceWifeName = ''; saveConfig();
 }
 async function elevenVoices() {
   if (!getElevenKey()) return { ok: false, error: 'no-key' };
@@ -899,7 +901,12 @@ ipcMain.handle('install-update', () => installUpdate());
 ipcMain.handle('eleven-set-key', (_e, key) => setElevenKey(key));
 ipcMain.handle('eleven-voices', () => elevenVoices());
 ipcMain.handle('eleven-speak', (_e, text, voiceId) => elevenSpeak(text, voiceId));
-ipcMain.handle('eleven-pick', (_e, id, name) => { config.elevenVoice = String(id || ''); config.elevenVoiceName = String(name || '').slice(0, 80); config.elevenOn = !!id; saveConfig(); return true; });
+ipcMain.handle('eleven-pick', (_e, id, name, who) => {
+  const k = who === 'kids' ? 'elevenVoiceKids' : who === 'wife' ? 'elevenVoiceWife' : 'elevenVoice';
+  config[k] = String(id || ''); config[k + 'Name'] = String(name || '').slice(0, 80);
+  if (k === 'elevenVoice') config.elevenOn = !!id;
+  saveConfig(); return true;
+});
 ipcMain.on('open-eleven-keys', () => shell.openExternal('https://elevenlabs.io/app/settings/api-keys'));
 ipcMain.handle('assistant-get', () => ({ tasks: tasks(), reminders: reminders() }));
 ipcMain.handle('assistant-action', (_e, action, arg) => {
@@ -929,7 +936,7 @@ ipcMain.on('set-height', (_e, h) => {
 });
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
-  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
+  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, battleMusic: config.battleMusic && fs.existsSync(config.battleMusic) ? path.basename(config.battleMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));

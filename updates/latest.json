@@ -1,6 +1,6 @@
 {
-  "version": "1.17.0",
-  "file": "fox-buddy-1.17.0.tar.gz",
-  "sha256": "3543e6f2bba94d0557f869ae35c6331e4270efe0bdb62477053e25b3ba5e7f6b",
-  "notes": "Pick your own battle song for the plane game (Settings → Music & family)"
+  "version": "1.18.0",
+  "file": "fox-buddy-1.18.0.tar.gz",
+  "sha256": "24e8ec981c532f97330d2c2ebfb844d7071e4e10d7c29438c8e12539e58b459a",
+  "notes": "The twins and Chili Pepper can speak with their own ElevenLabs voices (Settings → Voice)"
 }

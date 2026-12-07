@@ -6,7 +6,7 @@
     elevenSetKey: async (k) => (window.__fakeEleven ? window.__fakeEleven.setKey(k) : { ok: false, error: 'preview' }),
     elevenVoices: async () => (window.__fakeEleven ? window.__fakeEleven.voices() : { ok: false, error: 'no-key' }),
     elevenSpeak: async (t, v) => (window.__fakeEleven ? window.__fakeEleven.speak(t, v) : { ok: false, error: 'not set up' }),
-    elevenPick: async (id, name) => { cfg.elevenVoice = id; cfg.elevenVoiceName = name; return true; },
+    elevenPick: async (id, name, who) => { const k = who === 'kids' ? 'elevenVoiceKids' : who === 'wife' ? 'elevenVoiceWife' : 'elevenVoice'; cfg[k] = id; cfg[k + 'Name'] = name; return true; },
     openElevenKeys() {},
     assistantGet: async () => (window.__fakeAssistant = window.__fakeAssistant || { tasks: [], reminders: [] }),
     assistantAction: async (a, arg) => { const d = window.__fakeAssistant = window.__fakeAssistant || { tasks: [], reminders: [] };
@@ -163,28 +163,34 @@
   const dadVoice = () => (cfg.voiceName && voices.find((v) => v.name === cfg.voiceName)) || firstOf(['Daniel', 'Alex', 'Aaron', 'Tom', 'Fred', 'Samantha']);
   const softVoice = () => firstOf(['Samantha', 'Karen', 'Moira', 'Tessa', 'Victoria', 'Fiona']);
   let elevenAudio = null, elevenTurn = 0, elevenWarned = false;
-  async function elevenPlay(text) {
-    const turn = ++elevenTurn;
-    if (elevenAudio) { try { elevenAudio.pause(); } catch {} elevenAudio = null; }
-    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
-    const res = await api.elevenSpeak(text);
-    if (turn !== elevenTurn) return;                       // he already started saying something newer
+  // who: 'dad' (Timmy), 'kids' (Sussie & Mimi share one voice) or 'wife' (Chili Pepper)
+  const familyVoice = (who) => (who === 'kids' ? cfg.elevenVoiceKids : who === 'wife' ? cfg.elevenVoiceWife : cfg.elevenVoice) || '';
+  const chan = {};
+  async function elevenPlay(text, who = 'dad') {
+    const c = chan[who] = chan[who] || { turn: 0, audio: null };
+    const turn = ++c.turn;
+    if (c.audio) { try { c.audio.pause(); } catch {} c.audio = null; }
+    if (who === 'dad') try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
+    const res = await api.elevenSpeak(text, familyVoice(who));
+    if (turn !== c.turn) return;                           // they already started saying something newer
+    const mac = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'sussie';
     if (!res || !res.ok) {
       if (!elevenWarned && res && res.error && res.error !== 'offline' && res.error !== 'not set up') {
         elevenWarned = true;
         setTimeout(() => say('dad', `My ElevenLabs voice isn't working (${res.error}). I'll use my Mac voice for now.`, { life: 6 }), 300);
       }
-      return macSpeak('dad', text);                         // never go silent
+      return macSpeak(mac, text);                           // never go silent
     }
     try {
       const url = URL.createObjectURL(new Blob([res.audio], { type: 'audio/mpeg' }));
-      const a = new Audio(url); a.volume = 0.95; elevenAudio = a;
+      const a = new Audio(url); a.volume = 0.95; c.audio = a; elevenAudio = who === 'dad' ? a : elevenAudio;
+      if (who === 'kids') { a.preservesPitch = false; a.playbackRate = 1.12; } // a little higher: they're 3
       a.onended = () => URL.revokeObjectURL(url);
       await a.play();
     } catch (e) {
       try { api.logError && api.logError('eleven play: ' + (e && e.message)); } catch {}
       if (!elevenWarned) { elevenWarned = true; setTimeout(() => say('dad', `I couldn't play my ElevenLabs voice (${(e && e.name) || 'audio error'}). Using my Mac voice for now.`, { life: 6 }), 300); }
-      macSpeak('dad', text);
+      macSpeak(mac, text);
     }
   }
   function speak(who, text) {
@@ -196,6 +202,10 @@
       .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
     if (!clean || /^[.\s!?]+$/.test(clean)) return;
     if (who === 'dad' && elevenReady()) return elevenPlay(clean);
+    if (who !== 'dad' && cfg.voice !== false && cfg.elevenOn !== false) {
+      const fam = who === 'wife' ? 'wife' : 'kids';
+      if (familyVoice(fam)) return elevenPlay(clean, fam);
+    }
     macSpeak(who, clean);
   }
   function macSpeak(who, clean) {
@@ -223,26 +233,36 @@
   }
 
   // choose Timmy's voice from your ElevenLabs account (he says a sample line in each)
-  async function pickElevenVoice(first) {
+  async function pickElevenVoice(first, who = 'dad') {
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     scene++;
     const r = await api.elevenVoices();
     if (!r.ok) return say('dad', r.error === 'no-key' ? 'First I need your ElevenLabs API key 🎙️' : `Hmm, I couldn't get your voices (${r.error}).`, { life: 6, buttons: r.error === 'no-key' ? [['🔑 Add key', () => openKeyPrompt('eleven')]] : null });
     if (!r.voices.length) return say('dad', 'Your ElevenLabs account has no voices yet. Add or design one there (Voices → My Voices), then try again! 🎙️', { life: 8 });
-    say('dad', first ? 'IT WORKS! 🎉 Now pick my voice. Tap one to hear it:' : 'Tap a voice to hear it 🎙️', { menu: true, keep: true, life: 300, custom: (el) => {
+    const key = who === 'kids' ? 'elevenVoiceKids' : who === 'wife' ? 'elevenVoiceWife' : 'elevenVoice';
+    const twins = twinNames();
+    const sample = who === 'kids' ? `Hi! I'm ${twins[0]}! And I'm ${twins[1]}! Hehehe, let's play, Daddy!` : who === 'wife' ? `Hi my love! It's me, ${wifeName()}. Do you like my new voice? Mwah!` : `Hi ${youName()}! I'm ${cfg.foxName}. Do you like my new voice?`;
+    const title = who === 'kids' ? `Pick a voice for ${twins[0]} & ${twins[1]} 👧👧 (I'll make it a little higher, they're 3!)` : who === 'wife' ? `Pick a voice for ${wifeName()} 🐰💕` : first ? 'IT WORKS! 🎉 Now pick my voice. Tap one to hear it:' : 'Tap a voice to hear it 🎙️';
+    say('dad', title, { menu: true, keep: true, life: 300, custom: (el) => {
       const list = document.createElement('div'); list.className = 'tasklist voices';
+      const mark = () => list.querySelectorAll('.trow').forEach((x) => x.classList.toggle('picked', x.dataset.id === (cfg[key] || '')));
+      if (who !== 'dad') {
+        const row = document.createElement('div'); row.className = 'trow'; row.dataset.id = '';
+        row.appendChild(btn('🖥️ Mac voice (free)', async () => { await api.elevenPick('', '', who); cfg[key] = ''; cfg[key + 'Name'] = ''; mark(); macSpeak(who === 'wife' ? 'wife' : 'sussie', sample); }, 'tt'));
+        list.appendChild(row);
+      }
       for (const v of r.voices.slice(0, 40)) {
-        const row = document.createElement('div'); row.className = 'trow' + (v.id === cfg.elevenVoice ? ' picked' : '');
-        row.appendChild(btn(`${v.id === cfg.elevenVoice ? '✅ ' : '▶ '}${v.name}${v.category === 'generated' || v.category === 'cloned' ? ' ⭐' : ''}${v.desc ? ' · ' + v.desc.slice(0, 40) : ''}`, async () => {
-          await api.elevenPick(v.id, v.name); cfg.elevenVoice = v.id; cfg.elevenVoiceName = v.name; cfg.elevenOn = true; cfg.voice = true;
-          list.querySelectorAll('.trow').forEach((x) => x.classList.remove('picked')); row.classList.add('picked');
-          elevenPlay(`Hi ${youName()}! I'm ${cfg.foxName}. Do you like my new voice?`);
+        const row = document.createElement('div'); row.className = 'trow'; row.dataset.id = v.id;
+        row.appendChild(btn(`▶ ${v.name}${v.category === 'generated' || v.category === 'cloned' ? ' ⭐' : ''}${v.desc ? ' · ' + v.desc.slice(0, 40) : ''}`, async () => {
+          await api.elevenPick(v.id, v.name, who); cfg[key] = v.id; cfg[key + 'Name'] = v.name; cfg.elevenOn = true; cfg.voice = true;
+          mark(); elevenPlay(sample, who);
         }, 'tt'));
         list.appendChild(row);
       }
+      mark();
       el.appendChild(list);
       const row = document.createElement('div'); row.className = 'btns';
-      row.appendChild(btn('✅ Keep this voice', () => { shut('dad'); say('dad', cfg.elevenVoice ? 'Great choice! This is my voice now 🦊🎙️' : 'Pick one first! 🎙️', { life: 4 }); }));
+      row.appendChild(btn('✅ Keep this voice', () => { shut('dad'); say('dad', who === 'dad' ? (cfg.elevenVoice ? 'Great choice! This is my voice now 🦊🎙️' : 'Pick one first! 🎙️') : 'Perfect! They\'ll love it 💕', { life: 4 }); }));
       el.appendChild(row);
     } });
   }
@@ -503,6 +523,8 @@
         [`🗣️ Talking out loud: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
         ...(p.elevenKey
           ? [[`🎙️ ElevenLabs voice: ${p.elevenVoiceName || 'pick one'}`, () => pickElevenVoice(false)],
+             [`👧 Twins' voice: ${p.elevenVoiceKidsName || 'Mac voice'}`, () => pickElevenVoice(false, 'kids')],
+             [`🐰 ${wifeName()}'s voice: ${p.elevenVoiceWifeName || 'Mac voice'}`, () => pickElevenVoice(false, 'wife')],
              [`🔈 Use ElevenLabs: ${onoff(p.elevenOn)}`, toggle('toggle:eleven')],
              [`🎚️ Quality: ${({ eleven_v3: 'best accent', eleven_multilingual_v2: 'good', eleven_flash_v2_5: 'fast' })[p.elevenModel] || 'best accent'}`, toggle('cycle:eleven-model')],
              ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
