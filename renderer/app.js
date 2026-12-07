@@ -166,7 +166,8 @@
   // who: 'dad' (Timmy), 'kids' (Sussie & Mimi share one voice) or 'wife' (Chili Pepper)
   const familyVoice = (who) => (who === 'kids' ? cfg.elevenVoiceKids : who === 'wife' ? cfg.elevenVoiceWife : cfg.elevenVoice) || '';
   const chan = {};
-  async function elevenPlay(text, who = 'dad') {
+  async function elevenPlay(text, who = 'dad', b = null) {
+    holdBubble(b);
     const c = chan[who] = chan[who] || { turn: 0, audio: null };
     const turn = ++c.turn;
     if (c.audio) { try { c.audio.pause(); } catch {} c.audio = null; }
@@ -179,21 +180,22 @@
         elevenWarned = true;
         setTimeout(() => say('dad', `My ElevenLabs voice isn't working (${res.error}). I'll use my Mac voice for now.`, { life: 6 }), 300);
       }
-      return macSpeak(mac, text);                           // never go silent
+      return macSpeak(mac, text, b);                        // never go silent
     }
     try {
       const url = URL.createObjectURL(new Blob([res.audio], { type: 'audio/mpeg' }));
       const a = new Audio(url); a.volume = 0.95; c.audio = a; elevenAudio = who === 'dad' ? a : elevenAudio;
       if (who === 'kids') { a.preservesPitch = false; a.playbackRate = 1.12; } // a little higher: they're 3
-      a.onended = () => URL.revokeObjectURL(url);
+      a.onplaying = () => { const d = isFinite(a.duration) && a.duration > 0 ? a.duration / a.playbackRate : text.length / 15; paceBubble(b, d); };
+      a.onended = () => { URL.revokeObjectURL(url); finishBubble(b); };
       await a.play();
     } catch (e) {
       try { api.logError && api.logError('eleven play: ' + (e && e.message)); } catch {}
       if (!elevenWarned) { elevenWarned = true; setTimeout(() => say('dad', `I couldn't play my ElevenLabs voice (${(e && e.name) || 'audio error'}). Using my Mac voice for now.`, { life: 6 }), 300); }
-      macSpeak(mac, text);
+      macSpeak(mac, text, b);
     }
   }
-  function speak(who, text) {
+  function speak(who, text, b) {
     if (!voiceOn()) return;
     const clean = String(text)
       .replace(/\p{Extended_Pictographic}|️|‍|[⏰✅✈️🗣️🎙️]/gu, '')
@@ -201,23 +203,26 @@
       .replace(/https?:\/\/\S+/g, 'a link')
       .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
     if (!clean || /^[.\s!?]+$/.test(clean)) return;
-    if (who === 'dad' && elevenReady()) return elevenPlay(clean);
+    if (who === 'dad' && elevenReady()) return elevenPlay(clean, 'dad', b);
     if (who !== 'dad' && cfg.voice !== false && cfg.elevenOn !== false) {
       const fam = who === 'wife' ? 'wife' : 'kids';
-      if (familyVoice(fam)) return elevenPlay(clean, fam);
+      if (familyVoice(fam)) return elevenPlay(clean, fam, b);
     }
-    macSpeak(who, clean);
+    macSpeak(who, clean, b);
   }
-  function macSpeak(who, clean) {
-    if (cfg.voice === false || !window.speechSynthesis || !voices.length) return;
+  function macSpeak(who, clean, b) {
+    if (cfg.voice === false || !window.speechSynthesis || !voices.length) { finishBubble(b); return; }
     try {
       const u = new SpeechSynthesisUtterance(clean);
       if (who === 'dad') { speechSynthesis.cancel(); u.voice = dadVoice(); u.pitch = 1.25; u.rate = 1.05; }
       else if (who === 'wife') { u.voice = softVoice(); u.pitch = 1.35; u.rate = 1.0; }
       else { u.voice = softVoice(); u.pitch = 1.9; u.rate = 1.15; }      // Sussie & Mimi
       u.volume = 0.9;
+      holdBubble(b);
+      u.onstart = () => paceBubble(b, clean.length / (14 * u.rate)); // about 14 letters a second
+      u.onend = () => finishBubble(b);
       speechSynthesis.speak(u);
-    } catch {}
+    } catch { finishBubble(b); }
   }
   async function nextVoice() {
     loadVoices();
@@ -293,12 +298,22 @@
     if (custom) custom(el);
     bubbleRoot.appendChild(el);
     const full = fill(text, typeof who === 'number' ? twinNames()[1 - who] : undefined);
-    if (!menu && !/^\.{1,4}$/.test(full)) speak(who, full);
     el.querySelector('.rest').textContent = full; // lay out the whole message now, so the bubble never resizes while typing
     const b = { keep, chat, menu: !!custom, interactive: !!(buttons || custom), el, speaker, full, shown: 0, t: 0, life: life || (buttons || custom ? 60 : Math.max(4, full.length * 0.07 + 2.5)), kid: who !== 'dad' };
     bubbles.set(who, b);
+    if (!menu && !/^\.{1,4}$/.test(full)) speak(who, full, b);
     return b;
   }
+  // the words appear as they are spoken: start typing when the voice starts, finish when it ends
+  function holdBubble(b) { if (b && !b.wait && b.shown === 0) { b.wait = true; b.waitT = 0; } }
+  function paceBubble(b, secs) {
+    if (!b) return;
+    b.wait = false;
+    const n = (b.chars || Array.from(b.full)).length - Math.floor(b.shown);
+    b.cps = clamp(n / Math.max(0.5, secs * 0.95), 6, 40);
+    if (!b.interactive) b.life = Math.max(b.life, b.t + secs + 2.5);
+  }
+  function finishBubble(b) { if (b) { b.wait = false; b.cps = 80; } }
   function shut(who) { const b = bubbles.get(who); if (b) { b.el.remove(); bubbles.delete(who); } }
   function speakerTop(s = dad, steady = false) {
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
@@ -328,9 +343,10 @@
     for (const [who, b] of bubbles) {
       b.t += dt;
       const chars = b.chars || (b.chars = Array.from(b.full)); // whole characters, so emojis never split in half
-      if (b.shown < chars.length) {
+      if (b.wait) { b.waitT += dt; if (b.waitT > 3.5) b.wait = false; } // voice is on its way (never wait forever)
+      else if (b.shown < chars.length) {
         const before = Math.floor(b.shown);
-        b.shown = Math.min(chars.length, b.shown + dt * 40);
+        b.shown = Math.min(chars.length, b.shown + dt * (b.cps || 40));
         const now = Math.floor(b.shown);
         if (now !== before) {
           if (before % 2 === 0 && chars[before] !== ' ' && !voiceOn()) sfx.blip(b.kid);
@@ -355,7 +371,9 @@
   // ---------- day & night ----------
   // Lines queued for a scene are dropped if the scene changes (e.g. a game starts).
   let scene = 0;
-  const later = (fn, ms) => { const sc = scene; setTimeout(() => { if (sc === scene) fn(); }, ms); };
+  // a scene's next step waits while someone is still talking (lines now last as long as they're spoken)
+  const talking = () => { for (const [, b] of bubbles) if (!b.interactive && (b.wait || (b.cps && b.shown < (b.chars || []).length))) return true; return false; };
+  const later = (fn, ms) => { const sc = scene; const go = (n) => { if (sc !== scene) return; if (n < 60 && talking()) return setTimeout(() => go(n + 1), 250); fn(); }; setTimeout(() => go(0), ms); };
   function wakeUp(kind = 'morning') {
     scene++;
     mode = 'awake';

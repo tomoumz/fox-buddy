@@ -1,6 +1,6 @@
 {
-  "version": "1.18.0",
-  "file": "fox-buddy-1.18.0.tar.gz",
-  "sha256": "24e8ec981c532f97330d2c2ebfb844d7071e4e10d7c29438c8e12539e58b459a",
-  "notes": "The twins and Chili Pepper can speak with their own ElevenLabs voices (Settings → Voice)"
+  "version": "1.19.0",
+  "file": "fox-buddy-1.19.0.tar.gz",
+  "sha256": "2756734ea864a349e958864f23c332b8058db365ef9a27409c650df107b8fde6",
+  "notes": "Speech bubbles type in time with the voice: the words appear as they are spoken"
 }
