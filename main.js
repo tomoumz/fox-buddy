@@ -40,6 +40,7 @@ const DEFAULT_CONFIG = {
   twins: ['Sussie', 'Mimi'],
   discoMusic: '',        // a song file of your own for 🪩 Disco night (empty = Timmy's own groove)
   battleMusic: '',       // a song file of your own that plays during the ✈️ plane battle (empty = none)
+  felt: true,            // 🧸 use the private felt art pack when it's on this Mac (see "Felt look" in the README)
   wifeName: 'Chili Pepper', // your wife: a cute bunny who visits for a kiss and a hug
   anthropicApiKey: '',
   model: 'claude-opus-5-5',
@@ -937,6 +938,7 @@ ipcMain.on('set-height', (_e, h) => {
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
   sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
+  felt: config.felt !== false, feltReady: hasFelt(),
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, battleMusic: config.battleMusic && fs.existsSync(config.battleMusic) ? path.basename(config.battleMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
@@ -952,6 +954,19 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'toggle:voice': config.voice = config.voice === false; saveConfig(); break;
     case 'set-voice': config.voiceName = String(arg || '').slice(0, 100); saveConfig(); break;
     case 'toggle:twins': config.twinsVisit = config.twinsVisit === false; saveConfig(); break;
+    case 'toggle:felt': config.felt = config.felt === false; saveConfig(); send('command', 'felt-reload'); break;
+    case 'felt:pick': {
+      if (IS_MAC) app.focus({ steal: true });
+      const r = await dialog.showOpenDialog({
+        title: 'Pick the folder with the felt art', buttonLabel: 'Use this folder', properties: ['openDirectory'],
+        defaultPath: app.getPath('downloads')
+      });
+      if (!r.canceled && r.filePaths[0]) {
+        if (importFelt(r.filePaths[0])) { config.felt = true; saveConfig(); send('command', 'felt-reload'); }
+        else dialog.showMessageBox({ message: "That folder doesn't have the felt art in it (walk-00.png ...)." });
+      }
+      break;
+    }
     case 'toggle:follow': config.followPointer = config.followPointer === false; saveConfig(); break;
     case 'check-updates': checkForUpdates(true); break;
     case 'disco-music:pick': {
@@ -1010,6 +1025,41 @@ ipcMain.handle('battle-music', () => {
   try { if (fs.statSync(p).size > 80 * 1024 * 1024) return null; return fs.readFileSync(p); }
   catch { return null; }
 });
+// 🧸 the felt look: a PRIVATE art pack that lives only on this Mac (never in the app or on GitHub).
+// It sits in <userData>/felt. On first start it's imported from ~/Downloads/fox-buddy-felt if that exists,
+// or you pick its folder from the menu (Settings → Look).
+const FELT_FILE = /^(walk-\d\d\.png|plane\.png|carrot-[a-z0-9-]+\.png|sky\.jpg)$/;
+const feltDir = () => path.join(userDir(), 'felt');
+function importFelt(from) {
+  try {
+    const files = fs.readdirSync(from).filter((f) => FELT_FILE.test(f));
+    if (!files.includes('walk-00.png')) return false;
+    fs.mkdirSync(feltDir(), { recursive: true });
+    for (const f of files) {
+      const src = path.join(from, f);
+      if (fs.statSync(src).size < 8 * 1024 * 1024) fs.copyFileSync(src, path.join(feltDir(), f));
+    }
+    return true;
+  } catch { return false; }
+}
+function hasFelt() { return fs.existsSync(path.join(feltDir(), 'walk-00.png')); }
+function feltPack() {
+  if (config.felt === false) return null;
+  if (!hasFelt()) for (const d of new Set([app.getPath('downloads'), path.join(app.getPath('home'), 'Downloads')])) if (!hasFelt()) importFelt(path.join(d, 'fox-buddy-felt'));
+  if (!hasFelt()) return null;
+  const pack = { walk: [], carrots: {}, plane: null, sky: null };
+  const url = (f) => (f.endsWith('.jpg') ? 'data:image/jpeg;base64,' : 'data:image/png;base64,') + fs.readFileSync(path.join(feltDir(), f)).toString('base64');
+  try {
+    for (const f of fs.readdirSync(feltDir()).filter((f) => FELT_FILE.test(f)).sort()) {
+      if (f.startsWith('walk-')) pack.walk.push(url(f));
+      else if (f.startsWith('carrot-')) pack.carrots[f.slice(7, -4)] = url(f);
+      else if (f === 'plane.png') pack.plane = url(f);
+      else if (f === 'sky.jpg') pack.sky = url(f);
+    }
+  } catch { return null; }
+  return pack;
+}
+ipcMain.handle('felt-pack', () => feltPack());
 ipcMain.handle('custom-fox', () => {
   const p = config.customFoxImage;
   if (!p) return null;
@@ -1047,6 +1097,11 @@ app.whenReady().then(() => {
       const c = await elevenSpeak('OUT OF CREDITS please'); console.log('FOXEL quota:', JSON.stringify({ ok: c.ok, error: c.error }));
       app.exit(0);
     }, 1200);
+  }
+  if (!app.isPackaged && process.env.FOX_FELT_SELFTEST) { // developer test only
+    const pk = feltPack();
+    console.log('FOXFELT', pk ? JSON.stringify({ walk: pk.walk.length, carrots: Object.keys(pk.carrots).length, plane: !!pk.plane, sky: !!pk.sky, dir: feltDir() }) : 'none');
+    setTimeout(() => app.exit(0), 300);
   }
   if (!app.isPackaged && process.env.FOX_MENU_SELFTEST) { // developer test only
     try { const m = buildMenu(); console.log('FOXMENU ok:', m.items.map((i) => i.label + (i.submenu ? ' [' + i.submenu.items.map((x) => x.label).join(', ') + ']' : '')).filter(Boolean).join(' | ')); }

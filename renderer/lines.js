@@ -110,6 +110,9 @@ window.Lines = {
       "{other} took my bwanket!", "One, two, fwee, ten!", "I wuv you Daddy!", "Again! Again!", "Is it snack time? Pwease?"],
     poke: ["Hehehe!", "Dat tickles!", "Hi hi hi!", "I'm thwee!", "Wanna see my cuwls?", "I wuv you!", "Boop! 👉"],
     dadPlay: ["Careful, girls!", "Who wants a piggyback?", "Okay okay, one more round!", "Slow down, you little rockets! 😅", "Daddy's tired... just kidding! 🦊"],
+    trikeArrive: ["Beep beep, Daddy! 🚲", "Wing wing! 🔔 We'we hewe!", "Wook, Daddy, my twike!", "Vwoom vwoom! 🚲"],
+    trike: ["Wace you!", "I'm fastew!", "Wing wing! 🔔", "Beep beep, move pwease!", "Vwoom vwoom!", "Wheeee! 🚲", "Daddy, wook! No... yes hands!"],
+    dadTrike: ["Look at them go! 🚲💨", "Slow down at the corners, girls!", "Who's winning? I can't tell, you're identical! 😄", "Helmets next time! 😅", "Ring that bell, champions! 🔔"],
     bye: ["Bye bye Daddy! 👋", "Bye {you}! 💕", "See you watew!", "Wuv you, bye!"],
     dadBye: ["Bye girls! Love you! 💕", "Bye bye, my little curls! Be good! 🦊", "...and they're gone. The dock is so quiet now. 🥲"]
   },

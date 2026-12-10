@@ -219,26 +219,46 @@ function drawDadSleep(r, pose) {
 }
 
 // ---------------- TWINS (content grid 22 x 23) ----------------
-// Sussie & Mimi: identical 3-year-old twins with big dark-brown eyes and a puff
-// of brown curls. The only difference: Sussie's red headband, Mimi's hair tie.
-const KIDPAL = { hair: '#4a220e', hair2: '#9a5526', hair3: '#c98a4b', eye: '#3a1a0a', red: '#8e0a1f', shine: '#ff6b81' };
+// Sussie & Mimi: identical 3-year-old twins with big dark-brown eyes and a high
+// puff of brown curls, in matching teddy-fleece jackets and white trousers.
+// The only difference: Sussie's red headband, Mimi's white bow.
+const KIDPAL = { hair: '#4a220e', hair2: '#9a5526', hair3: '#c98a4b', eye: '#3a1a0a', red: '#c8102e', shine: '#ff6b81',
+  fl: '#a88663', fl2: '#86684a', fl3: '#c9ab88', zip: '#5b6f8a', pt: '#f3eee6', pt2: '#d8d0c4', shoe: '#2b2b33', bow: '#ffffff', bow2: '#d9d4cc' };
 function kidPx(g) { const r0 = px(g); return (x, y, w, h, c) => r0(x, y + 3, w, h, KIDPAL[c] || c); }
 function ring(r, x, y, c, mid) { r(x, y, 3, 1, c); r(x, y + 2, 3, 1, c); r(x, y + 1, 1, 1, c); r(x + 2, y + 1, 1, 1, c); r(x + 1, y + 1, 1, 1, mid); }
 
+// pose.kind: 'stand' | 'walk' | 'ride' (sitting on her trike, pedalling: frame 0-3)
 function drawKit(g, pose) {
   const r = kidPx(g);
   const f = pose.frame || 0;
-  const walking = pose.kind === 'walk';
-  const b = walking ? (f % 2) : (pose.breath ? 1 : 0);
+  const walking = pose.kind === 'walk', riding = pose.kind === 'ride';
+  const b = walking ? (f % 2) : (pose.breath && !riding ? 1 : 0);
   const w = pose.wag || 0;
-  // tail
-  r(3, 11, 2, 2, 'O'); r(1, 9 + w, 3, 3, 'O'); r(0, 8 + w, 2, 2, 'C');
-  // legs
-  const l1 = walking ? f % 2 : 0, l2 = walking ? (f + 1) % 2 : 0;
-  r(5, 16, 2, 3 - l1, 'D'); r(5, 18 - l1, 2, 1, 'K');
-  r(10, 16, 2, 3 - l2, 'O'); r(10, 18 - l2, 2, 1, 'K');
-  // body
-  r(4, 11 + b, 9, 5, 'O'); r(5, 11 + b, 6, 1, 'L'); r(7, 14 + b, 5, 2, 'C');
+  // tail peeking out under the jacket
+  r(3, 12, 2, 2, 'O'); r(1, 10 + w, 3, 3, 'O'); r(0, 9 + w, 2, 2, 'C');
+  if (!riding) {
+    // white trousers, little dark shoes
+    const l1 = walking ? f % 2 : 0, l2 = walking ? (f + 1) % 2 : 0;
+    r(5, 16, 2, 3 - l1, 'pt2'); r(5, 18 - l1, 3, 1, 'shoe');
+    r(10, 16, 2, 3 - l2, 'pt'); r(10, 18 - l2, 3, 1, 'shoe');
+  }
+  // teddy-fleece jacket with a zip and a fluffy collar
+  r(4, 11 + b, 9, 5, 'fl'); r(4, 15 + b, 9, 1, 'fl2'); r(12, 12 + b, 1, 4, 'zip');
+  r(5, 12 + b, 1, 1, 'fl3'); r(8, 13 + b, 1, 1, 'fl3'); r(6, 14 + b, 1, 1, 'fl2'); r(10, 12 + b, 1, 1, 'fl2'); r(9, 15 + b, 1, 1, 'fl3');
+  r(9, 10 + b, 5, 2, 'fl3'); r(10, 10 + b, 1, 1, 'fl');
+  // sleeve (reaching for the handlebar when riding)
+  if (riding) { r(10, 12, 7, 2, 'fl'); r(11, 13, 5, 1, 'fl2'); r(17, 12, 2, 2, 'C'); }
+  else { r(8, 12 + b, 3, 3, 'fl2'); r(8, 15 + b, 2, 1, 'C'); }
+  if (riding) {
+    // knees up, feet reaching the pedals on the front wheel (far leg darker)
+    const ped = [[0, 0], [1, 1], [0, 2], [-1, 1]];
+    const legs = [[ped[(f + 2) % 4], 'pt2'], [ped[f % 4], 'pt']];
+    for (const [[px2, py2], c] of legs) {
+      r(9, 15, 8, 2, c);
+      for (let t = 0; t < 4; t++) r(16 + t + Math.round(px2 * t / 3), 16 + t + Math.round(py2 * t / 3), 2, 2, c);
+      r(19 + px2, 20 + py2, 3, 1, 'shoe'); r(20 + px2, 19 + py2, 2, 1, 'shoe');
+    }
+  }
   // big toddler head with white muzzle like dad
   const hy = b;
   r(10, 4 + hy, 9, 8, 'O'); r(11, 9 + hy, 7, 3, 'C'); r(18, 7 + hy, 3, 3, 'C'); r(20, 7 + hy, 1, 1, 'K');
@@ -252,8 +272,11 @@ function drawKit(g, pose) {
   // ringlets by the cheek + a wisp on the forehead
   r(10, 5 + hy, 1, 1, 'hair'); r(9, 6 + hy, 1, 2, 'hair2'); r(10, 8 + hy, 1, 1, 'hair'); r(16, 4 + hy, 1, 1, 'hair2');
   // the only difference between them
-  if (pose.acc === 'headband') { r(11, 3 + hy, 7, 2, 'red'); r(12, 3 + hy, 2, 1, 'shine'); r(16, 3 + hy, 1, 1, 'shine'); }
-  else r(13, 2 + hy, 3, 1, 'K');
+  if (pose.acc === 'headband') { r(11, 3 + hy, 7, 2, 'red'); r(12, 3 + hy, 2, 1, 'shine'); r(16, 3 + hy, 1, 1, 'shine'); r(10, 2 + hy, 2, 2, 'red'); }
+  else { // a big white bow on the back of her bun
+    r(8, -2 + hy, 3, 3, 'bow'); r(12, -2 + hy, 3, 3, 'bow'); r(11, -1 + hy, 1, 1, 'bow2');
+    r(8, 0 + hy, 3, 1, 'bow2'); r(12, 0 + hy, 3, 1, 'bow2'); r(10, 1 + hy, 1, 2, 'bow'); r(12, 1 + hy, 1, 2, 'bow');
+  }
   // big, soft dark-brown eyes
   const eyes = pose.blink ? 'closed' : (pose.eyes || 'open');
   if (eyes === 'open') { r(14, 5 + hy, 3, 3, 'W'); r(15, 5 + hy, 2, 3, 'eye'); r(15, 5 + hy, 1, 1, 'W'); r(14, 4 + hy, 3, 1, 'K'); r(17, 4 + hy, 1, 1, 'K'); }
@@ -261,6 +284,41 @@ function drawKit(g, pose) {
   else { r(14, 6 + hy, 3, 1, 'K'); r(17, 5 + hy, 1, 1, 'K'); }
   r(13, 10 + hy, 1, 1, 'P');
   if (pose.mouth) r(17, 11 + hy, 3, 1, 'M'); else { r(17, 11 + hy, 2, 1, 'K'); r(16, 10 + hy, 1, 1, 'K'); }
+}
+
+// ---------------- TRIKE (content grid 32 x 34) ----------------
+// Their little trikes: big blue front wheel, two small blue back wheels,
+// yellow frame, red seat and a blue footboard. The twin sits on top, pedalling.
+const TRIKEPAL = { tire: '#1d4fd8', tire2: '#163a9e', hub: '#ffd23f', frame: '#ffd23f', frame2: '#d9a90f', seat: '#e0252f', seat2: '#a8141c', board: '#2f6ff0', grip: '#1d4fd8', bell: '#c0c6cc' };
+function trikePx(g) { const r0 = px(g); return (x, y, w, h, c) => r0(x, y, w, h, TRIKEPAL[c] || c); }
+function wheel(r, cx, cy, R, f) {
+  r(cx - R + 1, cy - R, 2 * R - 1, 1, 'tire'); r(cx - R + 1, cy + R, 2 * R - 1, 1, 'tire');
+  r(cx - R, cy - R + 1, 1, 2 * R - 1, 'tire'); r(cx + R, cy - R + 1, 1, 2 * R - 1, 'tire');
+  r(cx - R + 1, cy - R + 1, 2 * R - 1, 2 * R - 1, 'tire2');
+  r(cx - R + 2, cy - R + 2, 2 * R - 3, 2 * R - 3, 'W');
+  const sp = [[1, 0], [1, 1], [0, 1], [-1, 1]][f % 4]; // spokes turn as she pedals
+  for (let k = -R + 2; k <= R - 2; k++) r(cx + sp[0] * k, cy + sp[1] * k, 1, 1, 'tire2');
+  r(cx - 1, cy - 1, 3, 3, 'hub');
+}
+function drawRide(g, pose) {
+  const r = trikePx(g);
+  const f = pose.frame || 0;
+  // back wheels (far one a touch darker, peeking out)
+  wheel(r, 5, 29, 3, f); r(9, 25, 3, 2, 'tire2');
+  // footboard and frame
+  r(2, 24, 11, 2, 'board'); r(3, 26, 9, 1, 'tire2');
+  r(11, 23, 12, 2, 'frame'); r(12, 25, 9, 1, 'frame2');
+  r(21, 18, 2, 7, 'frame'); r(23, 20, 2, 5, 'frame2');
+  // big front wheel
+  wheel(r, 24, 28, 5, f);
+  // handlebar + bell
+  r(19, 17, 6, 2, 'frame'); r(18, 17, 2, 2, 'grip'); r(24, 16, 2, 2, 'bell');
+  // red seat
+  r(8, 21, 8, 2, 'seat'); r(9, 23, 6, 1, 'seat2');
+  // the twin, sitting on the seat
+  g.save(); g.translate(1, 2);
+  drawKit(g, Object.assign({}, pose, { kind: 'ride' }));
+  g.restore();
 }
 
 // ---------------- CHILI PEPPER (content grid 26 x 32) ----------------
@@ -472,4 +530,4 @@ function drawBall(g, x, y, s) { // a 7x7 tennis ball with a dark outline, so it 
   r(3, 4, 1, 1, '#ffffff'); r(4, 5, 1, 1, '#ffffff'); r(5, 4, 1, 1, '#ffffff');
 }
 
-window.Sprites = { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };
+window.Sprites = { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawRide, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline, PAL };

@@ -24,11 +24,11 @@
     getConfig: async () => (window.__fakeConfig || { foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ hiScore: 0, lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
     chat: async () => ({ offline: true }),
-    customFox: async () => null,
+    customFox: async () => null, feltPack: async () => (window.__fakeFelt || null),
     discoMusic: async () => (window.__discoSong || null),
     battleMusic: async () => (window.__battleSong || null)
   };
-  const { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
+  const { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawRide, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawBerry, drawBall, drawStarburst, outline } = window.Sprites;
   const L = window.Lines;
   const Disco = window.Disco;
 
@@ -60,9 +60,10 @@
   const KIT = { w: 24 * S, h: 25 * S };
   const kitOff = Object.assign(document.createElement('canvas'), { width: 24, height: 25 });
   const kitG = kitOff.getContext('2d', { willReadFrequently: true });
+  const RIDE = { w: 34 * S, h: 36 * S }; // a twin on her trike
   const mk = (w, h) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); return [c, c.getContext('2d', { willReadFrequently: true })]; };
   const PLANE = { w: 72 * S, h: 39 * S }, CAR = { w: 24 * S, h: 13 * S };
-  const [planeOff, planeG] = mk(72, 39), [carOff, carG] = mk(24, 13);
+  const [planeOff, planeG] = mk(72, 39), [carOff, carG] = mk(24, 13), [rideOff, rideG] = mk(34, 36);
   const CHAIR = { w: 36 * S, h: 28 * S }, BED = { w: 62 * S, h: 26 * S }, BAL = { w: 11 * S, h: 14 * S }, TOY = { w: 18 * S, h: 16 * S };
   const [chairOff, chairG] = mk(36, 28), [bedOff, bedG] = mk(62, 26), [balOff, balG] = mk(11, 14), [toyOff, toyG] = mk(18, 16);
   const BUN = { w: 28 * S, h: 34 * S };
@@ -82,6 +83,30 @@
     if (url) { const img = new Image(); img.onload = () => { customImg = img; }; img.src = url; }
   }
   loadCustom();
+
+  // ---------- 🧸 the felt look ----------
+  // A PRIVATE art pack (felt Timmy walking, the felt plane, felt carrots, the sunset sky) that lives
+  // only on this Mac. Without it everything stays pixel art.
+  const felt = { walk: [], plane: null, carrots: {}, sky: null, phase: 0, lastX: null, propT: 0 };
+  const FELT_H = 150;                          // felt Timmy's height on screen
+  const FELT_STRIDE = 386 * FELT_H / 929;      // ground one walk cycle covers, so his boots don't slide
+  const loadImg = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
+  async function loadFelt() {
+    let p = null;
+    try { p = api.feltPack ? await api.feltPack() : null; } catch {}
+    const next = { walk: [], plane: null, carrots: {}, sky: null };
+    if (p) {
+      next.walk = (await Promise.all((p.walk || []).map(loadImg))).filter(Boolean);
+      next.plane = p.plane ? await loadImg(p.plane) : null;
+      next.sky = p.sky ? await loadImg(p.sky) : null;
+      for (const [k, u] of Object.entries(p.carrots || {})) { const i = await loadImg(u); if (i) next.carrots[k] = i; }
+    }
+    Object.assign(felt, next);
+  }
+  loadFelt();
+  const feltReady = () => felt.walk.length >= 12 && !customImg;
+  // felt Timmy for standing, walking, talking and flying gear; pixel Timmy keeps the poses felt has no art for yet
+  const feltDad = () => feltReady() && dad.kind !== 'sleep' && !dad.arm && !(Math.abs(dad.rear || 0) > 0.01) && !dad.coffee && !dad.carrotBites && !dad.carrying;
 
   // ---------- helpers ----------
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -132,6 +157,7 @@
     pop: () => { tone(900, 0.05, { type: 'square', vol: 0.05, slide: 120 }); tone(200, 0.08, { type: 'sawtooth', vol: 0.03, when: 0.03, slide: 60 }); },
     boing: () => tone(420, 0.12, { type: 'sine', vol: 0.03, slide: 820 }),
     crunch: () => { tone(140, 0.05, { type: 'sawtooth', vol: 0.03 }); tone(95, 0.06, { type: 'sawtooth', vol: 0.03, when: 0.06 }); tone(180, 0.04, { type: 'square', vol: 0.02, when: 0.13 }); },
+    bell: () => { for (const w of [0, 0.22]) { tone(2093, 0.1, { type: 'sine', vol: 0.045, when: w }); tone(2637, 0.18, { type: 'sine', vol: 0.03, when: w + 0.05 }); } },
     win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.1, { when: i * 0.07 })),
     dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => tone(f, 0.12, { when: k * 1.6 + i * 0.2 })); }
   };
@@ -318,8 +344,8 @@
   function speakerTop(s = dad, steady = false) {
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
     if (s === wife) return GROUND - (BUN.h - 6) - j;
-    if (s !== dad) return GROUND - (KIT.h - 6) - j;
-    return GROUND - (dad.kind === 'sleep' ? 50 : DAD.h - 8) - j - (dad.lift || 0);
+    if (s !== dad) return GROUND - ((s.ride ? RIDE.h : KIT.h) - 6) - j;
+    return GROUND - (dad.kind === 'sleep' ? 50 : feltDad() ? FELT_H - 10 : DAD.h - 8) - j - (dad.lift || 0);
   }
   // Make Timmy's strip of screen taller while a big bubble is showing, so nothing gets cut off.
   let wantH = 0, heightT = 0;
@@ -426,6 +452,7 @@
 
   function dadRect() {
     if (customImg) { const w = DAD.h * customImg.width / customImg.height; return { x: dad.x - w / 2, y: GROUND - DAD.h - dad.jump, w, h: DAD.h }; }
+    if (feltDad()) return { x: dad.x - 34, y: GROUND - FELT_H - dad.jump - dad.lift, w: 68, h: FELT_H };
     const h = dad.kind === 'sleep' ? 45 : DAD.h - 6;
     return { x: dad.x - DAD.w / 2 + 6, y: GROUND - h - dad.jump - dad.lift, w: DAD.w - 12, h };
   }
@@ -436,7 +463,7 @@
     if (fetchBall && !dad.carrying && Math.hypot(fetchBall.x - x, fetchBall.y - y) < 34) return 'ball';
     if (inR(dadRect(), x, y)) return 'dad';
     if (wife && inR({ x: wife.x - BUN.w / 2 + 12, y: GROUND - BUN.h + 6 - wife.jump, w: BUN.w - 24, h: BUN.h - 6 }, x, y)) return 'wife';
-    for (const k of kits) if (inR({ x: k.x - KIT.w / 2 + 6, y: GROUND - KIT.h + 4 - k.jump, w: KIT.w - 12, h: KIT.h - 4 }, x, y)) return k;
+    for (const k of kits) { const kw = k.ride ? RIDE.w : KIT.w, kh = k.ride ? RIDE.h : KIT.h; if (inR({ x: k.x - kw / 2 + 6, y: GROUND - kh + 4 - k.jump, w: kw - 12, h: kh - 4 }, x, y)) return k; }
     return null;
   }
   function overUI(x, y) {
@@ -521,7 +548,7 @@
     ];
     if (tab === 'timmy') return [
       ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['✨ Do a trick', doTrick],
-      ['👧 Call the twins', () => startVisit(true)],
+      ['👧 Call the twins', () => callTwins()],
       [`💌 ${wifeName()}`, () => startWifeVisit()],
       ['👋 Say hi', () => { dad.vy = 240; say('dad', pick(L.keyword[0][1])); }], ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
     ];
@@ -549,10 +576,12 @@
           : [['🎙️ Set up ElevenLabs voice', () => openKeyPrompt('eleven')]]),
         ['🖥️ Try another Mac voice', () => nextVoice()]
       ] },
-      family: { label: '🎵 Music & family', items: [
+      family: { label: '🎵 Music, family & look', items: [
         [`✈️ Battle song: ${p.battleMusic ? p.battleMusic.replace(/\.[^.]+$/, '').slice(0, 22) : 'none'}`, toggle('battle-music:pick')],
         ...(p.battleMusic ? [['🔇 No battle song', toggle('battle-music:reset')]] : []),
         [`👧 Twins visit: ${onoff(p.twinsVisit)}`, toggle('toggle:twins')],
+        ...(p.feltReady ? [[`🧸 Felt look: ${onoff(p.felt)}`, toggle('toggle:felt')]] : []),
+        [p.feltReady ? '📁 Update felt art…' : '🧸 Load felt art…', toggle('felt:pick')],
         [`🪩 Disco song: ${p.discoMusic ? p.discoMusic.replace(/\.[^.]+$/, '').slice(0, 22) : "Timmy's groove"}`, toggle('disco-music:pick')],
         ...(p.discoMusic ? [["🎶 Back to Timmy's groove", toggle('disco-music:reset')]] : [])
       ] },
@@ -808,24 +837,34 @@
   // from the edge of the screen, play with their dad for about a minute, then run home.
   const kits = [];
   let visit = null, visitT = rand(15, 35) * 60; // first visit 15-35 min after start
-  function makeKit(i, fromX) {
-    return { twin: i, acc: i === 0 ? 'headband' : 'tie', x: fromX + i * (fromX < 0 ? -50 : 50), jump: 0, vy: 0, dir: fromX < 0 ? 1 : -1,
-      kind: 'walk', target: null, speed: 150, frame: 0, ft: Math.random(), eyes: 'happy', blink: false, mouth: false, wag: 0, breath: false, next: rand(2, 4) };
+  function makeKit(i, fromX, trike) {
+    return { twin: i, acc: i === 0 ? 'headband' : 'bow', ride: !!trike, x: fromX + i * (fromX < 0 ? -(trike ? 90 : 50) : (trike ? 90 : 50)), jump: 0, vy: 0, dir: fromX < 0 ? 1 : -1,
+      kind: 'walk', target: null, speed: trike ? 210 : 150, frame: 0, ft: Math.random(), eyes: 'happy', blink: false, mouth: false, wag: 0, breath: false, next: rand(2, 4) };
   }
-  function startVisit(asked) {
+  // "Call the twins": come and play, or ride their trikes along the dock
+  function callTwins() {
+    if (visit) return startVisit(true);
+    say('dad', `Shall I call ${twinNames()[0]} & ${twinNames()[1]}? 👧👧`, { life: 20, buttons: [
+      ['🏃 Come play', () => { shut('dad'); startVisit(true, 'play'); }],
+      ['🚲 Trike ride', () => { shut('dad'); startVisit(true, 'trike'); }],
+      ['Not now', () => shut('dad')]
+    ] });
+  }
+  function startVisit(asked, kind) {
     if (cfg.twinsVisit === false && !asked) return;
+    const trike = kind ? kind === 'trike' : Math.random() < 0.35;
     if (visit) return;
     if (mode === 'sleep' || mode === 'nap') { if (!asked) return; wakeUp('quiet'); }
     if (mode !== 'awake' || game) { if (asked) say('dad', "The girls can come right after this! 😄"); return; }
     closeMenus(); scene++;
     const fromLeft = dad.x > W / 2;
     const edge = fromLeft ? -40 : W + 40;
-    kits.length = 0; kits.push(makeKit(0, edge), makeKit(1, edge));
+    kits.length = 0; kits.push(makeKit(0, edge, trike), makeKit(1, edge, trike));
     setUpParty();
-    kits.forEach((k, i) => { k.target = clamp(dad.x + (fromLeft ? -1 : 1) * (70 + i * 60), 30, W - 30); });
-    visit = { phase: 'arrive', t: 0, length: rand(55, 70), fromLeft };
-    sfx.fanfare();
-    later(() => say(0, pick(L.twins.arrive)), 600);
+    kits.forEach((k, i) => { k.target = clamp(dad.x + (fromLeft ? -1 : 1) * (trike ? 110 + i * 100 : 70 + i * 60), 30, W - 30); });
+    visit = { phase: 'arrive', t: 0, length: rand(55, 70), fromLeft, trike };
+    if (trike) { sfx.bell(); later(() => say(0, pick(L.twins.trikeArrive)), 600); }
+    else { sfx.fanfare(); later(() => say(0, pick(L.twins.arrive)), 600); }
     later(() => say(1, pick(L.twins.arrive)), 1300);
     later(() => { dad.vy = 260; dad.eyes = 'happy'; burst('heart', dad.x, GROUND - DAD.h, 3); say('dad', pick(L.twins.dadHello)); }, 2200);
   }
@@ -833,11 +872,12 @@
     if (!visit) return;
     if (now) { kits.length = 0; visit = null; shut(0); shut(1); endParty(true); return; }
     visit.phase = 'leave'; visit.t = 0;
-    kits.forEach((k, i) => { k.speed = 150; k.target = visit.fromLeft ? -80 - i * 50 : W + 80 + i * 50; });
+    kits.forEach((k, i) => { k.speed = k.ride ? 210 : 150; k.target = visit.fromLeft ? -80 - i * 50 : W + 80 + i * 50; });
     say(0, pick(L.twins.bye)); later(() => say(1, pick(L.twins.bye)), 700);
     later(() => { dad.vy = 200; say('dad', pick(L.twins.dadBye)); }, 1600);
   }
   function pokeKit(k) {
+    if (k.ride) { sfx.bell(); k.vy = 90; k.eyes = 'happy'; burst('heart', k.x, GROUND - RIDE.h, 1); say(k.twin, pick(L.twins.trike), { force: true }); return; }
     k.vy = 240; sfx.jump(); k.eyes = 'happy';
     burst('heart', k.x, GROUND - KIT.h, 1);
     say(k.twin, pick(L.twins.poke), { force: true });
@@ -853,12 +893,19 @@
         k.next = rand(1.5, 4);
         const sis = kits[1 - k.twin];
         const r = Math.random();
+        if (k.ride) { // race up and down the dock, ring the bell, little bumps
+          if (r < 0.5) { k.target = k.x < W / 2 ? rand(W * 0.6, W - 60) : rand(60, W * 0.4); k.speed = rand(170, 250); }
+          else if (r < 0.7) { k.target = clamp(sis.x + rand(-80, 80), 40, W - 40); k.speed = 200; }
+          else if (r < 0.85) { sfx.bell(); if (!bubbles.get(k.twin)) say(k.twin, pick(L.twins.trike)); }
+          else { k.vy = 110; k.eyes = 'happy'; }
+          continue;
+        }
         if (r < 0.35) { k.target = clamp(sis.x + rand(-30, 30), 30, W - 30); k.speed = 160; }              // chase your sister
         else if (r < 0.65) { k.target = clamp(dad.x + rand(-160, 160), 30, W - 30); k.speed = 130; }      // run around Daddy
         else if (r < 0.85) { k.vy = rand(200, 280); k.eyes = 'happy'; }                                  // jump!
         else if (!bubbles.get(k.twin)) say(k.twin, pick(L.twins.play));
       }
-      if (Math.random() < dt * 0.12 && !bubbles.get('dad')) { dad.vy = 200; say('dad', pick(L.twins.dadPlay)); }
+      if (Math.random() < dt * 0.12 && !bubbles.get('dad')) { dad.vy = 200; say('dad', pick(visit.trike ? L.twins.dadTrike : L.twins.dadPlay)); }
       if (visit.t > visit.length) endVisit(false);
     }
     if (visit.phase === 'leave' && (visit.t > 8 || kits.every((k) => k.x < -60 || k.x > W + 60))) { kits.length = 0; visit = null; shut(0); shut(1); endParty(false); }
@@ -1320,6 +1367,13 @@
     refreshIgnore();
   }
   function drawCloud(c) {
+    if (felt.sky) { // soft woolly clouds to go with the felt sky
+      ctx.globalAlpha = c.a * (c.front ? 0.45 : 0.6) * 0.8;
+      ctx.fillStyle = '#fff6ea';
+      const h = c.w * 0.3;
+      for (const [dx, dy, r] of [[0.2, 0.6, 0.22], [0.42, 0.4, 0.3], [0.68, 0.55, 0.24], [0.5, 0.7, 0.28]]) { ctx.beginPath(); ctx.ellipse(c.x + c.w * dx, c.y + h * dy, c.w * r, h * r * 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1; return;
+    }
     ctx.globalAlpha = c.a * (c.front ? 0.55 : 0.8);
     ctx.fillStyle = '#ffffff';
     const x = Math.round(c.x / 4) * 4, y = Math.round(c.y / 4) * 4, w = Math.round(c.w / 4) * 4, h = Math.round(c.w * 0.32 / 4) * 4;
@@ -1333,6 +1387,11 @@
   function drawSkyCover() { // a solid sky with thick cloud banks: hides every icon and folder on the desktop
     const f = flight; if (!f || f.sky <= 0) return;
     ctx.globalAlpha = f.sky;
+    if (felt.sky) { // the felt sunset over the clouds, covering the screen
+      const im = felt.sky, k = Math.max(W / im.width, H / im.height), iw = im.width * k, ih = im.height * k;
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih); ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = 1; return;
+    }
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5b9ee8'); g.addColorStop(0.6, '#9fcbf5'); g.addColorStop(1, '#d8ecff');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     for (const c of f.cover) {
@@ -1342,15 +1401,51 @@
     }
     ctx.globalAlpha = 1;
   }
+  // the felt plane (Timmy already sits in its cockpit) with a spinning-propeller blur
+  function drawFeltPlane(pl, shakeX) {
+    const img = felt.plane, w = PLANE.w * 1.5, h = w * img.height / img.width;
+    const tilt = clamp((pl.vy || 0) / 900, -0.25, 0.25) * (pl.dir || 1);
+    ctx.save(); ctx.imageSmoothingEnabled = true;
+    ctx.translate(Math.round(pl.x + shakeX), Math.round(GROUND - pl.alt - h / 2));
+    if (pl.dir < 0) ctx.scale(-1, 1);
+    ctx.rotate(-tilt);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    if (pl.alt > 2 || flight.phase !== 'suit') { // propeller spinning
+      felt.propT += 0.6;
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(felt.propT);
+      ctx.fillStyle = '#f4ead8';
+      ctx.beginPath(); ctx.ellipse(w * 0.43, -h * 0.02, 5, h * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore(); ctx.imageSmoothingEnabled = false;
+  }
+  // felt carrots: sergeants (chevrons) wear the armour, the boss is the angry sergeant, hurt ones get a bandage
+  const FELT_PLAIN = ['plain1', 'plain2', 'plain3', 'peek'], FELT_SGT = ['sgt1', 'sgt2', 'sgt-curl'];
+  function feltCarrot(c) {
+    if (!Object.keys(felt.carrots).length || c.golden) return false;
+    if (!c.felt) c.felt = c.big ? 'sgt-angry' : c.armored ? pick(FELT_SGT) : pick(FELT_PLAIN);
+    const key = c.armored && c.hp < c.max ? 'bandaged' : c.mini ? 'bitten' : c.felt;
+    const img = felt.carrots[key] || felt.carrots[c.felt] || Object.values(felt.carrots)[0];
+    if (!img) return false;
+    const len = 92 * (c.big ? 3.2 : c.mini ? 0.62 : 1), wd = len * img.width / img.height;
+    ctx.save(); ctx.imageSmoothingEnabled = true;
+    if (c.hit > 0) ctx.globalAlpha = 0.5;
+    ctx.translate(Math.round(c.x), Math.round(c.y));
+    ctx.rotate(Math.PI / 2 + Math.sin((c.ph || 0) + performance.now() / 260) * 0.08); // tip points at the plane, a little wobble
+    ctx.drawImage(img, -wd / 2, -len / 2, wd, len);
+    ctx.restore(); ctx.imageSmoothingEnabled = false;
+    return true;
+  }
   function drawFlightBack() { if (!flight) return; drawSkyCover(); for (const c of flight.clouds) if (!c.front) drawCloud(c); }
   function drawFlightFront() {
     if (!flight) return;
     const f = flight, pl = f.plane;
     const shakeX = pl.shake > 0 ? Math.round(Math.sin(performance.now() / 20) * 4) : 0;
     if (pl.alt < 5) shadow(pl.x, PLANE.w * 0.7, 0);
-    if (!(f.inv > 0 && Math.floor(f.inv * 10) % 2)) // blinks while invincible after a hit
+    if (felt.plane && pl.pilot) { if (!(f.inv > 0 && Math.floor(f.inv * 10) % 2)) drawFeltPlane(pl, shakeX); }
+    else if (!(f.inv > 0 && Math.floor(f.inv * 10) % 2)) // blinks while invincible after a hit
       blit(planeOff, planeG, drawPlane, { frame: pl.frame, spin: pl.spin, gear: pl.gear, pilot: pl.pilot, happy: f.phase === 'cruise' }, pl.x + shakeX, PLANE.w, PLANE.h, pl.alt, pl.dir);
     for (const c of f.carrots) {
+      if (feltCarrot(c)) continue;
       const sc = c.big ? 3.2 : c.mini ? 0.62 : 1, w = CAR.w * sc, h = CAR.h * sc;
       if (c.hit > 0) ctx.globalAlpha = 0.5;
       blit(carOff, carG, drawEnemyCarrot, c, c.x, w, h, GROUND - (c.y + h / 2), 1);
@@ -1955,6 +2050,7 @@
     else if (cmd.startsWith('ask:')) { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); askFor(cmd.slice(4)); }
     else if (cmd === 'feed') eatCarrot(true);
     else if (cmd === 'twins') startVisit(true);
+    else if (cmd === 'felt-reload') loadFelt();
     else if (cmd === 'tasks') openMainMenu('tasks');
     else if (cmd === 'job') openChat('job');
     else if (cmd === 'fly') startFlying();
@@ -2141,8 +2237,22 @@
       ctx.restore(); ctx.imageSmoothingEnabled = false;
       return;
     }
+    if (feltDad()) return drawFeltDad();
     if (dad.arm || Math.abs(dad.rear || 0) > 0.01) return blitDisco();
     blit(dadOff, dadG, drawDad, dad, dad.x, DAD.w, DAD.h, dad.jump + dad.lift, dad.dir);
+  }
+  function drawFeltDad() {
+    // walk frames advance with the distance he covers (12 per stride); standing shows frame 0
+    if (dad.kind === 'walk' && felt.lastX != null) felt.phase = (felt.phase + Math.abs(dad.x - felt.lastX) / FELT_STRIDE * 12) % 12;
+    else if (dad.kind !== 'walk') felt.phase = 0;
+    felt.lastX = dad.x;
+    const img = felt.walk[Math.floor(felt.phase) % felt.walk.length];
+    const h = FELT_H, w = h * img.width / img.height;
+    const bob = dad.kind !== 'walk' && dad.breath ? 1 : 0; // breathing
+    const x = Math.round(dad.x - w / 2), y = Math.round(GROUND - h - dad.jump - dad.lift + 4 - bob);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (dad.dir < 0) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h); } else ctx.drawImage(img, x, y, w, h);
+    ctx.restore(); ctx.imageSmoothingEnabled = false;
   }
   function render() {
     ctx.clearRect(0, 0, W, H);
@@ -2154,7 +2264,10 @@
     drawDiscoBack();
     drawFlightBack();
     drawFurnitureBack();
-    kits.forEach((k) => { shadow(k.x, KIT.w * 0.6, k.jump); blit(kitOff, kitG, drawKit, k, k.x, KIT.w, KIT.h, k.jump, k.dir); });
+    kits.forEach((k) => {
+      if (k.ride) { shadow(k.x, RIDE.w * 0.8, k.jump); blit(rideOff, rideG, drawRide, k, k.x, RIDE.w, RIDE.h, k.jump, k.dir); }
+      else { shadow(k.x, KIT.w * 0.6, k.jump); blit(kitOff, kitG, drawKit, k, k.x, KIT.w, KIT.h, k.jump, k.dir); }
+    });
     if (wife) { shadow(wife.x, BUN.w * 0.55, wife.jump); blit(bunOff, bunG, drawBunny, wife, wife.x, BUN.w, BUN.h, wife.jump, wife.dir); }
     drawDadEntity();
     drawFurnitureFront();
@@ -2239,5 +2352,5 @@
   window.__foxBattle = () => ({ playing: !!battle.src, loaded: !!battle.buf, secs: battle.buf ? +battle.buf.duration.toFixed(1) : 0, at: battle.src ? +((actx.currentTime - battle.startAt) % battle.buf.duration).toFixed(1) : +battle.offset.toFixed(1) });
   window.__foxSt = () => st; // for automated tests
   window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
-  window.__fox = { findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
+  window.__fox = { felt, loadFelt, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

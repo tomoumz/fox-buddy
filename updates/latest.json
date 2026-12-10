@@ -1,6 +1,6 @@
 {
-  "version": "1.19.1",
-  "file": "fox-buddy-1.19.1.tar.gz",
-  "sha256": "cfb06324ea3497d8c19ff40f30ca6f6f23b5614afe2476e71dd8245828ec3f97",
-  "notes": "Fetch: a bigger ball with an outline and a bouncing CLICK! arrow; it always flies away from Timmy"
+  "version": "1.20.0",
+  "file": "fox-buddy-1.20.0.tar.gz",
+  "sha256": "a2e3df748fb397e07a87540d6012c1ce134fa628ad0edeffce195a6e0be21261",
+  "notes": "Twins in teddy jackets with Sussie's red headband and Mimi's white bow, a new trike ride for the twins, and support for a private felt look (felt Timmy walking, felt plane, felt carrots, sunset sky)."
 }
