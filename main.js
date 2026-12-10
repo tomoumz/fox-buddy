@@ -1028,7 +1028,7 @@ ipcMain.handle('battle-music', () => {
 // 🧸 the felt look: a PRIVATE art pack that lives only on this Mac (never in the app or on GitHub).
 // It sits in <userData>/felt. On first start it's imported from ~/Downloads/fox-buddy-felt if that exists,
 // or you pick its folder from the menu (Settings → Look).
-const FELT_FILE = /^(walk-\d\d\.png|plane\.png|carrot-[a-z0-9-]+\.png|sky\.jpg)$/;
+const FELT_FILE = /^[a-z0-9][a-z0-9-]{0,40}\.(png|jpg)$/;
 const feltDir = () => path.join(userDir(), 'felt');
 function importFelt(from) {
   try {
@@ -1043,18 +1043,32 @@ function importFelt(from) {
   } catch { return false; }
 }
 function hasFelt() { return fs.existsSync(path.join(feltDir(), 'walk-00.png')); }
+// new art dropped into ~/Downloads/fox-buddy-felt later (more characters, props) is picked up too
+function refreshFelt() {
+  for (const d of new Set([app.getPath('downloads'), path.join(app.getPath('home'), 'Downloads')])) {
+    const from = path.join(d, 'fox-buddy-felt');
+    try {
+      const stale = fs.readdirSync(from).filter((f) => FELT_FILE.test(f)).some((f) => {
+        const to = path.join(feltDir(), f);
+        return !fs.existsSync(to) || fs.statSync(to).mtimeMs < fs.statSync(path.join(from, f)).mtimeMs;
+      });
+      if (stale) importFelt(from);
+    } catch {}
+  }
+}
 function feltPack() {
   if (config.felt === false) return null;
-  if (!hasFelt()) for (const d of new Set([app.getPath('downloads'), path.join(app.getPath('home'), 'Downloads')])) if (!hasFelt()) importFelt(path.join(d, 'fox-buddy-felt'));
+  refreshFelt();
   if (!hasFelt()) return null;
-  const pack = { walk: [], carrots: {}, plane: null, sky: null };
+  const pack = { walk: [], carrots: {}, plane: null, sky: null, art: {} };
   const url = (f) => (f.endsWith('.jpg') ? 'data:image/jpeg;base64,' : 'data:image/png;base64,') + fs.readFileSync(path.join(feltDir(), f)).toString('base64');
   try {
-    for (const f of fs.readdirSync(feltDir()).filter((f) => FELT_FILE.test(f)).sort()) {
+    for (const f of fs.readdirSync(feltDir()).filter((f) => FELT_FILE.test(f)).sort().slice(0, 120)) {
       if (f.startsWith('walk-')) pack.walk.push(url(f));
       else if (f.startsWith('carrot-')) pack.carrots[f.slice(7, -4)] = url(f);
       else if (f === 'plane.png') pack.plane = url(f);
       else if (f === 'sky.jpg') pack.sky = url(f);
+      else if (f.endsWith('.png')) pack.art[f.slice(0, -4)] = url(f); // twins, Chili Pepper, furniture, toys, extra poses
     }
   } catch { return null; }
   return pack;
@@ -1100,7 +1114,7 @@ app.whenReady().then(() => {
   }
   if (!app.isPackaged && process.env.FOX_FELT_SELFTEST) { // developer test only
     const pk = feltPack();
-    console.log('FOXFELT', pk ? JSON.stringify({ walk: pk.walk.length, carrots: Object.keys(pk.carrots).length, plane: !!pk.plane, sky: !!pk.sky, dir: feltDir() }) : 'none');
+    console.log('FOXFELT', pk ? JSON.stringify({ walk: pk.walk.length, art: Object.keys(pk.art).length, carrots: Object.keys(pk.carrots).length, plane: !!pk.plane, sky: !!pk.sky, dir: feltDir() }) : 'none');
     setTimeout(() => app.exit(0), 300);
   }
   if (!app.isPackaged && process.env.FOX_MENU_SELFTEST) { // developer test only

@@ -87,26 +87,29 @@
   // ---------- 🧸 the felt look ----------
   // A PRIVATE art pack (felt Timmy walking, the felt plane, felt carrots, the sunset sky) that lives
   // only on this Mac. Without it everything stays pixel art.
-  const felt = { walk: [], plane: null, carrots: {}, sky: null, phase: 0, lastX: null, propT: 0 };
+  const felt = { walk: [], plane: null, carrots: {}, sky: null, art: {}, phase: 0, lastX: null, propT: 0 };
   const FELT_H = 150;                          // felt Timmy's height on screen
   const FELT_STRIDE = 386 * FELT_H / 929;      // ground one walk cycle covers, so his boots don't slide
   const loadImg = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
   async function loadFelt() {
     let p = null;
     try { p = api.feltPack ? await api.feltPack() : null; } catch {}
-    const next = { walk: [], plane: null, carrots: {}, sky: null };
+    const next = { walk: [], plane: null, carrots: {}, sky: null, art: {} };
     if (p) {
       next.walk = (await Promise.all((p.walk || []).map(loadImg))).filter(Boolean);
       next.plane = p.plane ? await loadImg(p.plane) : null;
       next.sky = p.sky ? await loadImg(p.sky) : null;
       for (const [k, u] of Object.entries(p.carrots || {})) { const i = await loadImg(u); if (i) next.carrots[k] = i; }
+      for (const [k, u] of Object.entries(p.art || {})) { const i = await loadImg(u); if (i) next.art[k] = i; }
     }
     Object.assign(felt, next);
   }
   loadFelt();
   const feltReady = () => felt.walk.length >= 12 && !customImg;
   // felt Timmy for standing, walking, talking and flying gear; pixel Timmy keeps the poses felt has no art for yet
-  const feltDad = () => feltReady() && dad.kind !== 'sleep' && !dad.arm && !(Math.abs(dad.rear || 0) > 0.01) && !dad.coffee && !dad.carrotBites && !dad.carrying;
+  // which special felt pose Timmy is in (null = standing/walking); pixel Timmy covers any pose the pack has no art for
+  const feltPose = () => dad.kind === 'sleep' ? 'timmy-sleep' : (dad.arm || Math.abs(dad.rear || 0) > 0.01) ? 'timmy-dance' : dad.carrotBites ? 'timmy-eat' : dad.coffee ? 'timmy-sit' : null;
+  const feltDad = () => feltReady() && (!feltPose() || !!felt.art[feltPose()]);
 
   // ---------- helpers ----------
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -343,8 +346,8 @@
   function shut(who) { const b = bubbles.get(who); if (b) { b.el.remove(); bubbles.delete(who); } }
   function speakerTop(s = dad, steady = false) {
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
-    if (s === wife) return GROUND - (BUN.h - 6) - j;
-    if (s !== dad) return GROUND - ((s.ride ? RIDE.h : KIT.h) - 6) - j;
+    if (s === wife) return GROUND - ((feltReady() && felt.art['bunny-side'] ? FELT_BUN_H : BUN.h) - 6) - j;
+    if (s !== dad) return GROUND - ((s.ride ? RIDE.h : feltReady() && felt.art['kit-sussie-side'] ? FELT_KID_H + 6 : KIT.h) - 6) - j;
     return GROUND - (dad.kind === 'sleep' ? 50 : feltDad() ? FELT_H - 10 : DAD.h - 8) - j - (dad.lift || 0);
   }
   // Make Timmy's strip of screen taller while a big bubble is showing, so nothing gets cut off.
@@ -1515,6 +1518,8 @@
   const furn = { chair: false, bed: false };
   const props = []; // { type: 'toy', toy, x } | { type: 'balloon', color, x, alt, ph, tie, free, vy }
   const BALLOON_COLORS = ['#ff4d6d', '#ffd23f', '#2ec4b6', '#9b5de5', '#ff8c1a', '#4cc9f0', '#80ed99'];
+  const FELT_BALLOON = { '#ff4d6d': 'red', '#ff8c1a': 'red', '#ffd23f': 'red', '#9b5de5': 'purple', '#2ec4b6': 'blue', '#4cc9f0': 'blue', '#80ed99': 'purple' };
+  const FELT_TOY = { blocks: 'blocks', bear: 'teddy', duck: 'duck', beachball: 'ball' };
   function poof(x, y) { for (let k = 0; k < 6; k++) particles.push({ kind: 'cloud', x: x + rand(-40, 40), y: y + rand(-20, 10), vx: rand(-20, 20), vy: rand(-25, -5), life: 0.9, t: 0 }); }
   function updateFurniture(dt) {
     const wantChair = mode === 'coffee', wantBed = dad.kind === 'sleep' && !flight;
@@ -1569,12 +1574,16 @@
     if (kits.length) { const k = pick(kits); k.vy = 220; say(k.twin, pick(['Pop! Hehehe!', 'Again! Again!', 'Boom! 🎈', 'Daddy, it went POP!']), { force: true }); }
   }
   function drawFurnitureBack() {
-    if (furn.bed) blit(bedOff, bedG, (g) => drawBedBack(g), {}, dad.x - 29 * dad.dir, BED.w, BED.h, 0, -dad.dir);
-    if (furn.chair) blit(chairOff, chairG, (g) => drawChair(g), {}, dad.x - dad.dir * 4, CHAIR.w, CHAIR.h, 0, 1);
-    for (const p of props) if (p.type === 'toy') { shadow(p.x, TOY.w * 0.6, 0); blit(toyOff, toyG, (g, q) => drawToy(g, q.toy), p, p.x, TOY.w, TOY.h, 0, 1); }
+    const fa = feltReady() ? felt.art : {};
+    if (furn.bed && fa['prop-bed'] && fa['timmy-sleep']) drawFeltArt(fa['prop-bed'], dad.x, 92, 0, -dad.dir, 0, 3);
+    else if (furn.bed) blit(bedOff, bedG, (g) => drawBedBack(g), {}, dad.x - 29 * dad.dir, BED.w, BED.h, 0, -dad.dir);
+    if (furn.chair && fa['prop-chair'] && fa['timmy-sit']) drawFeltArt(fa['prop-chair'], dad.x - dad.dir * 14, 104, 0, -dad.dir, 0, 3);
+    else if (furn.chair) blit(chairOff, chairG, (g) => drawChair(g), {}, dad.x - dad.dir * 4, CHAIR.w, CHAIR.h, 0, 1);
+    for (const p of props) if (p.type === 'toy' && fa['prop-' + FELT_TOY[p.toy]]) { shadow(p.x, 46, 0); drawFeltArt(fa['prop-' + FELT_TOY[p.toy]], p.x, p.toy === 'beachball' ? 40 : p.toy === 'blocks' ? 50 : 54, 0, 1, 0, 2); }
+      else if (p.type === 'toy') { shadow(p.x, TOY.w * 0.6, 0); blit(toyOff, toyG, (g, q) => drawToy(g, q.toy), p, p.x, TOY.w, TOY.h, 0, 1); }
   }
   function drawFurnitureFront() {
-    if (furn.bed) blit(bedOff, bedG, (g) => drawBedFront(g), {}, dad.x - 29 * dad.dir, BED.w, BED.h, 0, -dad.dir);
+    if (furn.bed && !(feltReady() && felt.art['prop-bed'] && felt.art['timmy-sleep'])) blit(bedOff, bedG, (g) => drawBedFront(g), {}, dad.x - 29 * dad.dir, BED.w, BED.h, 0, -dad.dir);
     for (const p of props) {
       if (p.type !== 'balloon') continue;
       const bx = Math.round(p.x + Math.sin(p.ph * 1.3) * 4), top = GROUND - p.alt - BAL.h + Math.round(Math.sin(p.ph * 2) * 4);
@@ -1582,7 +1591,9 @@
         ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2; ctx.beginPath();
         ctx.moveTo(bx, top + BAL.h); ctx.quadraticCurveTo(bx + Math.sin(p.ph) * 10, (top + BAL.h + GROUND - 30) / 2, p.tie.x, GROUND - 30); ctx.stroke();
       }
-      blit(balOff, balG, (g, q) => drawBalloon(g, q.color), p, bx, BAL.w, BAL.h, GROUND - top - BAL.h, 1);
+      const fb = feltReady() && felt.art['prop-balloon-' + (FELT_BALLOON[p.color] || 'red')];
+      if (fb) { ctx.imageSmoothingEnabled = true; const bw = BAL.h * 1.15 * fb.width / fb.height; ctx.drawImage(fb, bx - bw / 2, top - BAL.h * 0.15, bw, BAL.h * 1.15); ctx.imageSmoothingEnabled = false; }
+      else blit(balOff, balG, (g, q) => drawBalloon(g, q.color), p, bx, BAL.w, BAL.h, GROUND - top - BAL.h, 1);
     }
   }
 
@@ -2241,7 +2252,56 @@
     if (dad.arm || Math.abs(dad.rear || 0) > 0.01) return blitDisco();
     blit(dadOff, dadG, drawDad, dad, dad.x, DAD.w, DAD.h, dad.jump + dad.lift, dad.dir);
   }
+  // any felt cut-out: feet at the ground, centred on cx, h pixels tall; tilt rocks it around its feet
+  function drawFeltArt(img, cx, h, jump, dir, tilt = 0, sink = 0) {
+    const w = h * img.width / img.height;
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.translate(Math.round(cx), Math.round(GROUND - jump + sink));
+    if (dir < 0) ctx.scale(-1, 1);
+    if (tilt) ctx.rotate(tilt);
+    ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore(); ctx.imageSmoothingEnabled = false;
+  }
+  const FELT_KID_H = 96, FELT_BUN_H = 132;
+  // a felt twin: toddler waddle while she walks (side view), three-quarter view when she stands
+  function drawFeltKit(k) {
+    if (!feltReady()) return false;
+    const who = k.twin === 0 ? 'sussie' : 'mimi';
+    const side = felt.art[`kit-${who}-side`], q = felt.art[`kit-${who}-34`] || side;
+    if (!side) return false;
+    const walking = k.kind === 'walk';
+    const t = k.ft * Math.PI / 2;
+    if (k.ride) {
+      const trike = felt.art['prop-trike'];
+      if (!trike) return false;
+      shadow(k.x, 90, k.jump);
+      drawFeltArt(side, k.x - k.dir * 10, FELT_KID_H, k.jump + 26 + Math.abs(Math.sin(t)) * 2, k.dir, 0.06);
+      drawFeltArt(trike, k.x, 62, k.jump, k.dir, 0, 3);
+      return true;
+    }
+    shadow(k.x, 44, k.jump);
+    if (walking) drawFeltArt(side, k.x, FELT_KID_H, k.jump + Math.abs(Math.sin(t)) * 4, k.dir, Math.sin(t) * 0.09, 3);
+    else drawFeltArt(q, k.x, FELT_KID_H, k.jump + (k.breath ? 1 : 0), k.dir, 0, 3);
+    return true;
+  }
+  function drawFeltWife() {
+    const side = felt.art['bunny-side'], q = felt.art['bunny-34'] || side;
+    if (!feltReady() || !side) return false;
+    const w = wife, t = w.ft * Math.PI / 2;
+    shadow(w.x, 60, w.jump);
+    if (w.kind === 'walk') drawFeltArt(side, w.x, FELT_BUN_H, w.jump + Math.abs(Math.sin(t)) * 3, w.dir, Math.sin(t) * 0.04, 3);
+    else drawFeltArt(q, w.x, FELT_BUN_H, w.jump + (w.breath ? 1 : 0), w.dir, w.kind === 'kiss' || w.kind === 'hug' ? 0.08 : 0, 3);
+    return true;
+  }
   function drawFeltDad() {
+    const pose = feltPose();
+    if (pose) { // sleeping, coffee in his armchair, munching a carrot, disco
+      const img = felt.art[pose], t = performance.now() / 1000;
+      if (pose === 'timmy-sleep') return drawFeltArt(img, dad.x + dad.dir * 4, 70 + Math.sin(t * 1.6) * 1.5, 24, dad.dir, 0, 0);
+      if (pose === 'timmy-sit') return drawFeltArt(img, dad.x + dad.dir * 6, FELT_H * 0.92, 4, dad.dir, 0, 0);
+      if (pose === 'timmy-eat') return drawFeltArt(img, dad.x, FELT_H, dad.jump + Math.abs(Math.sin(t * 9)) * 2, dad.dir, 0, 3);
+      return drawFeltArt(img, dad.x, FELT_H, dad.jump + dad.lift + Math.abs(Math.sin(t * 6.3)) * 7, dad.dir, Math.sin(t * 3.15) * 0.1 - (dad.rear || 0) * 0.5, 3);
+    }
     // walk frames advance with the distance he covers (12 per stride); standing shows frame 0
     if (dad.kind === 'walk' && felt.lastX != null) felt.phase = (felt.phase + Math.abs(dad.x - felt.lastX) / FELT_STRIDE * 12) % 12;
     else if (dad.kind !== 'walk') felt.phase = 0;
@@ -2265,10 +2325,11 @@
     drawFlightBack();
     drawFurnitureBack();
     kits.forEach((k) => {
+      if (drawFeltKit(k)) return;
       if (k.ride) { shadow(k.x, RIDE.w * 0.8, k.jump); blit(rideOff, rideG, drawRide, k, k.x, RIDE.w, RIDE.h, k.jump, k.dir); }
       else { shadow(k.x, KIT.w * 0.6, k.jump); blit(kitOff, kitG, drawKit, k, k.x, KIT.w, KIT.h, k.jump, k.dir); }
     });
-    if (wife) { shadow(wife.x, BUN.w * 0.55, wife.jump); blit(bunOff, bunG, drawBunny, wife, wife.x, BUN.w, BUN.h, wife.jump, wife.dir); }
+    if (wife && !drawFeltWife()) { shadow(wife.x, BUN.w * 0.55, wife.jump); blit(bunOff, bunG, drawBunny, wife, wife.x, BUN.w, BUN.h, wife.jump, wife.dir); }
     drawDadEntity();
     drawFurnitureFront();
     drawFlightFront();
@@ -2279,7 +2340,8 @@
       ctx.globalAlpha = 1;
     }
     if (fetchBall) {
-      drawBall(ctx, Math.round(fetchBall.x - 14), Math.round(fetchBall.y - 14), 4);
+      if (feltReady() && felt.art['prop-ball']) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.translate(fetchBall.x, fetchBall.y); ctx.rotate(fetchBall.x / 14); ctx.drawImage(felt.art['prop-ball'], -15, -15, 30, 30); ctx.restore(); ctx.imageSmoothingEnabled = false; }
+      else drawBall(ctx, Math.round(fetchBall.x - 14), Math.round(fetchBall.y - 14), 4);
       if (game && game.kind === 'fetch' && fetchBall.rest && !dad.carrying) { // a bouncing "click me" arrow over the waiting ball
         const ax = Math.round(fetchBall.x), ay = Math.round(fetchBall.y - 34 - Math.abs(Math.sin(performance.now() / 180)) * 8);
         ctx.fillStyle = '#2b1b17'; ctx.fillRect(ax - 5, ay - 16, 10, 12); ctx.fillRect(ax - 11, ay - 6, 22, 4); ctx.fillRect(ax - 8, ay - 2, 16, 4); ctx.fillRect(ax - 5, ay + 2, 10, 3); ctx.fillRect(ax - 2, ay + 5, 4, 3);
