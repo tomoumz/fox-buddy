@@ -140,7 +140,9 @@
   function create(env) {
     const H0 = env.H(), sc = () => Math.max(0.2, env.H() / H0); // the sea is built once for this height; if the window grows or shrinks it is scaled to fit
     let W = env.W(), H = H0;
-    const u = clamp(H / 900, 0.55, 1.5);                     // everything is sized against a 900 px high screen
+    const grow = env.fullH ? Math.max(1, env.fullH() / H0) : 1;  // if the window is still growing, the sea gets scaled up by this much later
+    const u = env.foxH ? clamp(env.foxH() / (SIZE.fox * 1.72) / grow, 0.2, 1.5) // everything is sized so that Timmy is as tall as he is on the desktop
+      : clamp(H / 900, 0.55, 1.5);
     const WW = Math.max(W * 4.4, 5600 * u);                  // how wide the sea is
     const R = rng(20261211);
     const sound = env.audio ? (() => { try { const a = env.audio(); return a ? makeSound(a) : null; } catch { return null; } })() : null;

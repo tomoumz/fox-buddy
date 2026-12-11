@@ -1,6 +1,6 @@
 {
-  "version": "1.28.1",
-  "file": "fox-buddy-1.28.1.tar.gz",
-  "sha256": "31c3bf10f6d4a111e363a2a2f687bd6d44c638247c7a2dc70b666f6123c06f9d",
-  "notes": "Timmy stands in the cockpit of the new felt speedboat."
+  "version": "1.28.2",
+  "file": "fox-buddy-1.28.2.tar.gz",
+  "sha256": "174a8421ed1f78d8dbeae421d85e6d5ef14c3c7c0c44bac1230f47aed82e5b13",
+  "notes": "Dive matches Timmy's desktop size; carried Timmy is always the same fox; speech is never cut off mid-sentence (lines wait their turn); Timmy no longer gets stuck in his coffee chair or mid-snack; twins no longer cut each other off and Mimi gets her higher voice; Chili Pepper's visit ends a flight or dive; heist best time is remembered; voice picker never hangs"
 }

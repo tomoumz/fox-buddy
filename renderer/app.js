@@ -307,14 +307,14 @@
   // who: 'dad' (Timmy), 'kids' (Sussie & Mimi share one voice) or 'wife' (Chili Pepper)
   const familyVoice = (who) => (who === 'kids' ? cfg.elevenVoiceKids : who === 'wife' ? cfg.elevenVoiceWife : cfg.elevenVoice) || '';
   const chan = {};
-  async function elevenPlay(text, who = 'dad', b = null) {
+  async function elevenPlay(text, who = 'dad', b = null, ch = who) { // ch: the channel (each twin her own)
     holdBubble(b);
-    const c = chan[who] = chan[who] || { turn: 0, audio: null };
+    const c = chan[ch] = chan[ch] || { turn: 0, audio: null };
     const turn = ++c.turn;
     if (c.audio) { try { c.audio.pause(); } catch {} c.audio = null; }
     if (who === 'dad') try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
     const res = await api.elevenSpeak(text, familyVoice(who));
-    if (turn !== c.turn) return;                           // they already started saying something newer
+    if (turn !== c.turn) { finishBubble(b); return; }      // they already started saying something newer
     const mac = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'sussie';
     if (!res || !res.ok) {
       if (!elevenWarned && res && res.error && res.error !== 'offline' && res.error !== 'not set up') {
@@ -351,7 +351,7 @@
     if (who === 'dad' && elevenReady()) return elevenPlay(clean, 'dad', b);
     if (who !== 'dad' && cfg.voice !== false && cfg.elevenOn !== false) {
       const fam = who === 'wife' ? 'wife' : 'kids';
-      if (familyVoice(fam)) return elevenPlay(clean, fam, b);
+      if (familyVoice(fam)) return elevenPlay(clean, fam, b, fam === 'kids' ? 'kids' + who : fam);
     }
     macSpeak(who, clean, b);
   }
@@ -365,7 +365,7 @@
   const kokoroKey = { dad: 'kokoroVoice', wife: 'kokoroVoiceWife', kids: 'kokoroVoiceKids' };
   const kokoroCast = (who, voice) => who === 'dad' ? { voice: voice || cfg.kokoroVoice || kokoroDefault.dad, speed: 1.05, pitch: 1.04 }
     : who === 'wife' ? { voice: voice || cfg.kokoroVoiceWife || kokoroDefault.wife, speed: 1, pitch: 1.03 }
-    : { voice: voice || cfg.kokoroVoiceKids || kokoroDefault.kids, speed: 0.95, pitch: who === 'mimi' ? 1.24 : 1.17 };
+    : { voice: voice || cfg.kokoroVoiceKids || kokoroDefault.kids, speed: 0.95, pitch: who === 1 || who === 'mimi' ? 1.24 : 1.17 };
   let kctx = null; const kjobs = {};
   function kokoroStop(job) {
     if (!job) return;
@@ -373,6 +373,7 @@
     if (!job.local) try { api.kokoroCancel(job.id); } catch {}
     for (const s of job.sources) { try { s.onended = null; s.stop(); } catch {} }
     job.sources.length = 0;
+    if (job.b) finishBubble(job.b);                        // stopped early: its bubble mustn't wait for an end that never comes
     if (job.resolve) job.resolve(null);
   }
   // make a line without playing it (the voice picker keeps one sample of every voice ready, so a tap plays at once)
@@ -380,7 +381,10 @@
     let res = null;
     try { res = await api.kokoroSpeak(text, voice, speed); } catch {}
     if (!res || !res.ok) return null;
-    return new Promise((resolve) => { kjobs[res.id] = { id: res.id, store: [], sources: [], resolve }; });
+    return new Promise((resolve) => {
+      kjobs[res.id] = { id: res.id, store: [], sources: [], resolve };
+      setTimeout(() => { if (kjobs[res.id] && kjobs[res.id].resolve === resolve) { delete kjobs[res.id]; resolve(null); } }, 25000); // the voice engine stopped: give up
+    });
   }
   let ksampleN = 0;
   function kokoroPlaySample(who, sample) { // sample: { parts: [Float32Array], rate }
@@ -396,7 +400,7 @@
   }
   async function kokoroPlay(who, text, b) {
     holdBubble(b);
-    const key = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'kids';
+    const key = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'kids' + who; // each twin has her own channel: one no longer cuts the other off
     const c = chan[key] = chan[key] || { turn: 0, audio: null };
     const turn = ++c.turn;
     if (c.audio) { try { c.audio.pause(); } catch {} c.audio = null; }
@@ -405,7 +409,7 @@
     const cast = kokoroCast(who);
     let res = null;
     try { res = await api.kokoroSpeak(text, cast.voice, cast.speed); } catch {}
-    if (turn !== c.turn) { if (res && res.ok) try { api.kokoroCancel(res.id); } catch {} return; }
+    if (turn !== c.turn) { if (res && res.ok) try { api.kokoroCancel(res.id); } catch {} finishBubble(b); return; }
     if (!res || !res.ok) { c.turn--; return speakOther(who, text, b); } // still warming up, or switched off: never go silent
     c.k = kjobs[res.id] = { id: res.id, who, text, b, pitch: cast.pitch, next: 0, sources: [], played: 0, chan: c };
   }
@@ -436,6 +440,7 @@
       const at = Math.max(kctx.currentTime + 0.03, job.next), secs = buf.duration / job.pitch;
       job.next = at + secs;
       if (!job.played) paceBubble(job.b, p.last ? secs : Math.max(secs, job.text.length / 15)); // the words appear in time with the voice
+      if (job.b && !job.b.interactive) job.b.life = Math.max(job.b.life, job.b.t + (job.next - kctx.currentTime) + 2.2); // every piece keeps the bubble up until it has been said
       job.played++; job.sources.push(src);
       if (p.last) src.onended = () => { if (kjobs[job.id]) { delete kjobs[job.id]; finishBubble(job.b); } };
       src.start(at);
@@ -584,6 +589,7 @@
   // ---------- speech bubbles ----------
   const bubbleRoot = document.getElementById('bubbles');
   const bubbles = new Map(); // speaker -> {el, text, shown, t, life}
+  const sayQueue = new Map(); // speaker -> the next plain line, said once the current one is finished
   function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false, keep = false, cls = '' } = {}) {
     const speaker = who === 'dad' ? dad : who === 'wife' ? wife : kits[who];
     if (!speaker) return null;
@@ -592,6 +598,15 @@
       if (!force || bubbles.get('dad').interactive || chatOpen) { burst('heart', speaker.x, GROUND - KIT.h, 1); return null; }
       shut('dad');
     }
+    // a plain line waits for the one he is still saying to finish (it used to cut him off mid-sentence)
+    const plain = !buttons && !custom && !menu && !chat && !you;
+    const cur = bubbles.get(who);
+    if (plain && cur && !cur.interactive && !cur.chat && !/^\.{1,4}$/.test(cur.full) && (cur.speaking || cur.wait || cur.shown < Array.from(cur.full).length || cur.t < (cur.readUntil || 0))) {
+      const q = sayQueue.get(who) || []; q.push({ text, opts: { life, kid, force, keep, cls }, at: performance.now(), scene });
+      sayQueue.set(who, q.slice(-3));
+      return cur;
+    }
+    if (!plain) sayQueue.delete(who);
     shut(who);
     const el = document.createElement('div');
     el.className = 'bubble' + (menu || (buttons && buttons.length > 3) ? ' menu' : '') + (who === 'dad' ? '' : who === 'wife' ? ' wife' : ' kid') + (cls ? ' ' + cls : '');
@@ -614,7 +629,7 @@
     return b;
   }
   // the words appear as they are spoken: start typing when the voice starts, finish when it ends
-  function holdBubble(b) { if (b && !b.wait && b.shown === 0) { b.wait = true; b.waitT = 0; } }
+  function holdBubble(b) { if (!b) return; b.speaking = true; if (!b.wait && b.shown === 0) { b.wait = true; b.waitT = 0; } }
   function paceBubble(b, secs) {
     if (!b) return;
     b.wait = false;
@@ -622,7 +637,7 @@
     b.cps = clamp(n / Math.max(0.5, secs * 0.95), 6, 40);
     if (!b.interactive) b.life = Math.max(b.life, b.t + secs + 2.5);
   }
-  function finishBubble(b) { if (b) { b.wait = false; b.cps = 80; } }
+  function finishBubble(b) { if (b) { b.wait = false; b.cps = 80; if (b.speaking) { b.speaking = false; if (!b.interactive) { b.readUntil = b.t + 1.5; b.life = Math.max(b.life, b.t + 2.2); } } } } // left up a moment to finish reading
   function shut(who) { const b = bubbles.get(who); if (b) { b.el.remove(); bubbles.delete(who); } }
   function speakerTop(s = dad, steady = false) {
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
@@ -637,7 +652,7 @@
   function fitWindow(dt) {
     heightT -= dt;
     let need = 300;
-    if (flight || disco || dive || carry) need = 10000; // the whole screen is his sky (or his dance hall, or the sea)
+    if (flight || disco || dive || diveWait || carry) need = 10000; // the whole screen is his sky (or his dance hall, or the sea)
     for (const [, b] of bubbles) {
       if (b.speaker.flying) continue;
       const base = Math.round(H - speakerTop(b.speaker, true) + 14);
@@ -663,6 +678,7 @@
           if (before % 2 === 0 && chars[before] !== ' ' && !voiceOn()) sfx.blip(b.kid);
           b.el.querySelector('.shown').textContent = chars.slice(0, now).join('');
           b.el.querySelector('.rest').textContent = chars.slice(now).join('');
+          if (now >= chars.length && !b.interactive) { b.readUntil = b.t + clamp(chars.length * 0.025, 1.2, 3); b.life = Math.max(b.life, b.readUntil); } // a moment to read the end
         }
       }
       b.speaker.mouth = b.shown < chars.length && Math.floor(b.t * 8) % 2 === 0;
@@ -675,7 +691,14 @@
       if (b.speaker.flying && H - bottom - hgt < 4) bottom = Math.round(H - (GROUND - b.speaker.jump) - hgt - 12);
       if (left !== b.left) { b.left = left; b.el.style.left = left + 'px'; }
       if (bottom !== b.bottom) { b.bottom = bottom; b.el.style.bottom = bottom + 'px'; }
-      if (b.t > b.life && !(b.chat && chatOpen)) { b.speaker.mouth = false; shut(who); }
+      const busy = (b.speaking || b.wait || b.shown < chars.length) && b.t < b.life + 12; // never close while he is still talking (but don't hang on a voice that never came)
+      const waiting = sayQueue.has(who) && b.t >= (b.readUntil || 0) && !b.interactive; // the next line is waiting: move on once this one is read
+      if ((b.t > b.life || waiting) && !(b.chat && chatOpen) && !busy) {
+        b.speaker.mouth = false; shut(who);
+        const q = (sayQueue.get(who) || []).filter((x) => x.scene === scene && performance.now() - x.at < 12000), next = q.shift();
+        if (q.length) sayQueue.set(who, q); else sayQueue.delete(who);
+        if (next) say(who, next.text, next.opts);
+      }
     }
   }
 
@@ -684,12 +707,14 @@
   let scene = 0;
   // a scene's next step waits while someone is still talking (lines now last as long as they're spoken)
   const talking = () => { for (const [, b] of bubbles) if (!b.interactive && (b.wait || (b.cps && b.shown < (b.chars || []).length))) return true; return false; };
+  // like later(), but it still runs if the scene changes: for steps that put him back to normal, so he can never get stuck
+  const whenQuiet = (fn, ms) => { const go = (n) => { if (n < 60 && talking()) return setTimeout(() => go(n + 1), 250); fn(); }; setTimeout(() => go(0), ms); };
   const later = (fn, ms) => { const sc = scene; const go = (n) => { if (sc !== scene) return; if (n < 60 && talking()) return setTimeout(() => go(n + 1), 250); fn(); }; setTimeout(() => go(0), ms); };
   function wakeUp(kind = 'morning') {
     scene++;
     mode = 'awake';
     dad.kind = 'stretch'; dad.eyes = 'closed';
-    later(() => { if (mode === 'awake') { dad.kind = 'stand'; dad.eyes = 'open'; } }, 1600);
+    whenQuiet(() => { if (mode === 'awake' && dad.kind === 'stretch') { dad.kind = 'stand'; dad.eyes = 'open'; } }, 1600);
     dad.star = 1.4;
     if (kind === 'morning') {
       dad.hunger = Math.max(dad.hunger, 68); // wakes up ready for breakfast
@@ -737,9 +762,8 @@
   // The felt look uses his own standing picture, so he is always the same fox: it is held at the back of the collar,
   // the body tips forward and down, and everything below the jacket hangs from the hip and swings on its own.
   const CARRY = { gx: 0.40, gy: 0.36, hipX: 0.52, hipY: 0.625, lean: 0.4 };   // where the hand holds the picture, and where the legs hinge (shares of its size)
-  const carryArt = () => (feltDad() && felt.art['timmy-carry']) || null;      // his own hanging pictures, when the pack has them
-  const CARRY_H = 1.22;                                                       // hanging, legs down, he is longer than standing
-  const carryGrip = () => (carryArt() ? FELT_H * CARRY_H * 0.97 : feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
+  // always drawn from his own standing picture (separately made hanging pictures looked like a different fox)
+  const carryGrip = () => (feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
   const canCarry = () => !flight && !dive && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
   function startCarry(e) {
     carry = { held: true, mx: e.clientX, fromBottom: H - e.clientY, ang: 0, av: 0, vx: 0, vy: 0, top: 0, lastX: dad.x };
@@ -782,17 +806,6 @@
     const sway = c.ang + (c.held ? Math.sin(performance.now() / 260) * 0.03 : 0);
     if (dad.lift > 6) { const k = clamp(1 - dad.lift / 700, 0.25, 1); ctx.globalAlpha = 0.5 * k; shadow(dad.x, DAD.w * 0.7 * k, 0); ctx.globalAlpha = 1; }
     ctx.save(); ctx.translate(gx, gy);
-    if (carryArt()) { // the peak of the jacket, where the hand holds it, is the pivot
-      const fast = Math.abs(c.vx) > 520 && felt.art['timmy-carry-swing'];  // swung along quickly, his legs trail behind
-      c.swing = (c.swing || 0) + ((fast ? 1 : 0) - (c.swing || 0)) * 0.2;
-      const useSwing = c.swing > 0.5, art = useSwing ? felt.art['timmy-carry-swing'] : carryArt();
-      const h = FELT_H * CARRY_H * (useSwing ? 0.93 : 1), w = h * art.width / art.height, ax = useSwing ? 0.59 : 0.32;
-      ctx.rotate(sway * (useSwing ? 0.35 : 1));
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      if (dad.dir < 0) ctx.scale(-1, 1);
-      ctx.drawImage(art, -w * ax, -h * 0.015, w, h);
-      ctx.restore(); ctx.imageSmoothingEnabled = false; return;
-    }
     if (feltDad()) {
       const img = felt.walk[0], h = FELT_H, w = h * img.width / img.height, iw = img.width, ih = img.height;
       const k = clamp(dad.lift / 40, 0, 1);                              // on the ground he stands straight; lifted, he hangs
@@ -845,7 +858,7 @@
     mouse = { x: e.clientX, y: e.clientY, inside: true, stillSince: mouse.stillSince };
     if (drag) {
       if (Math.abs(e.clientX - drag.sx) > 4 || Math.abs(e.clientY - drag.sy) > 4) drag.moved = true;
-      if (drag.moved && (carry || canCarry())) { if (!carry) startCarry(e); carry.held = true; carry.mx = e.clientX; carry.fromBottom = H - e.clientY; }
+      if (drag.moved && canCarry()) { if (!carry) startCarry(e); carry.held = true; carry.mx = e.clientX; carry.fromBottom = H - e.clientY; }
       else if (drag.moved) { dad.x = clamp(e.clientX, 40, W - 40); dad.jump = 18; dad.eyes = 'happy'; dad.target = null; }
     }
     refreshIgnore();
@@ -1126,7 +1139,7 @@
   }
   // Sends a message to Claude. Returns null when there is no API key (offline).
   async function talk(text, opts = {}) {
-    scene++;
+    scene++; shut('dad');
     const thinking = say('dad', '...', { life: 40, you: opts.you || null, chat: !!opts.you });
     let dots = 0; const iv = setInterval(() => { dots = (dots + 1) % 4; if (bubbles.get('dad') === thinking) { thinking.full = '.'.repeat(dots + 1); thinking.chars = Array.from(thinking.full); thinking.shown = thinking.chars.length; thinking.el.querySelector('.shown').textContent = thinking.full; thinking.el.querySelector('.rest').textContent = ''; } }, 350);
     dad.eyes = 'happy';
@@ -2014,7 +2027,7 @@
   function startWifeVisit() {
     if (wife) { say('wife', pick(L.wife.poke)); return; }
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    endGame(true); endVisit(true); closeMenus();
+    endGame(true); endVisit(true); endFlight(); endDive(); closeMenus();
     if (mode === 'eating' || mode === 'coffee') { mode = 'awake'; dad.coffee = 0; dad.carrotBites = null; }
     scene++;
     const fromLeft = dad.x > W / 2;
@@ -2155,7 +2168,8 @@
     later(() => sip(1), 2200);
     later(() => sip(2), 4400);
     later(() => sip(3), 6600);
-    later(() => {
+    whenQuiet(() => {
+      if (mode !== 'coffee') return;                        // something else took over (and tidied up)
       dad.coffee = 0; mode = 'awake'; dad.kind = 'stand'; dad.eyes = 'open';
       dad.vy = 280; dad.star = 1.4; sfx.coin();
       burst('text', dad.x, GROUND - DAD.h - 10, 1, '+100 AWAKE');
@@ -2177,12 +2191,11 @@
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     if (mode !== 'awake') { if (fromYou) say('dad', "Ooh, a carrot! I'll eat it right after this. 🥕"); return; }
     scene++;
-    const sc = scene;
     mode = 'eating'; dad.target = null; dad.kind = 'sit'; dad.carrotBites = 0;
     say('dad', fromYou ? pick(L.carrotGift) : pick(L.carrotSelf), { life: 4 });
     let bites = 0;
     const iv = setInterval(() => {
-      if (scene !== sc || mode !== 'eating') { clearInterval(iv); dad.carrotBites = null; return; }
+      if (mode !== 'eating') { clearInterval(iv); dad.carrotBites = null; return; } // a menu or a message doesn't stop him eating
       bites++;
       dad.carrotBites = bites; dad.eyes = bites % 2 ? 'closed' : 'happy';
       sfx.crunch();
@@ -2307,8 +2320,9 @@
   let dive = null, diveHome = 0, diveHudT = 0;
   const FIND_ICONS = { pearl: '🦪', statue: '🦊', chest: '🧰', wreck: '⚓', coins: '🪙', turtle: '🐢', octopus: '🐙', seahorse: '🌊' };
   const ANIMAL_NAMES = { turtle: 'the turtle', shark: 'the shark', manta: 'a manta ray', octopus: 'the octopus', seahorse: 'a seahorse', puffer: 'a puffer fish', jelly: 'a jellyfish', crab: 'a crab', clownfish: 'clownfish', tang: 'a blue tang', angel: 'an angelfish' };
+  let diveWait = 0;
   function startDive() {
-    if (dive) return;
+    if (dive || diveWait) return;
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     endGame(true); endVisit(true); endFlight(); closeMenus(); closeChat();
     if (carry) { carry = null; dad.lift = 0; }
@@ -2317,8 +2331,21 @@
     mode = 'dive'; dad.target = null; dad.kind = 'stand'; dad.eyes = 'open'; diveHome = dad.x;
     const line = (key, life = 3.5) => say('dad', pick(L.dive[key]), { life, force: true });
     poof(dad.x, GROUND - 40); sfx.boing();
+    // grow the window to the whole screen first and build the sea once it has: built in the small window, it was scaled up and everything came out huge
+    api.setHeight(10000); wantH = 10000;
+    const t0 = performance.now(), want = Math.min((window.screen && window.screen.availHeight) || H, 2000) * 0.85;
+    const go = () => {
+      if (mode !== 'dive' || dive) { diveWait = 0; return; } // called off while the window was growing (fitWindow shrinks it again)
+      if (H < want && performance.now() - t0 < 1200) { requestAnimationFrame(go); return; }
+      diveWait = 0; buildDive(line);
+    };
+    diveWait = 1; go();
+  }
+  function buildDive(line) {
     dive = Dive.create({
       W: () => W, H: () => H, startX: dad.x,
+      foxH: () => (feltDad() ? FELT_H : DAD.h),          // the dive Timmy is the same size as the desktop Timmy
+      fullH: () => Math.max(H, (window.screen && window.screen.availHeight) || H), // the height the window grows to
       art: (name) => (feltReady() ? felt.art[name] : null) || null,
       audio: () => { if (!cfg.sound) return null; actx = actx || new AudioContext(); return actx; },
       onFind: (name, n, total) => say('dad', `${pick(L.dive.finds[name])} (${n}/${total})`, { life: 4, force: true }),
@@ -2337,7 +2364,6 @@
       onWin: (secs, tries) => { dad.star = 1.4; const best = st.heistBest; const rec = !best || secs < best; if (rec) { st.heistBest = Math.round(secs * 10) / 10; try { api.setState({ heistBest: st.heistBest }); } catch {} }
         later(() => { if (dive) say('dad', pick(rec && best ? L.dive.record : L.dive.win).replace('{s}', secs.toFixed(1)).replace('{b}', best ? best.toFixed(1) : ''), { life: 6, force: true }); }, 700); }
     });
-    api.setHeight(10000);
     hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }

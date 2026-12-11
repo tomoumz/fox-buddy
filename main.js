@@ -893,7 +893,7 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [] }));
+ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], diveBest: state.diveBest || null, heistBest: state.heistBest || null }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
   for (const k of ['lastMorning', 'flightSave', 'flightScores', 'diveBest', 'heistBest']) if (k in patch) allowed[k] = patch[k];
