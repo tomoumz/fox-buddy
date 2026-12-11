@@ -98,7 +98,7 @@
   // only on this Mac. Without it everything stays pixel art.
   const felt = { walk: [], plane: null, carrots: {}, sky: null, art: {}, geo: null, clouds: [], phase: 0, lastX: null };
   const FELT_H = 150;                          // felt Timmy's height on screen
-  const FELT_STRIDE = 184 * FELT_H / 300;      // ground one walk cycle covers, so his boots don't slide (measured on the walk pictures)
+  const FELT_STRIDE = 180 * FELT_H / 300;      // ground one walk cycle covers, so his boots don't slide (measured on the walk pictures)
   const loadImg = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
   // The pack is only pictures, so the plane's measurements are read from them: its propeller and its wheel each
   // come as their own layer on the plane's canvas. The middle of the wheel's paint is the axle; the hub is the bare
@@ -785,7 +785,7 @@
   const CARRY = { gx: 0.42, gy: 0.38, hipX: 0.52, hipY: 0.7, cut: 0.66, top: 0.73, lean: 0.4 };   // where the hand holds the picture, and where the legs hinge (shares of its size)
   // always drawn from his own standing picture (separately made hanging pictures looked like a different fox)
   // the new fox has his own hanging pictures (held by the jacket collar, legs and tail dangling whole): the grip in each, as shares of its size
-  const HANG = { 'timmy-hang-0': [0.362, 0.12], 'timmy-hang-1': [0.395, 0.113] };
+  const HANG = { 'timmy-hang-0': [0.379, 0.122], 'timmy-hang-1': [0.392, 0.123] };
   const feltHang = () => feltDad() && !!felt.art['timmy-hang-0'];
   const carryGrip = () => (feltHang() ? FELT_H / 300 * felt.art['timmy-hang-0'].height * (1 - HANG['timmy-hang-0'][1]) : feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
   const canCarry = () => !flight && !dive && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
