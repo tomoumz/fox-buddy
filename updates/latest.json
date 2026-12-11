@@ -1,6 +1,6 @@
 {
-  "version": "1.23.0",
-  "file": "fox-buddy-1.23.0.tar.gz",
-  "sha256": "b4f74fc7f4354923a44d6de722722b82b3a93d3cad8dafd2ac5681edd09de45e",
-  "notes": "Felt look everywhere: wool speech bubbles, menu, chat box and game panels, soft sounds and a wool Disco night. The golden carrot now comes after every two waves, the boss can wear a different outfit each time, and Do a trick is gone."
+  "version": "1.23.1",
+  "file": "fox-buddy-1.23.1.tar.gz",
+  "sha256": "8e9242b32e133edaf6aba42dec0439d4fbb5acc02556aeb8c58b9e3119a94b48",
+  "notes": "The golden carrot now shows up at random in about two waves out of three, in every level (it used to stay away after level 1). Say hi is gone from the menu."
 }

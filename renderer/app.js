@@ -654,7 +654,7 @@
       ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }],
       ['👧 Call the twins', () => callTwins()],
       [`💌 ${wifeName()}`, () => startWifeVisit()],
-      ['👋 Say hi', () => { dad.vy = 240; say('dad', pick(L.keyword[0][1])); }], ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
+      ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
     ];
     const p = await api.getPrefs();
     const onoff = (v) => (v ? 'ON ✅' : 'OFF');
@@ -1078,10 +1078,15 @@
       bossShoots: L >= 2, bossRate: Math.max(0.8, 2.4 - 0.18 * L)
     };
   }
+  // 🌟 does this wave bring a golden carrot? A coin weighted to yes, and never three waves in a row without one.
+  function rollGold(f) {
+    if (f.goldMiss >= 2 || Math.random() < 0.65) { f.goldMiss = 0; if (!f.goldDue) { f.goldDue = 1; f.goldT = rand(1.5, 5.5); } }
+    else f.goldMiss++;
+  }
   function startLevel(L) {
     const f = flight;
     f.level = L; f.waves = buildLevel(L); f.wave = 0; f.waveT = 2.2; f.carrots = []; f.seeds = [];
-    f.passed = 0; f.waveLive = false; f.goldDue = 0; // the golden carrot comes once two waves of the level are passed
+    f.passed = 0; f.waveLive = false;
     f.banner = { text: `LEVEL ${L}`, sub: L === 1 ? 'Get ready, Captain!' : pick(['Faster carrots!', 'They brought helmets!', 'Watch out for seeds!', 'Even bigger boss!']), t: 2.4 };
     sfx.fanfare();
   }
@@ -1286,11 +1291,12 @@
     }
     for (const b of f.bullets) { b.x += b.vx * dt; b.y += (b.vy || 0) * dt; }
     f.bullets = f.bullets.filter((b) => b.x < W + 20 && b.y > -20 && b.y < H + 20 && !b.dead);
-    // a shiny golden carrot zooms past each time you have passed two waves of the level
-    if (!f.banner && !f.nextLevelT && f.goldDue > 0) {
+    // a shiny golden carrot zooms past at random: in about two waves out of three, of any level (see rollGold),
+    // some seconds into the wave, and not while the machine gun from the last one is still firing
+    if (!f.banner && !(f.nextLevelT > 0) && f.goldDue > 0 && !(f.mg > 0)) {
       f.goldT -= dt;
       if (f.goldT <= 0 && !f.carrots.some((c) => c.golden)) {
-        f.goldDue--; f.goldT = 1.2;
+        f.goldDue = 0;
         const y = rand(90, H - 220);
         f.carrots.push({ x: W + 40, y, y0: y, vx: -(LS.speed * 1.7 + 120), ph: 0, amp: 45, hp: 1, max: 1, golden: true, big: false, frame: 0, ft: 0, shootT: 99 });
         tone(1568, 0.08, { type: 'sine', vol: 0.04 }); tone(2093, 0.12, { type: 'sine', vol: 0.04, when: 0.08 });
@@ -1356,11 +1362,11 @@
       say('dad', pick(L.plane.levelClear), { life: 2.5 });
       f.nextLevelT = 2.8;
     }
-    if (f.nextLevelT > 0) { f.nextLevelT -= dt; if (f.nextLevelT <= 0) startLevel(f.level + 1); }
+    if (f.nextLevelT > 0) { f.nextLevelT -= dt; if (f.nextLevelT <= 0) { f.nextLevelT = 0; startLevel(f.level + 1); } } // back to exactly 0: a leftover below zero kept the golden carrot away from level 2 on
     else if (!f.carrots.some((c) => !c.golden && !c.mini) && !f.banner) {
-      if (f.waveLive) { f.waveLive = false; f.passed++; if (f.passed % 2 === 0 && f.wave < f.waves.length) { f.goldDue++; f.goldT = 1.2; } } // that wave is passed
+      if (f.waveLive) { f.waveLive = false; f.passed++; } // that wave is passed
       f.waveT -= dt;
-      if (f.waveT <= 0 && f.wave < f.waves.length) { spawnWave(f.wave++); f.waveLive = true; f.waveT = 1.6; }
+      if (f.waveT <= 0 && f.wave < f.waves.length) { spawnWave(f.wave++); f.waveLive = true; f.waveT = 1.6; rollGold(f); }
     }
     f.lineT -= dt;
     if (f.lineT <= 0 && !bubbles.get('dad') && f.wave > 0) { f.lineT = rand(6, 9); say('dad', pick(L.plane.battle), { life: 2 }); }
@@ -1386,7 +1392,7 @@
     const f = flight;
     setPhase('battle');
     if (!f.cover.length) spawnCover();
-    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(2, 4);
+    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(2, 4); f.goldDue = 0; f.goldMiss = 0;
     const sv = fresh ? null : f.resume;
     f.score = sv ? sv.score : 0; f.lives = sv ? sv.lives : 3; f.splat = 0;
     f.resume = null;
