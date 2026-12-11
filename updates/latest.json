@@ -1,6 +1,6 @@
 {
-  "version": "1.28.8",
-  "file": "fox-buddy-1.28.8.tar.gz",
-  "sha256": "9733c775b70ba7bc01735e61db6dd44ad2c54bdb73c0de54c1073fbbd5de5898",
-  "notes": "Boat sits in the water properly; Timmy drives, speeds, points and relaxes in the boat; the plane swings round in 3D; smooth swimming kick"
+  "version": "1.28.9",
+  "file": "fox-buddy-1.28.9.tar.gz",
+  "sha256": "b87e694e00ea3bce6871f7d6a67ebab50b8b1141b252ca376d340d3d26b1b71f",
+  "notes": "Boat with a built-in steering wheel: Timmy's paws on the wheel; his mask stays on in every boat pose"
 }

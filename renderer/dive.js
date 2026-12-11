@@ -27,7 +27,8 @@
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
   const MOUTH_FELT = { swim: [0.92, 0.52], glide: [0.94, 0.56], wave: [0.66, 0.38], wow: [0.7, 0.4] }; // the same, on the felt pictures
   const KICK = [0, 3, 1, 2, 1, 3];               // the order of the four swim pictures in one kick cycle
-  const BOAT_POSE = { wave: 0.4, drive: 0.515, speed: 0.657, point: 0.509, stand: 0.603 }; // where his head is across each boat picture
+  const BOAT_POSE = { wave: 0.4, drive: 0.514, speed: 0.585, point: 0.509, stand: 0.602 }; // where his head is across each boat picture
+  const BOAT_HANDS = { drive: [0.997, 0.415], speed: [0.994, 0.39] }; // where his paws are (the wheel goes there): across, down
 
   // ---------------------------------------------------------------- pictures
   // Without the felt pictures: small pixel drawings, made once and blown up with hard edges.
@@ -255,7 +256,7 @@
     d.boat = boat;
     const HUP = size('fox') * 1.72;                             // how tall he is standing up
     const feltBoat = () => !!(env.art && env.art('dive-boat'));
-    const seatY = (level) => feltBoat() ? level - BOAT_RIM * u - HUP * 0.1 : level - HUP * 0.36; // where his middle is in the boat (felt boat: the near rim at his hips)
+    const seatY = (level) => feltBoat() ? level - boatRim() * u - HUP * 0.1 : level - HUP * 0.36; // where his middle is in the boat (felt boat: the near rim at his hips)
     const seatDX = () => (feltBoat() ? 40 : 8) * u; // the felt boat's cockpit is behind its windscreen, towards the motor               // where his middle is when he stands in the boat
     const spray = [], foam = [];
     const turtle = () => fish.find((f) => f.name === 'turtle' && f.layer === 2), shark = () => fish.find((f) => f.name === 'shark' && f.layer === 2);
@@ -621,6 +622,9 @@
       const sx = bpKey === 'point' ? (chest.x > boat.x ? 1 : -1) : fox.face, lean = bpKey === 'speed' ? -0.05 * sx : bpKey === 'drive' ? 0.02 * sx * Math.sin(d.time * 3) : 0;
       return { key: bpKey, im: art(bpKey), sx, rot: lean };
     }
+    const boatL0 = () => (env.art && env.art('dive-boat') ? boatLayers(env.art('dive-boat')) : null);
+    const boatWL = () => { const L = boatL0(); return L ? L.wl : BOAT_WL; };
+    const boatRim = () => { const L = boatL0(); return L ? L.rim : BOAT_RIM; };
     function boatLayers(art) {
       if (boatL && boatL.art === art) return boatL;
       const w = art.width, h = art.height, mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -636,8 +640,24 @@
       const sm = new Float32Array(w); for (let x = 0; x < w; x++) { let a = 0, n = 0; for (let k = -12; k <= 12; k++) { const j = x + k; if (j >= 0 && j < w) { a += cut[j]; n++; } } sm[x] = a / n; }
       const front = mk(), fg = front.getContext('2d'); fg.drawImage(back, 0, 0); fg.globalCompositeOperation = 'destination-out'; fg.beginPath(); fg.moveTo(0, 0); for (let x = 0; x < w; x++) fg.lineTo(x, sm[x]); fg.lineTo(w, 0); fg.closePath(); fg.fill();
       // where the hull meets the water, end to end (for the foam line)
-      const wr = Math.min(h - 1, Math.round(h * BOAT_WL)); let x0 = -1, x1 = -1; for (let x = 0; x < w; x++) if (px[(wr * w + x) * 4 + 3] > 128) { if (x0 < 0) x0 = x; x1 = x; }
-      return (boatL = { art, back, front, wl0: x0 < 0 ? 0.1 : x0 / w, wl1: x1 < 0 ? 0.9 : x1 / w, tmpB: document.createElement('canvas'), tmpF: document.createElement('canvas') });
+      // the waterline: the top of the navy bottom paint, in the middle part of the hull (the motor and bow left out)
+      const navy = (i) => px[i + 3] > 200 && px[i + 2] > px[i] + 12 && px[i] < 110 && px[i + 1] < 110;
+      const tops = []; for (let x = Math.floor(w * 0.3); x < w * 0.7; x += 3) { for (let y = Math.max(0, Math.round(sm[x])); y < h; y++) if (navy((y * w + x) * 4)) { tops.push(y); break; } }
+      tops.sort((a, b) => a - b); const wlPx = tops.length > 20 ? tops[Math.floor(tops.length / 2)] + 0.012 * h : h * BOAT_WL;
+      const rimPx = [...sm].slice(Math.floor(w * 0.3), Math.floor(w * 0.7)).sort((a, b) => a - b)[Math.floor(w * 0.2)];
+      // a steering wheel built into the boat (black wool above the near rim, ahead of the middle): it gets a layer of its own,
+      // drawn over Timmy, so his paws are on it
+      let wheel = null; {
+        const m = new Uint8Array(w * h); let n = 0, sx = 0, sy = 0, top = h;
+        for (let y = 0; y < h; y++) for (let x = Math.floor(w * 0.3); x < w * 0.92; x++) { const i = (y * w + x) * 4; if (y < sm[x] - 2 && px[i + 3] > 128 && px[i] + px[i + 1] + px[i + 2] < 150) { m[y * w + x] = 1; n++; sx += x; sy += y; if (y < top) top = y; } }
+        if (n > w * h * 0.002) {
+          const c = mk(), cg = c.getContext('2d'), id = cg.createImageData(w, h), bd = back.getContext('2d').getImageData(0, 0, w, h).data, r = 3;
+          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let hit = 0; for (let k = -r; k <= r && !hit; k++) for (let j = -r; j <= r; j++) { const yy = y + k, xx = x + j; if (yy >= 0 && yy < h && xx >= 0 && xx < w && m[yy * w + xx] && y < sm[x]) { hit = 1; break; } } if (hit) { const i = (y * w + x) * 4; id.data[i] = bd[i]; id.data[i + 1] = bd[i + 1]; id.data[i + 2] = bd[i + 2]; id.data[i + 3] = bd[i + 3]; } }
+          cg.putImageData(id, 0, 0); wheel = { canvas: c, x: sx / n / w, top: top / h, y: sy / n / h };
+        }
+      }
+      const wr = Math.min(h - 1, Math.round(wlPx)); let x0 = -1, x1 = -1; for (let x = 0; x < w; x++) if (px[(wr * w + x) * 4 + 3] > 128) { if (x0 < 0) x0 = x; x1 = x; }
+      return (boatL = { art, back, front, wheel, wl: wlPx / h, rim: (wlPx - rimPx) * BOAT_W / w, wl0: x0 < 0 ? 0.1 : x0 / w, wl1: x1 < 0 ? 0.9 : x1 / w, tmpB: document.createElement('canvas'), tmpF: document.createElement('canvas') });
     }
     // the little speedboat, drawn from its side: x at its middle, y on the waterline. With a felt picture (dive-boat) that is used.
     function drawBoat(ctx, x, y, dir, tilt, part = 'all') {
@@ -651,11 +671,12 @@
           const g = oc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, ow, oh); g.imageSmoothingEnabled = true; g.drawImage(im, 0, 0, ow, oh);
           // below the water the hull is seen through the sea: the waterline stays level with the sea as the boat tips, ripples
           // a little, and under it the hull goes dark blue and fades into the water towards the keel
-          const wy = oh * BOAT_WL, tt = Math.tan(tilt), sub = () => { g.beginPath(); g.moveTo(0, oh + 4); for (let i = 0; i <= 48; i++) { const X = ow * i / 48, xl = X / q - w / 2; g.lineTo(X, wy - xl * tt * q + Math.sin(i / 48 * TAU * 2.5 + d.time * 2.6) * 2.2 * u * q); } g.lineTo(ow, oh + 4); g.closePath(); };
+          const wy = oh * L.wl, tt = Math.tan(tilt), sub = () => { g.beginPath(); g.moveTo(0, oh + 4); for (let i = 0; i <= 48; i++) { const X = ow * i / 48, xl = X / q - w / 2; g.lineTo(X, wy - xl * tt * q + Math.sin(i / 48 * TAU * 2.5 + d.time * 2.6) * 2.2 * u * q); } g.lineTo(ow, oh + 4); g.closePath(); };
           g.globalCompositeOperation = 'source-atop'; let gr = g.createLinearGradient(0, wy - 10 * q, 0, oh); gr.addColorStop(0, 'rgba(16,92,140,0.5)'); gr.addColorStop(1, 'rgba(8,52,96,0.72)'); g.fillStyle = gr; sub(); g.fill();
           g.globalCompositeOperation = 'destination-out'; gr = g.createLinearGradient(0, wy - 10 * q, 0, oh); gr.addColorStop(0, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0.78)'); g.fillStyle = gr; sub(); g.fill();
           g.globalCompositeOperation = 'source-over';
-          ctx.imageSmoothingEnabled = true; ctx.drawImage(oc, -w / 2, -h * BOAT_WL, w, h);
+          ctx.imageSmoothingEnabled = true; ctx.drawImage(oc, -w / 2, -h * L.wl, w, h);
+          if (part === 'front' && L.wheel) ctx.drawImage(L.wheel.canvas, -w / 2, -h * L.wl, w, h);
           if (part === 'front') { // a line of foam where the hull cuts the water, level with the sea
             const xa = (L.wl0 - 0.5) * w + 6 * u, xb = (L.wl1 - 0.5) * w - 6 * u, n = Math.max(8, Math.round((xb - xa) / (9 * u)));
             ctx.fillStyle = 'rgba(255,255,255,0.5)';
@@ -736,8 +757,15 @@
         ctx.save(); if (inBoat) { ctx.beginPath(); ctx.rect(0, 0, W, wl + bob - 12 * u); ctx.clip(); }
         const bp = inBoat && !im.pixel && boatPose();
         if (bp) { // felt boat poses, side on: drawn by the head, which stays where the waving picture's head is
-          const hw = HUP * im.width / im.height, x = fox.x - cam + (BOAT_POSE.wave - 0.5) * hw * fox.face, bh = HUP * bp.im.height / 450;
-          put(ctx, bp.im, x, fox.y + (inBoat ? bob : 0) - HUP / 2, bh, { sx: bp.sx, ax: bp.sx === fox.face ? BOAT_POSE[bp.key] : 1 - BOAT_POSE[bp.key], ay: 0, rot: bp.rot });
+          const hw = HUP * im.width / im.height, bh = HUP * bp.im.height / 450, bw = bh * bp.im.width / bp.im.height, L = boatL0();
+          let x = fox.x - cam + (BOAT_POSE.wave - 0.5) * hw * fox.face, y = fox.y + bob - HUP / 2;
+          const hands = BOAT_HANDS[bp.key], art = env.art('dive-boat');
+          if (hands && L && L.wheel && art) { // at the wheel: his paws on its rim, wherever the boat's wheel is
+            const W0 = BOAT_W * u, H0 = W0 * art.height / art.width, wx = bx + boat.dir * (L.wheel.x - 0.5) * W0, wy = wl + bob - (L.wl - L.wheel.y) * H0;
+            x = wx - bp.sx * (hands[0] - BOAT_POSE[bp.key]) * bw;
+            y = clamp(wy - hands[1] * bh, y - 0.1 * HUP, y + 0.1 * HUP);
+          }
+          put(ctx, bp.im, x, y, bh, { sx: bp.sx, ax: BOAT_POSE[bp.key], ay: 0, rot: bp.rot });
         } else put(ctx, im, fox.x - cam, fox.y + (inBoat ? bob : 0), HUP * (im.pixel ? 0.95 : 1), { sx: fox.face });
         ctx.restore();
       };
