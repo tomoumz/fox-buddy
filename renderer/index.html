@@ -86,6 +86,87 @@
   .panelBtns button:hover { background: #f59a4a; }
   #hud { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: none; color: #fff; font-size: 13px; font-weight: 800;
     letter-spacing: 2px; text-shadow: 2px 2px 0 #2b1b17, -1px -1px 0 #2b1b17; white-space: pre; pointer-events: none; text-align: center; }
+
+  /* ---------- 🧸 the felt look: soft wool patches with stitched edges (body.felt is set while the felt art is showing) ---------- */
+  @font-face { font-family: "Nunito"; src: url("fonts/nunito-latin-wght-normal.woff2") format("woff2"); font-weight: 200 1000; font-display: block; }
+  @font-face { font-family: "Fredoka"; src: url("fonts/fredoka-latin-wght-normal.woff2") format("woff2"); font-weight: 300 700; font-display: block; }
+  body.felt { --ink: #4a2e20; --thread: #c98a5b; --ring: #e8d7bc; --bg1: #fffaf0; --bg2: #f8ecd8; --bg3: #f0dfc5; --tail: #f0dfc5;
+    --soft: "Nunito", ui-rounded, "Avenir Next", system-ui, sans-serif; --round: "Fredoka", "Nunito", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+    --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    font-family: var(--soft); }
+  body.felt input, body.felt button { font-family: var(--soft); }
+  body.felt .bubble { max-width: 285px; padding: 12px 16px 13px; border-radius: 20px; color: var(--ink);
+    font-size: 13.5px; line-height: 1.42; font-weight: 700; letter-spacing: 0;
+    background: var(--fibre), radial-gradient(130% 150% at 28% 0%, var(--bg1) 0%, var(--bg2) 68%, var(--bg3) 100%);
+    box-shadow: 0 0 0 2px var(--ring), 0 7px 16px rgba(58,32,16,.32), inset 0 2px 3px rgba(255,255,255,.85), inset 0 -3px 6px rgba(150,105,60,.13); }
+  body.felt .bubble::before { content: ""; position: absolute; inset: 5px; border: 1.5px dashed var(--thread); border-radius: 15px; opacity: .8; pointer-events: none; }
+  body.felt .bubble::after { left: 50%; bottom: -11px; width: 24px; height: 12px; margin-left: -12px; background: var(--tail); box-shadow: none;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath d='M0 0H24L14.2 10.6Q12 13 9.8 10.6Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath d='M0 0H24L14.2 10.6Q12 13 9.8 10.6Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  body.felt .bubble.menu { width: 480px; max-width: calc(100vw - 24px); padding: 14px 18px 16px; }
+  body.felt .bubble.work { width: 570px; max-width: calc(100vw - 24px); }
+  body.felt .bubble.wife { --ring: #f3c9d1; --thread: #d9607a; --bg1: #fff7f8; --bg2: #fdebee; --bg3: #f9dde3; --tail: #f9dde3; }
+  body.felt .bubble.wife .who { color: #c93a5a; }
+  body.felt .bubble.kid { --ring: #f5cfe1; --thread: #e07fb0; --bg1: #fff8fb; --bg2: #feeef5; --bg3: #fbe0ec; --tail: #fbe0ec; font-size: 12.5px; max-width: 190px; padding: 10px 14px 11px; }
+  body.felt .bubble.kid .who { color: #c9458c; }
+  body.felt .bubble .who { font-family: var(--round); font-size: 10.5px; font-weight: 600; letter-spacing: 1.3px; color: #b5541f; margin-bottom: 1px; }
+  body.felt .bubble .you { font-size: 11.5px; font-weight: 600; color: #8a6f5a; border-bottom: 1.5px dashed var(--ring); }
+  body.felt .bubble .btns { gap: 7px; margin-top: 9px; }
+  body.felt .bubble button, body.felt .panelBtns button, body.felt #pauseBtn { font-family: var(--round); font-size: 12.5px; font-weight: 500; letter-spacing: .2px; padding: 6px 13px; border-radius: 12px;
+    color: #fff8ec; text-shadow: 0 1px 0 rgba(120,50,10,.35); background: var(--fibre), linear-gradient(#e47d3c, #d2622a);
+    box-shadow: 0 2px 0 #a9491c, 0 4px 7px rgba(58,32,16,.2); outline: 1.5px dashed rgba(255,238,214,.75); outline-offset: -4px; }
+  body.felt .bubble button:hover, body.felt .panelBtns button:hover { background: var(--fibre), linear-gradient(#ee9150, #dc7236); }
+  body.felt .bubble button:active, body.felt .panelBtns button:active { transform: translateY(2px); box-shadow: 0 0 0 #a9491c; }
+  body.felt .bubble .chips button { background: var(--fibre), linear-gradient(#8fab7b, #789665); box-shadow: 0 2px 0 #587548, 0 4px 7px rgba(58,32,16,.2); text-shadow: 0 1px 0 rgba(50,70,40,.4); }
+  body.felt .bubble .chips button:hover { background: var(--fibre), linear-gradient(#9db98a, #86a372); }
+  body.felt .bubble .tabs { gap: 6px; margin: 9px 0 4px; }
+  body.felt .bubble .tabs button { padding: 7px 2px; font-size: 12px; color: var(--ink); text-shadow: none; background: var(--fibre), linear-gradient(#f0e1c7, #e6d3b3);
+    box-shadow: 0 2px 0 #cdb894, 0 4px 7px rgba(58,32,16,.14); outline-color: rgba(160,115,70,.5); }
+  body.felt .bubble .tabs button:hover { background: var(--fibre), linear-gradient(#f6ead4, #ecdcc0); }
+  body.felt .bubble .tabs button.on { color: #fff3df; background: var(--fibre), linear-gradient(#8a5231, #74411f); box-shadow: 0 2px 0 #4f2a12, 0 4px 7px rgba(58,32,16,.25); outline-color: rgba(255,226,190,.6); }
+  body.felt .bubble .btns.grid { gap: 7px; }
+  body.felt .bubble .btns.grid button { padding: 8px 11px; line-height: 1.25; }
+  body.felt .workText { background: #f5ead3; border-radius: 13px; padding: 12px 14px; font-size: 13px; font-weight: 600; box-shadow: inset 0 1px 4px rgba(120,80,40,.18); }
+  body.felt .tasklist { gap: 6px; }
+  body.felt .tasklist .trow { gap: 6px; }
+  body.felt .tasklist button.tt { font-family: var(--soft); font-size: 13px; font-weight: 700; color: var(--ink); text-shadow: none; background: #fffdf7; padding: 7px 11px; border-radius: 11px;
+    box-shadow: 0 2px 0 #dccbb0, 0 3px 6px rgba(58,32,16,.1); outline: none; }
+  body.felt .tasklist button.tt:hover { background: #fff4e2; }
+  body.felt .tasklist .rem button.tt { background: #fff3c9; }
+  body.felt .tasklist .picked button.tt { background: #dcefd0; font-weight: 800; }
+  body.felt .tasklist button.tx { color: #8a6f5a; text-shadow: none; background: #eddcc0; box-shadow: 0 2px 0 #cdb894; padding: 5px 10px; outline: none; }
+  body.felt .tasklist .thead { font-family: var(--round); font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: #b5541f; margin-top: 8px; }
+  body.felt .tasklist .empty { font-size: 12px; font-weight: 600; color: #8a6f5a; }
+  body.felt .bubble input.ask, body.felt #chat input, body.felt #keybox input { font-family: var(--soft); font-size: 13.5px; font-weight: 700; color: var(--ink); background: #fffdf7; padding: 9px 13px; border-radius: 14px;
+    border: 1.5px dashed #7d9a6b; box-shadow: 0 0 0 3px #fffdf7, 0 0 0 5px var(--ring), 0 7px 16px rgba(58,32,16,.3); }
+  body.felt .bubble input.ask { margin: 11px 5px 5px; width: calc(100% - 10px); box-shadow: 0 0 0 3px #fffdf7, 0 0 0 5px var(--ring); }
+  body.felt #keybox input { border-color: #c9a227; }
+  body.felt input::placeholder { color: #b09a86; font-weight: 600; }
+  body.felt #chat small, body.felt #keybox small { font-size: 10.5px; font-weight: 700; margin-top: 10px; color: #fff8ec; text-shadow: 0 1px 3px rgba(40,20,10,.85); }
+  body.felt #pauseBtn { font-size: 14px; padding: 8px 15px; color: var(--ink); text-shadow: none; background: var(--fibre), linear-gradient(#fffaf0, #f3e4cb);
+    box-shadow: 0 0 0 2px var(--ring), 0 5px 12px rgba(58,32,16,.3); outline-color: var(--thread); }
+  body.felt #gamePanel { padding: 24px 30px 22px; border-radius: 28px; color: var(--ink); background: var(--fibre), radial-gradient(130% 150% at 28% 0%, var(--bg1) 0%, var(--bg2) 68%, var(--bg3) 100%);
+    box-shadow: 0 0 0 3px var(--ring), 0 14px 34px rgba(58,32,16,.42), inset 0 2px 3px rgba(255,255,255,.85); outline: 2px dashed var(--thread); outline-offset: -9px; }
+  body.felt #gamePanel.record { box-shadow: 0 0 0 3px #e9cf7a, 0 14px 34px rgba(58,32,16,.42), inset 0 2px 3px rgba(255,255,255,.85); outline-color: #c9a227; }
+  body.felt #gamePanel h2 { font-family: var(--round); font-size: 27px; font-weight: 600; letter-spacing: 1px; color: #7a4526; margin: 2px 0 8px; }
+  body.felt #gamePanel h3 { font-family: var(--round); font-size: 13px; font-weight: 600; letter-spacing: 2px; color: #b5541f; }
+  body.felt #gamePanel p { font-size: 14px; font-weight: 700; }
+  body.felt #gamePanel p.big { font-family: var(--round); font-size: 40px; font-weight: 600; letter-spacing: 3px; color: #d2622a; }
+  body.felt #gamePanel p.newrec { font-family: var(--round); font-weight: 600; color: #b8860b; animation: feltPulse 1.1s ease-in-out infinite; }
+  @keyframes feltPulse { 50% { transform: scale(1.08); } }
+  body.felt .panelBtns button { font-size: 14px; padding: 9px 17px; border-radius: 14px; }
+  body.felt table.scores { border-collapse: separate; border-spacing: 0 3px; font-size: 13.5px; font-weight: 700; }
+  body.felt table.scores td { padding: 5px 11px; background: transparent; }
+  body.felt table.scores td:first-child { border-radius: 10px 0 0 10px; } body.felt table.scores td:last-child { border-radius: 0 10px 10px 0; }
+  body.felt table.scores tr:nth-child(odd) td { background: #f5ead3; }
+  body.felt table.scores tr.mine td { background: #d9e8cf; }
+  body.felt table.scores tr.record td, body.felt table.scores tr.best td { background: #f7d774; }
+  body.felt .bubbleScores table.scores { font-size: 12px; }
+  body.felt #hud { font-family: var(--round); font-size: 16px; font-weight: 600; letter-spacing: 1.5px; color: #fff8ec; text-shadow: 0 2px 0 rgba(74,46,32,.9), 0 0 9px rgba(74,46,32,.55); }
+  body.felt #hud .tip { font-family: var(--soft); font-size: 10.5px; font-weight: 800; letter-spacing: .6px; opacity: .92; }
+  body.felt #hud .bar { display: inline-block; vertical-align: middle; width: 190px; height: 12px; margin: 0 6px; border-radius: 8px; background: rgba(74,46,32,.55); box-shadow: 0 0 0 2px #fff8ec, 0 2px 5px rgba(40,20,10,.5); overflow: hidden; text-align: left; }
+  body.felt #hud .bar i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(#f08a4a, #d2622a); }
+  body.felt #hud .bar.mg { width: 120px; } body.felt #hud .bar.mg i { background: linear-gradient(#ff7a5a, #e0432a); }
 </style>
 </head>
 <body>

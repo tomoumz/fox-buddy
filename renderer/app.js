@@ -143,6 +143,16 @@
   }
   loadFelt();
   const feltReady = () => felt.walk.length >= 12 && !customImg;
+  // the bubbles, menus, game panels and sounds follow the look: soft wool patches with the felt art, pixel boxes without
+  let feltUi = false;
+  function syncLook() {
+    const on = feltReady();
+    if (on === feltUi) return;
+    feltUi = on; document.body.classList.toggle('felt', on);
+    if (on) { try { document.fonts.load(FELT_ROUND); document.fonts.load(FELT_SOFT); } catch {} } // so words drawn on the canvas get the round letters too
+  }
+  const FELT_ROUND = '600 20px Fredoka', FELT_SOFT = '800 20px Nunito';
+  const roundFont = (px, w = 600) => `${w} ${px}px Fredoka, Nunito, ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif`;
   // felt Timmy for standing, walking, talking and flying gear; pixel Timmy keeps the poses felt has no art for yet
   // which special felt pose Timmy is in (null = standing/walking); pixel Timmy covers any pose the pack has no art for
   const feltPose = () => dad.kind === 'sleep' ? 'timmy-sleep' : (dad.arm || Math.abs(dad.rear || 0) > 0.01) ? 'timmy-dance' : dad.carrotBites ? 'timmy-eat' : dad.coffee ? 'timmy-sit' : null;
@@ -166,10 +176,47 @@
   }
   const dayPart = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; };
 
-  // ---------- sound (tiny chiptune synth) ----------
-  let actx = null;
+  // ---------- sound ----------
+  // Two sets of effects: a tiny chiptune synth for the pixel look, and soft sounds for the felt look
+  // (wooden mallets, a music box, puffs of wool), so nothing beeps around the felt family.
+  let actx = null, softOut = null, softNoise = null;
+  function softBus() { // everything soft goes through one gentle filter that rounds off the top
+    if (!softOut) { softOut = actx.createBiquadFilter(); softOut.type = 'lowpass'; softOut.frequency.value = 4200; softOut.Q.value = 0.3; softOut.connect(actx.destination); }
+    return softOut;
+  }
+  // one soft voice: a pure tone that starts gently; `slide` glides its pitch
+  function hum(freq, dur, { vol = 0.08, when = 0, slide = null, type = 'sine', attack = 0.012 } = {}) {
+    if (!cfg.sound) return;
+    try {
+      actx = actx || new AudioContext();
+      const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(softBus()); o.start(t); o.stop(t + dur + 0.03);
+    } catch {}
+  }
+  // a wooden mallet note (like a marimba): the note, with a quick knock two octaves up
+  function mallet(freq, dur, { vol = 0.09, when = 0 } = {}) { hum(freq, dur, { vol, when, attack: 0.004 }); hum(freq * 4, Math.min(dur, 0.07), { vol: vol * 0.28, when, attack: 0.002 }); }
+  // a music-box note: it rings on, with a little shimmer on top
+  function chime(freq, dur, { vol = 0.07, when = 0 } = {}) { hum(freq, dur, { vol, when, attack: 0.003 }); hum(freq * 2, dur * 0.6, { vol: vol * 0.3, when, attack: 0.003 }); hum(freq * 3.01, dur * 0.35, { vol: vol * 0.12, when, attack: 0.003 }); }
+  // a puff of wool: a short breath of filtered noise
+  function puff(dur, { freq = 900, q = 0.8, vol = 0.1, when = 0, type = 'bandpass', slide = null } = {}) {
+    if (!cfg.sound) return;
+    try {
+      actx = actx || new AudioContext();
+      if (!softNoise) { softNoise = actx.createBuffer(1, Math.round(actx.sampleRate * 0.5), actx.sampleRate); const d = softNoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      const t = actx.currentTime + when, src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+      src.buffer = softNoise; src.loop = true; f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+      if (slide) f.frequency.exponentialRampToValueAtTime(slide, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.012, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f).connect(g).connect(softBus()); src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.03);
+    } catch {}
+  }
   function tone(freq, dur, { type = 'square', vol = 0.035, when = 0, slide = null } = {}) {
     if (!cfg.sound) return;
+    // with the felt look, the buzzy waves become soft ones (a little louder, because soft waves sound quieter)
+    if (feltUi) return hum(freq, dur, { when, slide, type: type === 'sine' ? 'sine' : 'triangle', vol: vol * (type === 'sine' ? 1.2 : type === 'triangle' ? 1.5 : 2.2) });
     try {
       actx = actx || new AudioContext();
       const t = actx.currentTime + when;
@@ -180,7 +227,7 @@
       o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
     } catch {}
   }
-  const sfx = {
+  const chipSfx = {
     blip: (kid) => tone(kid ? rand(900, 1200) : rand(420, 620), 0.03, { vol: 0.02 }),
     coin: () => { tone(988, 0.07); tone(1319, 0.25, { when: 0.07 }); },
     jump: () => tone(280, 0.16, { slide: 760 }),
@@ -201,6 +248,29 @@
     win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.1, { when: i * 0.07 })),
     dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => tone(f, 0.12, { when: k * 1.6 + i * 0.2 })); }
   };
+  const PENTA = [262, 294, 330, 392, 440, 523]; // talking sounds like a few soft notes, not beeps
+  const softSfx = {
+    blip: (kid) => mallet(pick(PENTA) * (kid ? 2 : 1), 0.07, { vol: kid ? 0.024 : 0.03 }),
+    coin: () => { chime(1319, 0.3); chime(1760, 0.6, { when: 0.09 }); },
+    jump: () => hum(300, 0.18, { slide: 640, vol: 0.08 }),
+    hurt: () => { hum(260, 0.3, { slide: 110, vol: 0.1, type: 'triangle' }); puff(0.18, { freq: 400, vol: 0.08, type: 'lowpass' }); },
+    fanfare: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => chime(f, 0.5, { when: i * 0.12 })),
+    lullaby: () => [784, 659, 784, 659, 698, 587, 523].forEach((f, i) => chime(f, 1.1, { when: i * 0.4, vol: 0.08 })),
+    slurp: () => { hum(300, 0.25, { vol: 0.07, slide: 520 }); hum(520, 0.14, { vol: 0.05, when: 0.25, slide: 260 }); },
+    kiss: () => { hum(900, 0.07, { vol: 0.07, slide: 1400 }); hum(1500, 0.14, { vol: 0.05, when: 0.07, slide: 700 }); },
+    powerup: () => [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => chime(f, 0.35, { when: i * 0.06, vol: 0.06 })),
+    mgShoot: () => { puff(0.04, { freq: 1500, vol: 0.035 }); hum(420, 0.04, { vol: 0.022, slide: 260 }); },
+    throwIt: () => hum(260, 0.14, { vol: 0.07, slide: 520 }),
+    shoot: () => { hum(620, 0.07, { vol: 0.035, slide: 330 }); puff(0.05, { freq: 1100, vol: 0.03 }); },
+    boom: () => { hum(150, 0.3, { vol: 0.16, slide: 45 }); puff(0.28, { freq: 520, vol: 0.11, type: 'lowpass', slide: 160 }); },
+    pop: () => { hum(520, 0.09, { vol: 0.12, slide: 170 }); puff(0.07, { freq: 950, vol: 0.09 }); },
+    boing: () => hum(320, 0.16, { vol: 0.07, slide: 680 }),
+    crunch: () => [[0, 1300], [0.07, 1000], [0.14, 1600]].forEach(([w, f]) => puff(0.05, { freq: f, q: 1.4, vol: 0.11, when: w })),
+    bell: () => { for (const w of [0, 0.24]) { chime(1047, 0.5, { when: w, vol: 0.08 }); chime(1319, 0.7, { when: w + 0.06, vol: 0.06 }); } },
+    win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => chime(f, 0.45, { when: i * 0.08 })),
+    dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => mallet(f, 0.22, { when: k * 1.6 + i * 0.2 })); }
+  };
+  const sfx = new Proxy(chipSfx, { get: (t, k) => (feltUi && softSfx[k]) || t[k] }); // the set that goes with the look on screen
 
   // ---------- Timmy ----------
   const dad = { lift: 0, star: 0, hunger: 30, carrotBites: null, coffee: 0, x: W * 0.62, jump: 0, vy: 0, dir: -1, kind: 'stand', target: null, speed: 60, frame: 0, ft: 0, eyes: 'open',
@@ -581,7 +651,7 @@
       ['🧘 Calm me down', () => askFor('calm')], ['🥰 Cheer me up', () => askFor('compliment')], ['💬 Let\'s talk', openChat]
     ];
     if (tab === 'timmy') return [
-      ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }], ['✨ Do a trick', doTrick],
+      ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }],
       ['👧 Call the twins', () => callTwins()],
       [`💌 ${wifeName()}`, () => startWifeVisit()],
       ['👋 Say hi', () => { dad.vy = 240; say('dad', pick(L.keyword[0][1])); }], ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
@@ -777,15 +847,6 @@
   window.addEventListener('focus', () => { if (chatOpen && !chatInput.disabled) chatInput.focus(); });
   const openAskMenu = () => openMainMenu('ask');
   const openPlayMenu = () => openMainMenu('play');
-  function doTrick() {
-    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    scene++;
-    dad.vy = 380; dad.star = 1.4; dad.dir *= -1; sfx.win();
-    setTimeout(() => { dad.dir *= -1; }, 300);
-    burst('text', dad.x, GROUND - DAD.h - 10, 1, 'TA-DA!'); burst('heart', dad.x, GROUND - DAD.h, 2);
-    say('dad', pick(['Backflip! ...okay, a front-hop. Still counts! ✨', 'Ta-da! The famous Timmy Twirl! 🌪️', 'Did you see that?! Ten out of ten! 🏆']));
-  }
-
   // What to ask Claude for each button (when an API key is set); otherwise use the built-in lines.
   const ASK = {
     motivation: { pool: 'motivation', prompt: 'Give me a quick, personal motivational boost for right now. Use what you know about me.' },
@@ -1020,6 +1081,7 @@
   function startLevel(L) {
     const f = flight;
     f.level = L; f.waves = buildLevel(L); f.wave = 0; f.waveT = 2.2; f.carrots = []; f.seeds = [];
+    f.passed = 0; f.waveLive = false; f.goldDue = 0; // the golden carrot comes once two waves of the level are passed
     f.banner = { text: `LEVEL ${L}`, sub: L === 1 ? 'Get ready, Captain!' : pick(['Faster carrots!', 'They brought helmets!', 'Watch out for seeds!', 'Even bigger boss!']), t: 2.4 };
     sfx.fanfare();
   }
@@ -1027,8 +1089,9 @@
     const f = flight, w = f.waves[i], LS = levelStats(f.level);
     const midY = H * 0.45;
     if (w.kind === 'boss') {
-      f.carrots.push({ x: W + 160, y: midY, vx: -120, ph: 0, hp: LS.bossHp, max: LS.bossHp, big: true, frame: 0, ft: 0, hold: W - 230, shootT: 2 });
-      say('dad', L.plane.boss, { life: 3 }); sfx.hurt();
+      const look = nextBossLook(); // the felt boss wears something different every time
+      f.carrots.push({ x: W + 160, y: midY, vx: -120, ph: 0, hp: LS.bossHp, max: LS.bossHp, big: true, look, frame: 0, ft: 0, hold: W - 230, shootT: 2 });
+      say('dad', BOSS_NAMES[look] ? `😱 It's ${BOSS_NAMES[look]}! Get him!` : L.plane.boss, { life: 3 }); sfx.hurt();
       return;
     }
     for (let k = 0; k < w.n; k++) {
@@ -1223,11 +1286,11 @@
     }
     for (const b of f.bullets) { b.x += b.vx * dt; b.y += (b.vy || 0) * dt; }
     f.bullets = f.bullets.filter((b) => b.x < W + 20 && b.y > -20 && b.y < H + 20 && !b.dead);
-    // now and then a shiny golden carrot zooms past
-    if (!f.banner && !f.nextLevelT && f.wave > 0) {
+    // a shiny golden carrot zooms past each time you have passed two waves of the level
+    if (!f.banner && !f.nextLevelT && f.goldDue > 0) {
       f.goldT -= dt;
       if (f.goldT <= 0 && !f.carrots.some((c) => c.golden)) {
-        f.goldT = rand(5, 8); // a golden carrot every 5-8 seconds
+        f.goldDue--; f.goldT = 1.2;
         const y = rand(90, H - 220);
         f.carrots.push({ x: W + 40, y, y0: y, vx: -(LS.speed * 1.7 + 120), ph: 0, amp: 45, hp: 1, max: 1, golden: true, big: false, frame: 0, ft: 0, shootT: 99 });
         tone(1568, 0.08, { type: 'sine', vol: 0.04 }); tone(2093, 0.12, { type: 'sine', vol: 0.04, when: 0.08 });
@@ -1295,8 +1358,9 @@
     }
     if (f.nextLevelT > 0) { f.nextLevelT -= dt; if (f.nextLevelT <= 0) startLevel(f.level + 1); }
     else if (!f.carrots.some((c) => !c.golden && !c.mini) && !f.banner) {
+      if (f.waveLive) { f.waveLive = false; f.passed++; if (f.passed % 2 === 0 && f.wave < f.waves.length) { f.goldDue++; f.goldT = 1.2; } } // that wave is passed
       f.waveT -= dt;
-      if (f.waveT <= 0 && f.wave < f.waves.length) { spawnWave(f.wave++); f.waveT = 1.6; }
+      if (f.waveT <= 0 && f.wave < f.waves.length) { spawnWave(f.wave++); f.waveLive = true; f.waveT = 1.6; }
     }
     f.lineT -= dt;
     if (f.lineT <= 0 && !bubbles.get('dad') && f.wave > 0) { f.lineT = rand(6, 9); say('dad', pick(L.plane.battle), { life: 2 }); }
@@ -1304,6 +1368,13 @@
   }
   function updateHud() {
     const f = flight, boss = f.carrots.find((c) => c.big);
+    if (feltUi) { // the felt look: rounded letters and real bars
+      hud2().innerHTML = `Level ${f.level}   Score ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   Wave ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
+        (boss ? `\n${BOSS_NAMES[boss.look] || 'Boss'} <span class="bar"><i style="width:${Math.max(0, Math.round(boss.hp / boss.max * 100))}%"></i></span>` : '') +
+        (f.mg > 0 ? `\n🔫 Machine gun <span class="bar mg"><i style="width:${Math.round(Math.min(10, f.mg) * 10)}%"></i></span> ${Math.ceil(f.mg)}s` : '') +
+        `\n<span class="tip">Move the mouse to steer · click or hold to shoot · Esc or P to pause</span>`;
+      return;
+    }
     hud2().innerHTML = `LEVEL ${f.level}   SCORE ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   WAVE ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
       (boss ? `\nBOSS ${'█'.repeat(Math.ceil(boss.hp / boss.max * 20))}${'░'.repeat(20 - Math.ceil(boss.hp / boss.max * 20))}` : '') +
       (f.mg > 0 ? `\n<span style="color:#ff5a3c">🔫 MACHINE GUN ${'▮'.repeat(Math.ceil(f.mg))}${'▯'.repeat(10 - Math.ceil(f.mg))} ${Math.ceil(f.mg)}s</span>` : '') +
@@ -1549,11 +1620,27 @@
   // and get cross after the first; the big angry boss; the little ones he throws, tumbling; and the golden one, glowing.
   const FELT_PLAIN = ['plain1', 'plain1', 'plain2', 'plain3', 'peek'], FELT_SGT = ['sgt1', 'sgt2', 'sgt-curl'];
   const feltCarrots = () => !!(felt.carrots.plain1 || felt.carrots.plain2);
+  // The boss's wardrobe: every picture in the pack called carrot-boss.png or carrot-boss-<something>.png is one look.
+  // Each boss takes the next look from a shuffled pile, so none comes twice until all have had their turn.
+  const BOSS_NAMES = { 'boss': 'Sergeant Carrot', 'boss-soldier': 'General Moustache', 'boss-muscle': 'Muscle Carrot', 'boss-octopus': 'Captain Octo-Carrot',
+    'boss-pirate': 'Blackbeard Carrot', 'boss-viking': 'Carrot the Viking', 'boss-king': 'King Carrot' };
+  let bossPile = [], lastBoss = null;
+  function nextBossLook() {
+    const looks = Object.keys(felt.carrots).filter((k) => k === 'boss' || k.startsWith('boss-'));
+    if (!feltCarrots() || !looks.length) return null;
+    bossPile = bossPile.filter((k) => looks.includes(k));
+    if (!bossPile.length) {
+      bossPile = looks.map((k) => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      if (bossPile.length > 1 && bossPile[bossPile.length - 1] === lastBoss) bossPile.unshift(bossPile.pop()); // never the same one twice in a row
+    }
+    return (lastBoss = bossPile.pop());
+  }
+  const bossImg = (c) => { const fc = felt.carrots; return fc[c.look] || fc.boss || fc['sgt-angry']; };
   function feltCarrot(c) {
     if (!feltCarrots()) return false;
     const fc = felt.carrots;
     if (!c.felt) c.felt = c.armored ? pick(FELT_SGT) : pick(c.mini ? ['plain1', 'plain2', 'plain3'] : FELT_PLAIN);
-    const img = c.golden ? fc.gold : c.big ? (fc.boss || fc['sgt-angry']) : (c.armored && c.hp < c.max && fc['sgt-angry']) || fc[c.felt] || fc.plain1 || fc.plain2;
+    const img = c.golden ? fc.gold : c.big ? bossImg(c) : (c.armored && c.hp < c.max && fc['sgt-angry']) || fc[c.felt] || fc.plain1 || fc.plain2;
     if (!img) return false; // (a pack without that picture: the pixel one is drawn)
     const now = performance.now() / 1000, ph = c.ph || 0;
     const len = c.golden ? 104 : c.big ? 300 : 92 * (c.mini ? 0.62 : 1) * img.height / 360, wd = len * img.width / img.height;
@@ -1582,7 +1669,8 @@
       return { bx: c.big ? 70 : c.mini ? 18 : 26, by: c.big ? 55 : c.mini ? 14 : 20, px: c.big ? 120 : c.mini ? 60 : 70, py: c.big ? 60 : c.mini ? 28 : 35, oy: 0 };
     const pw = feltPlaneOn() ? 92 : 56, ph = feltPlaneOn() ? 24 : 20, sc = c.big ? 3.2 : 1;
     if (c.mini) return { bx: 20, by: 22, px: pw + 10, py: ph + 14, oy: 0 };
-    return { bx: 16 * sc + 8, by: 46 * sc, px: pw + 11 * sc, py: ph + 22 * sc, oy: 17 * sc };
+    const bi = c.big && bossImg(c), wide = bi ? 300 * bi.width / bi.height * 0.42 : 0; // a boss in a wide costume (big arms, a hat, tentacles) is hit all over it
+    return { bx: Math.max(16 * sc + 8, wide), by: 46 * sc, px: pw + 11 * sc, py: ph + 22 * sc, oy: 17 * sc };
   }
   function drawFlightBack() { if (!flight) return; drawSkyCover(); for (const c of flight.clouds) if (!c.front) drawCloud(c); }
   function drawFlightFront() {
@@ -1617,9 +1705,14 @@
     if (f.banner && !f.panel) { // big LEVEL banner in the middle of the screen (hidden under the pause box)
       const a = Math.min(1, f.banner.t * 2);
       ctx.globalAlpha = a; ctx.textAlign = 'center';
+      if (feltUi) {
+        softText(f.banner.text, W / 2, H * 0.38, roundFont(60), '#ffd66b', 11);
+        if (f.banner.sub) softText(f.banner.sub, W / 2, H * 0.38 + 42, roundFont(22, 500), '#fff8ec', 6);
+      } else {
       ctx.font = 'bold 54px ui-monospace, Menlo, monospace'; ctx.lineWidth = 8; ctx.strokeStyle = '#2b1b17'; ctx.fillStyle = '#ffd23f';
       ctx.strokeText(f.banner.text, W / 2, H * 0.38); ctx.fillText(f.banner.text, W / 2, H * 0.38);
-      if (f.banner.sub) { ctx.font = 'bold 20px ui-monospace, Menlo, monospace'; ctx.lineWidth = 5; ctx.fillStyle = '#ffffff'; ctx.strokeText(f.banner.sub, W / 2, H * 0.38 + 40); ctx.fillText(f.banner.sub, W / 2, H * 0.38 + 40); }
+      }
+      if (f.banner.sub && !feltUi) { ctx.font = 'bold 20px ui-monospace, Menlo, monospace'; ctx.lineWidth = 5; ctx.fillStyle = '#ffffff'; ctx.strokeText(f.banner.sub, W / 2, H * 0.38 + 40); ctx.fillText(f.banner.sub, W / 2, H * 0.38 + 40); }
       ctx.textAlign = 'start'; ctx.globalAlpha = 1;
     }
   }
@@ -1957,7 +2050,7 @@
         return;
       } catch {}
     }
-    if (cfg.sound) { try { actx = actx || new AudioContext(); d.stopMusic = Disco.play(actx, Math.max(0.05, DISCO.drop - (performance.now() - d.start) / 1000), DISCO.beats + 4); } catch {} }
+    if (cfg.sound) { try { actx = actx || new AudioContext(); d.stopMusic = Disco.play(actx, Math.max(0.05, DISCO.drop - (performance.now() - d.start) / 1000), DISCO.beats + 4, feltUi); } catch {} }
     d.ready = true;
   }
   async function loadSong() {
@@ -2071,15 +2164,16 @@
   }
   function drawDiscoBack() {
     if (!disco) return;
-    const d = disco, beat = Math.max(0, d.beat), R = Math.round(clamp(Math.min(W, H) * 0.045, 34, 56));
+    const ballImg = feltUi ? felt.art['prop-disco'] : null, soft = feltUi; // the felt look: the wool mirror ball, soft lights, a wool floor
+    const d = disco, beat = Math.max(0, d.beat), R = Math.round(clamp(Math.min(W, H) * 0.045, 34, 56) * (ballImg ? 1.25 : 1));
     const rest = Math.min(H * 0.2, 200);
     const e = d.leaving ? d.ball * d.ball : 1 - Math.pow(1 - d.ball, 3) * Math.cos(d.ball * 4); // falls in with a little bounce
     const cy = -R - 30 + (rest + R + 30) * e, cx = W / 2;
-    Disco.drawWash(ctx, W, H, beat, d.phase, d.lights);
-    Disco.drawBeams(ctx, cx, cy, W, H, d.rot, beat, d.lights);
-    Disco.drawSpots(ctx, W, H, d.rot, d.el, d.lights);
-    Disco.drawFloor(ctx, W, GROUND, beat, d.phase, d.lights);
-    if (d.ball > 0) Disco.drawBall(ctx, cx, cy, R, d.rot * 2.2, d.el, 0);
+    Disco.drawWash(ctx, W, H, beat, d.phase, d.lights, soft);
+    Disco.drawBeams(ctx, cx, cy, W, H, d.rot, beat, d.lights, soft);
+    Disco.drawSpots(ctx, W, H, d.rot, d.el, d.lights, soft);
+    Disco.drawFloor(ctx, W, GROUND, beat, d.phase, d.lights, soft);
+    if (d.ball > 0) Disco.drawBall(ctx, cx, cy, R, d.rot * 2.2, d.el, 0, ballImg);
   }
   function blitDisco() { // Timmy in a disco pose, on his bigger canvas, tilted back for the big moves
     discoG.setTransform(1, 0, 0, 1, 0, 0); discoG.clearRect(0, 0, 66, 60);
@@ -2109,7 +2203,6 @@
     else if (cmd === 'fly') startFlying();
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }
-    else if (cmd === 'trick') doTrick();
     else if (cmd === 'menu') openMainMenu();
     else if (cmd === 'api-key') openKeyPrompt();
     else if (cmd === 'key-removed') say('dad', 'Key removed. I\'ll use my built-in lines for now. 🦊');
@@ -2264,9 +2357,65 @@
     ctx.restore();
   }
   function shadow(cx, w, jump) {
-    ctx.fillStyle = `rgba(0,0,0,${0.22 - Math.min(jump, 60) / 400})`;
-    const sw = w * (1 - Math.min(jump, 60) / 160);
+    const sw = w * (1 - Math.min(jump, 60) / 160), a = 0.22 - Math.min(jump, 60) / 400;
+    if (feltUi) { // the felt look: a soft round shadow, not a pixel bar
+      ctx.save(); ctx.translate(cx, GROUND - 2); ctx.scale(1, 0.13);
+      const r = sw * 0.62, g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, `rgba(30,16,8,${a * 1.5})`); g.addColorStop(0.55, `rgba(30,16,8,${a * 0.8})`); g.addColorStop(1, 'rgba(30,16,8,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      return;
+    }
+    ctx.fillStyle = `rgba(0,0,0,${a})`;
     ctx.fillRect(Math.round(cx - sw / 2), GROUND - 2, Math.round(sw), 4);
+  }
+  // ---- the felt look's little drawings: soft shapes in wool colours, words in round letters ----
+  function softHeart(x, y, w) { // a plump wool heart, w wide, its top-left corner at (x, y)
+    const h = w * 0.92, cx = x + w / 2;
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(cx, y + h);
+    ctx.bezierCurveTo(cx - w * 0.72, y + h * 0.56, cx - w * 0.6, y - h * 0.08, cx - w * 0.25, y);
+    ctx.bezierCurveTo(cx - w * 0.1, y - h * 0.03, cx - w * 0.02, y + h * 0.1, cx, y + h * 0.24);
+    ctx.bezierCurveTo(cx + w * 0.02, y + h * 0.1, cx + w * 0.1, y - h * 0.03, cx + w * 0.25, y);
+    ctx.bezierCurveTo(cx + w * 0.6, y - h * 0.08, cx + w * 0.72, y + h * 0.56, cx, y + h);
+    ctx.closePath();
+    const g = ctx.createRadialGradient(cx - w * 0.18, y + h * 0.25, w * 0.05, cx, y + h * 0.45, w * 0.75);
+    g.addColorStop(0, '#ff8ea3'); g.addColorStop(0.55, '#f0496b'); g.addColorStop(1, '#cf2f55');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = Math.max(1, w * 0.07); ctx.strokeStyle = 'rgba(150,25,55,0.45)'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.restore();
+  }
+  function softLips(cx, cy, w) { // a wool kiss, w wide, centred
+    const h = w * 0.56;
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.beginPath(); ctx.moveTo(-w / 2, 0);
+    ctx.bezierCurveTo(-w * 0.3, -h * 0.75, -w * 0.12, -h * 0.75, 0, -h * 0.32);
+    ctx.bezierCurveTo(w * 0.12, -h * 0.75, w * 0.3, -h * 0.75, w / 2, 0);
+    ctx.bezierCurveTo(w * 0.28, h * 0.85, -w * 0.28, h * 0.85, -w / 2, 0);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, -h * 0.6, 0, h * 0.7); g.addColorStop(0, '#f2607c'); g.addColorStop(1, '#cf2f55');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = Math.max(1, w * 0.05); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(150,25,55,0.5)'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-w * 0.38, 0); ctx.quadraticCurveTo(0, h * 0.2, w * 0.38, 0); ctx.strokeStyle = 'rgba(140,20,50,0.7)'; ctx.stroke();
+    ctx.restore();
+  }
+  function softCarrot(cx, top, h) { // a little wool carrot with leaves, pointing down
+    const w = h * 0.5;
+    ctx.save(); ctx.translate(cx, top); ctx.lineJoin = 'round';
+    ctx.fillStyle = '#6f9a52'; ctx.strokeStyle = 'rgba(55,85,40,0.6)'; ctx.lineWidth = 1;
+    for (const a of [-0.55, 0, 0.55]) { ctx.save(); ctx.translate(0, h * 0.3); ctx.rotate(a); ctx.beginPath(); ctx.ellipse(0, -h * 0.2, w * 0.17, h * 0.24, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    ctx.beginPath(); ctx.moveTo(-w / 2, h * 0.36);
+    ctx.bezierCurveTo(-w / 2, h * 0.2, w / 2, h * 0.2, w / 2, h * 0.36);
+    ctx.bezierCurveTo(w * 0.46, h * 0.7, w * 0.12, h * 0.96, 0, h);
+    ctx.bezierCurveTo(-w * 0.12, h * 0.96, -w * 0.46, h * 0.7, -w / 2, h * 0.36);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0); g.addColorStop(0, '#f59a4a'); g.addColorStop(0.5, '#ee7a2e'); g.addColorStop(1, '#d2622a');
+    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(150,70,20,0.55)'; ctx.stroke();
+    ctx.restore();
+  }
+  function softText(text, x, y, font, fill, edge = 4) { // round letters with a soft brown edge
+    ctx.save(); ctx.font = font; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.lineWidth = edge; ctx.strokeStyle = 'rgba(74,46,32,0.92)'; ctx.strokeText(text, x, y);
+    ctx.fillStyle = fill; ctx.fillText(text, x, y); ctx.restore();
   }
   // the felt look's star burst: a warm glow with soft rays that turn slowly
   function softStar(cx, cy, r, a, spin) {
@@ -2401,7 +2550,8 @@
     if (dad.hunger >= 70 && mode === 'awake' && dad.kind !== 'sleep') { // little "I'm hungry" carrot bobbing over his head
       const bob = Math.sin(performance.now() / 300) * 3;
       ctx.globalAlpha = 0.9;
-      drawCarrotIcon(ctx, Math.round(dad.x - dad.dir * 40 - 7), Math.round(GROUND - DAD.h + 8 + bob), 3);
+      if (feltUi) softCarrot(dad.x - dad.dir * 46, GROUND - FELT_H - 4 + bob, 30);
+      else drawCarrotIcon(ctx, Math.round(dad.x - dad.dir * 40 - 7), Math.round(GROUND - DAD.h + 8 + bob), 3);
       ctx.globalAlpha = 1;
     }
     const soft = feltReady(); // with the felt look, confetti, puffs and crumbs are soft and round
@@ -2409,7 +2559,12 @@
     for (const p of particles) {
       const a = 1 - p.t / p.life;
       ctx.globalAlpha = Math.max(0, a);
-      if (p.kind === 'heart') drawHeart(ctx, Math.round(p.x), Math.round(p.y), 2);
+      if (soft && p.kind === 'heart') softHeart(p.x, p.y, 15);
+      else if (soft && p.kind === 'z') softText('z', p.x, p.y, roundFont(13 + p.t * 6), '#fff8ec', 3.5);
+      else if (soft && p.kind === 'lips') { ctx.globalAlpha = Math.min(1, 2.2 * (1 - p.t / p.life)); softLips(p.x, p.y, 30 + p.t * 30); }
+      else if (soft && p.kind === 'note') softText('♪', p.x, p.y, roundFont(19), '#ffd66b', 3.5);
+      else if (soft && p.kind === 'text') softText(p.text, p.x - 16, p.y, roundFont(15), '#ffd66b', 4.5);
+      else if (p.kind === 'heart') drawHeart(ctx, Math.round(p.x), Math.round(p.y), 2);
       else if (p.kind === 'z') { ctx.fillStyle = '#ffffff'; ctx.font = `bold ${12 + p.t * 6}px ui-monospace, Menlo, monospace`; ctx.strokeStyle = '#2b1b17'; ctx.lineWidth = 3; ctx.strokeText('Z', p.x, p.y); ctx.fillText('Z', p.x, p.y); }
       else if (p.kind === 'lips') { ctx.globalAlpha = Math.min(1, 2.2 * (1 - p.t / p.life)); const sc = 3 + Math.floor(p.t * 3); drawLips(ctx, Math.round(p.x - 5 * sc), Math.round(p.y - 3 * sc), Math.round(sc)); }
       else if (p.kind === 'confetti') { ctx.fillStyle = p.color; if (soft) dot(p.x + 2.5, p.y + 2.5, 3.2); else ctx.fillRect(Math.round(p.x), Math.round(p.y), 5, 5); }
@@ -2436,6 +2591,7 @@
   }
   function frameBody(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    syncLook();
     think(dt);
     updateGame(dt);
     move(dad, dt); updateVisit(dt); kits.forEach((k) => move(k, dt));
@@ -2463,6 +2619,7 @@
   window.__foxFlight = () => flight;
   window.__foxBattle = () => ({ playing: !!battle.src, loaded: !!battle.buf, secs: battle.buf ? +battle.buf.duration.toFixed(1) : 0, at: battle.src ? +((actx.currentTime - battle.startAt) % battle.buf.duration).toFixed(1) : +battle.offset.toFixed(1) });
   window.__foxSt = () => st; // for automated tests
+  window.__resetAudio = () => { actx = null; softOut = null; softNoise = null; }; // for automated tests: start each sound on a fresh audio context
   window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
-  window.__fox = { felt, loadFelt, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, doTrick, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
+  window.__fox = { felt, loadFelt, burst, sfx, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

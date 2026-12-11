@@ -126,7 +126,6 @@ function buildMenu() {
     { label: '☕ Coffee break', click: () => send('command', 'coffee') },
     { label: `💌 I miss ${config.wifeName || 'Chili Pepper'}`, click: () => send('command', 'wife') },
     { label: `👧 Call ${(config.twins || ['Sussie', 'Mimi']).join(' & ')}`, click: () => send('command', 'twins') },
-    { label: '✨ Do a trick', click: () => send('command', 'trick') },
     {
       label: '🎮 Play with me', submenu: [
         { label: '✈️ Plane mission (carrot squadron!)', click: () => send('command', 'fly') },
