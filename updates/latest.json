@@ -1,6 +1,6 @@
 {
-  "version": "1.28.7",
-  "file": "fox-buddy-1.28.7.tar.gz",
-  "sha256": "ca62b33a685187b9089e82fce3d4e7730b8c026c471072bd00e622953f36cd53",
-  "notes": "Timmy's pictures re-made on mid gray: no green tint on his fur or clothes; walk speed and carry grip matched to the new pictures"
+  "version": "1.28.8",
+  "file": "fox-buddy-1.28.8.tar.gz",
+  "sha256": "9733c775b70ba7bc01735e61db6dd44ad2c54bdb73c0de54c1073fbbd5de5898",
+  "notes": "Boat sits in the water properly; Timmy drives, speeds, points and relaxes in the boat; the plane swings round in 3D; smooth swimming kick"
 }

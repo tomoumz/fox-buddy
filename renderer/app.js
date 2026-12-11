@@ -1585,7 +1585,7 @@
     }
     // how it looks: the nose follows the climb, a turn swings the plane round, the wheel turns while it rolls
     pl.tilt += (clamp(pl.vy / 900, -0.28, 0.28) * clamp(pl.alt / 40, 0, 1) - pl.tilt) * Math.min(1, dt * 7);
-    pl.face += (pl.dir - pl.face) * Math.min(1, dt * 9);
+    pl.face += (pl.dir - pl.face) * Math.min(1, dt * 5); // slow enough to see it swing round
     pl.bobT += dt;
     if (pl.alt < 1) pl.wheelV = pl.vx * pl.dir; else pl.wheelV *= Math.pow(0.2, dt);
     pl.wheelA += pl.wheelV * dt / 18;
@@ -1912,11 +1912,22 @@
     const p34 = pl.pilot && felt.art['plane-34'], pfront = pl.pilot && felt.art['plane-front'];
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.translate(pl.x + shakeX, GROUND - pl.alt - planeBob(pl) + Math.sin(turn * Math.PI) * -10);
-    if (p34 && pfront && af < 0.8) {
-      const im = af < 0.32 ? pfront : p34, ih = h * 1.02, iw = ih * im.width / im.height, grow = 1 + 0.1 * turn;
-      ctx.scale(sgn * grow, grow); ctx.translate(0, -mid); ctx.rotate(-pl.tilt - 0.12 * turn); ctx.translate(0, mid);
-      ctx.globalAlpha = alpha; ctx.drawImage(im, -iw / 2, -ih, iw, ih);
-      ctx.restore(); ctx.imageSmoothingEnabled = false; return;
+    // the pictures dissolve into each other on the way round (side, three-quarter, head on), never a hard swap
+    const sstep = (a0, a1, v) => { const k = clamp((v - a0) / (a1 - a0), 0, 1); return k * k * (3 - 2 * k); };
+    const wSide = p34 && pfront ? sstep(0.74, 0.84, af) : 1;
+    if (wSide < 0.999) {
+      const wFront = (1 - sstep(0.26, 0.38, af)) * (1 - wSide), w34 = 1 - wSide - wFront, grow = 1 + 0.1 * turn;
+      ctx.save(); ctx.scale(sgn * grow, grow); ctx.translate(0, -mid); ctx.rotate(-pl.tilt - 0.12 * turn); ctx.translate(0, mid);
+      const draw = (im, a) => { if (a < 0.01) return; const ih = h * 1.02, iw = ih * im.width / im.height; ctx.globalAlpha = alpha * a; ctx.drawImage(im, -iw / 2, -ih, iw, ih); };
+      const big = w34 >= wFront ? [p34, pfront, wFront] : [pfront, p34, w34];
+      draw(big[0], 1 - wSide); draw(big[1], big[2] / Math.max(0.01, 1 - wSide) * (1 - wSide));
+      if (pfront && wFront > 0.05 && (pl.rpm || 0) > 0.2) { // head on, a spinning propeller is a pale disc
+        const ih = h * 1.02, iw = ih * pfront.width / pfront.height; ctx.globalAlpha = alpha * wFront * 0.2; ctx.fillStyle = '#f3e7cf';
+        ctx.beginPath(); ctx.ellipse(0, -ih * 0.4, iw * 0.17, ih * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      if (wSide < 0.01) { ctx.restore(); ctx.imageSmoothingEnabled = false; return; }
+      alpha *= wSide;
     }
     const grow = 1 + 0.12 * Math.sin(turn * Math.PI / 2);
     ctx.scale(sgn * Math.max(0.34, af) * grow, grow);

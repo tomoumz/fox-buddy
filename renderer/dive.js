@@ -27,6 +27,7 @@
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
   const MOUTH_FELT = { swim: [0.92, 0.52], glide: [0.94, 0.56], wave: [0.66, 0.38], wow: [0.7, 0.4] }; // the same, on the felt pictures
   const KICK = [0, 3, 1, 2, 1, 3];               // the order of the four swim pictures in one kick cycle
+  const BOAT_POSE = { wave: 0.4, drive: 0.515, speed: 0.657, point: 0.509, stand: 0.603 }; // where his head is across each boat picture
 
   // ---------------------------------------------------------------- pictures
   // Without the felt pictures: small pixel drawings, made once and blown up with hard edges.
@@ -177,6 +178,18 @@
       ctx.drawImage(im, -w * (o.ax == null ? 0.5 : o.ax), -h * (o.ay == null ? 0.5 : o.ay), w, h);
       ctx.restore();
     }
+    // the felt swimmer, kicking: the picture in thin upright strips, each lifted or lowered by a wave that runs from his
+    // hips out to the fins (the picture faces right: the left is his tail end). The head, mask and tank never move.
+    function putSwim(ctx, im, x, y, h, sx, rot, ph) {
+      const w = h * im.width / im.height, N = 36, sw = im.width / N, dw = w / N, amp = 0.085 * h;
+      ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.scale(sx || 1, 1); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      for (let i = 0; i < N; i++) {
+        const s = (i + 0.5) / N, wgt = Math.pow(clamp((0.6 - s) / 0.6, 0, 1), 1.4);
+        const dy = amp * wgt * Math.sin(ph - s * 5.5) + 0.012 * h * Math.sin(ph * 0.5);
+        ctx.drawImage(im, i * sw, 0, sw + 1, im.height, -w / 2 + i * dw, -h / 2 + dy, dw + 0.8, h);
+      }
+      ctx.restore();
+    }
     const size = (name) => SIZE[name] * u;
     const facing = (name) => { const im = pic(name); return im.face || FACE[name] || -1; };
 
@@ -257,7 +270,10 @@
     function foxPose() { // which picture, how big, how turned: swimming flat, or pulled up to float upright
       const hov = fox.hover, side = fox.turn >= 0 ? 1 : -1;
       if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * (pic(key).pixel ? 1.45 : 1.6) * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.18 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
-      const k = hov * 2, glide = fox.dash > 0.15, name = glide ? 'glide' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), im = pic(name);
+      const glide = fox.dash > 0.15, felt1 = !pic('swim1').pixel;
+      // felt: always the one swimming picture, bent by a smooth kick (see putSwim); four separately drawn kick pictures
+      // swapped in turn made his face and body change shape every frame
+      const k = hov * 2, name = glide ? 'glide' : felt1 ? 'swim1' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), im = pic(name);
       const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 355 : 330) * u * im.height / im.width; // felt pictures: by his length, nose to fins
       const tuck = 1 - 0.1 * Math.sin(Math.PI * clamp((fox.turnT || 0) / 0.22, 0, 1)); // a small tuck as he turns round
       return { key: glide ? 'glide' : 'swim', name, h: h * tuck, sx: fox.face, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.3 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
@@ -592,6 +608,19 @@
     }
     // the felt boat picture, colour-matched to the felt sea and split along its near rim (the red stripe below the rim marks it)
     let boatL = null;
+    // Timmy in the boat: at the wheel when it moves, leaning back into the wind when it goes fast, pointing at the buoys
+    // when the boat is by the wreck, and stood easy (or waving) when it is still. Felt pictures only (dive-drive and the rest).
+    let bpKey = 'stand', bpT = 0;
+    function boatPose() {
+      const art = (n) => env.art && env.art('dive-' + n);
+      if (!art('drive') || !art('stand')) return null;
+      const v = Math.abs(boat.v), near = Math.abs(boat.x - chest.x) < (NO_BOAT + 160) * u;
+      let key = d.phase !== 'boat' ? 'stand' : v > 420 * u && art('speed') ? 'speed' : v > 40 * u ? 'drive' : near && art('point') && Math.floor(d.time / 3) % 2 ? 'point' : Math.floor(d.time / 4) % 2 ? 'wave' : 'stand';
+      if (key !== bpKey && d.time - bpT > 0.45) { bpKey = key; bpT = d.time; } // no flicker as the speed hovers round a line
+      if (bpKey === 'wave') return null;
+      const sx = bpKey === 'point' ? (chest.x > boat.x ? 1 : -1) : fox.face, lean = bpKey === 'speed' ? -0.05 * sx : bpKey === 'drive' ? 0.02 * sx * Math.sin(d.time * 3) : 0;
+      return { key: bpKey, im: art(bpKey), sx, rot: lean };
+    }
     function boatLayers(art) {
       if (boatL && boatL.art === art) return boatL;
       const w = art.width, h = art.height, mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -606,7 +635,9 @@
       last = -1; for (let x = w - 1; x >= 0; x--) { if (cut[x] >= 0 && last < 0) last = cut[x]; if (cut[x] < 0) cut[x] = last < 0 ? h * 0.5 : last; }
       const sm = new Float32Array(w); for (let x = 0; x < w; x++) { let a = 0, n = 0; for (let k = -12; k <= 12; k++) { const j = x + k; if (j >= 0 && j < w) { a += cut[j]; n++; } } sm[x] = a / n; }
       const front = mk(), fg = front.getContext('2d'); fg.drawImage(back, 0, 0); fg.globalCompositeOperation = 'destination-out'; fg.beginPath(); fg.moveTo(0, 0); for (let x = 0; x < w; x++) fg.lineTo(x, sm[x]); fg.lineTo(w, 0); fg.closePath(); fg.fill();
-      return (boatL = { art, back, front, tmpB: document.createElement('canvas'), tmpF: document.createElement('canvas') });
+      // where the hull meets the water, end to end (for the foam line)
+      const wr = Math.min(h - 1, Math.round(h * BOAT_WL)); let x0 = -1, x1 = -1; for (let x = 0; x < w; x++) if (px[(wr * w + x) * 4 + 3] > 128) { if (x0 < 0) x0 = x; x1 = x; }
+      return (boatL = { art, back, front, wl0: x0 < 0 ? 0.1 : x0 / w, wl1: x1 < 0 ? 0.9 : x1 / w, tmpB: document.createElement('canvas'), tmpF: document.createElement('canvas') });
     }
     // the little speedboat, drawn from its side: x at its middle, y on the waterline. With a felt picture (dive-boat) that is used.
     function drawBoat(ctx, x, y, dir, tilt, part = 'all') {
@@ -618,9 +649,18 @@
           const q = Math.min(2, art.width / w), ow = Math.ceil(w * q), oh = Math.ceil(h * q);
           const oc = part === 'front' ? L.tmpF : L.tmpB; if (oc.width !== ow || oc.height !== oh) { oc.width = ow; oc.height = oh; }
           const g = oc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, ow, oh); g.imageSmoothingEnabled = true; g.drawImage(im, 0, 0, ow, oh);
-          // below the waterline the hull is seen through the sea: bluer and darker
-          g.globalCompositeOperation = 'source-atop'; const wy = oh * BOAT_WL, gr = g.createLinearGradient(0, wy, 0, oh); gr.addColorStop(0, 'rgba(38,120,170,0.55)'); gr.addColorStop(1, 'rgba(20,70,120,0.8)'); g.fillStyle = gr; g.fillRect(0, wy, ow, oh - wy);
+          // below the water the hull is seen through the sea: the waterline stays level with the sea as the boat tips, ripples
+          // a little, and under it the hull goes dark blue and fades into the water towards the keel
+          const wy = oh * BOAT_WL, tt = Math.tan(tilt), sub = () => { g.beginPath(); g.moveTo(0, oh + 4); for (let i = 0; i <= 48; i++) { const X = ow * i / 48, xl = X / q - w / 2; g.lineTo(X, wy - xl * tt * q + Math.sin(i / 48 * TAU * 2.5 + d.time * 2.6) * 2.2 * u * q); } g.lineTo(ow, oh + 4); g.closePath(); };
+          g.globalCompositeOperation = 'source-atop'; let gr = g.createLinearGradient(0, wy - 10 * q, 0, oh); gr.addColorStop(0, 'rgba(16,92,140,0.5)'); gr.addColorStop(1, 'rgba(8,52,96,0.72)'); g.fillStyle = gr; sub(); g.fill();
+          g.globalCompositeOperation = 'destination-out'; gr = g.createLinearGradient(0, wy - 10 * q, 0, oh); gr.addColorStop(0, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0.78)'); g.fillStyle = gr; sub(); g.fill();
+          g.globalCompositeOperation = 'source-over';
           ctx.imageSmoothingEnabled = true; ctx.drawImage(oc, -w / 2, -h * BOAT_WL, w, h);
+          if (part === 'front') { // a line of foam where the hull cuts the water, level with the sea
+            const xa = (L.wl0 - 0.5) * w + 6 * u, xb = (L.wl1 - 0.5) * w - 6 * u, n = Math.max(8, Math.round((xb - xa) / (9 * u)));
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            for (let i = 0; i <= n; i++) { const xl = lerp(xa, xb, i / n), yl = -xl * tt + Math.sin(i * 1.7 + d.time * 4) * 1.2 * u; ctx.beginPath(); ctx.ellipse(xl, yl, (8 + 2.5 * Math.sin(i * 2.3 + d.time * 3)) * u, 2.6 * u, 0, 0, TAU); ctx.fill(); }
+          }
         }
         ctx.restore(); return;
       }
@@ -694,7 +734,11 @@
         if (d.phase === 'jump') { const k = clamp(d.t / 0.8, 0, 1), im = pic('swim1'), h = im.pixel ? size('fox') : 330 * u * im.height / im.width; put(ctx, im, fox.x - cam, fox.y, h, { sx: fox.face, rot: fox.face * lerp(-0.7, 1.15, k) }); return; }
         const key = d.phase === 'boat' && Math.abs(boat.v) < 40 * u && Math.floor(t / 4) % 2 ? 'wave' : d.phase === 'board' || d.phase === 'land' || d.phase === 'climb' ? 'wow' : 'wave', im = pic(key);
         ctx.save(); if (inBoat) { ctx.beginPath(); ctx.rect(0, 0, W, wl + bob - 12 * u); ctx.clip(); }
-        put(ctx, im, fox.x - cam, fox.y + (inBoat ? bob : 0), HUP * (im.pixel ? 0.95 : 1), { sx: fox.face });
+        const bp = inBoat && !im.pixel && boatPose();
+        if (bp) { // felt boat poses, side on: drawn by the head, which stays where the waving picture's head is
+          const hw = HUP * im.width / im.height, x = fox.x - cam + (BOAT_POSE.wave - 0.5) * hw * fox.face, bh = HUP * bp.im.height / 450;
+          put(ctx, bp.im, x, fox.y + (inBoat ? bob : 0) - HUP / 2, bh, { sx: bp.sx, ax: bp.sx === fox.face ? BOAT_POSE[bp.key] : 1 - BOAT_POSE[bp.key], ay: 0, rot: bp.rot });
+        } else put(ctx, im, fox.x - cam, fox.y + (inBoat ? bob : 0), HUP * (im.pixel ? 0.95 : 1), { sx: fox.face });
         ctx.restore();
       };
       if (pop > 0.02) {
@@ -801,7 +845,9 @@
       if (d.phase === 'swim') {
         const p = foxPose();
         if (fox.zap > 0 && Math.floor(fox.zap * 20) % 2) ctx.filter = 'brightness(1.8)';
-        put(ctx, pic(p.name), fox.x - cam, fox.y + fox.bob, p.h, { sx: p.sx, rot: p.rot });
+        const im = pic(p.name);
+        if (p.key === 'swim' && !im.pixel) putSwim(ctx, im, fox.x - cam, fox.y + fox.bob, p.h, p.sx, p.rot, fox.kick * TAU / 4);
+        else put(ctx, im, fox.x - cam, fox.y + fox.bob, p.h, { sx: p.sx, rot: p.rot });
         ctx.filter = 'none';
       }
       if (d.chal.carry && d.phase === 'swim') drawSack(ctx, fox.x - cam + fox.face * 70 * u, fox.y + fox.bob + 46 * u, u);
