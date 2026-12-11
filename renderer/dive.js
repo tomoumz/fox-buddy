@@ -410,7 +410,7 @@
         const over = SURF + 56 * u - foxTop(); if (over > 0) { fox.y += over; fox.vy = Math.max(0, fox.vy); }
         const top = SURF + 70 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
         // up to the boat and on board: when he is sent there, or when the pointer is held above the water beside it
-        if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + 155 * u && !d.chal.carry && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
+        if (Math.abs(fox.x - boat.x) < 150 * u && foxTop() < SURF + 120 * u && !d.chal.carry && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
       } else { fox.vx = 0; fox.vy = 0; }
       const maxV = 270 * u * (d.chal.carry ? CARRY_SLOW : 1);
       const sp = Math.hypot(fox.vx, fox.vy);
@@ -544,7 +544,7 @@
         } else if (sh && ch.started && ch.state === 'find' && !(sh.cool > 0) && Math.hypot(sh.x - fox.x, sh.y - fox.y) < SPOT_R * u && !(kelp.some((kp) => kp.layer === 2 && Math.abs(kp.x - fox.x) < 70 * u) && fox.y > floorY(fox.x) - 240 * u)) {
           wake(); if (env.onSpotted) env.onSpotted(); // he guards the wreck now: too close and he comes for him, gold or not
         }
-        if (ch.carry && Math.abs(fox.x - boat.x) < 170 * u && fox.y < SURF + 150 * u) { // the gold goes over the side into the boat
+        if (ch.carry && Math.abs(fox.x - boat.x) < 170 * u && foxTop() < SURF + 120 * u) { // the gold goes over the side into the boat
           ch.carry = false; ch.bags++;
           for (let i = 0; i < 30; i++) { const a = rand(-Math.PI, 0), v = rand(80, 260) * u; sparks.push({ x: boat.x, y: SURF - 30 * u, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: rand(0.8, 1.6), r: rand(2.5, 4.5) * u, gold: true, coin: i % 2 === 0 }); }
           if (sh) { sh.chase = 0; sh.cool = 2.5; }
