@@ -20,7 +20,7 @@
   const FACE = { clownfish: 1, shark: 1, turtle: -1, manta: -1, puffer: -1, tang: -1, angel: -1, seahorse: -1 };
   const FINDS = ['pearl', 'statue', 'wreck', 'coins', 'turtle', 'octopus', 'seahorse'];
   // the challenge: how fast the shark gets, how close is caught, and how long the kelp hides him
-  const BOAT_W = 470, BOAT_WL = 0.8, BOAT_RIM = 60; // the felt boat: width, its waterline (share of its height), the near rim's height above the water
+  const BOAT_W = 480, BOAT_WL = 0.8, BOAT_RIM = 50; // the felt boat: width, its waterline (share of its height), the near rim's height above the water
   const SHARK_V0 = 290, SHARK_V1 = 430, SHARK_RAMP = 10, SHARK_LEASH = 560, SHARK_ANGRY = 0.12, LUNGE_V = 3.1, BAGS = 3, HEARTS = 3, NO_BOAT = 1300, SPOT_R = 320, CARRY_SLOW = 0.8, CATCH_R = 92, HIDE_T = 2.2;
   const ANIMALS = ['turtle', 'shark', 'manta', 'octopus', 'seahorse', 'puffer', 'jelly', 'crab', 'clownfish', 'tang', 'angel'];
   // where the regulator sits in each pose's picture (share of its width and height): the bubbles start there
@@ -241,7 +241,7 @@
     const HUP = size('fox') * 1.72;                             // how tall he is standing up
     const feltBoat = () => !!(env.art && env.art('dive-boat'));
     const seatY = (level) => feltBoat() ? level - BOAT_RIM * u - HUP * 0.1 : level - HUP * 0.36; // where his middle is in the boat (felt boat: the near rim at his hips)
-    const seatDX = () => (feltBoat() ? 78 : 8) * u; // the felt boat's cockpit is behind its windscreen, towards the motor               // where his middle is when he stands in the boat
+    const seatDX = () => (feltBoat() ? 40 : 8) * u; // the felt boat's cockpit is behind its windscreen, towards the motor               // where his middle is when he stands in the boat
     const spray = [], foam = [];
     const turtle = () => fish.find((f) => f.name === 'turtle' && f.layer === 2), shark = () => fish.find((f) => f.name === 'shark' && f.layer === 2);
     const fox = { x: startX, y: GY - HUP / 2, vx: 0, vy: 0, face: boatSide, turn: boatSide, tilt: 0, kick: 0, pose: 'swim', poseT: 0, hover: 0, breath: 1.2, out: 0, dash: 0, zap: 0, idle: 0, bob: 0, tx: W * 0.42, ty: H * 0.46, moved: false };
@@ -590,7 +590,10 @@
       const back = mk(), bg = back.getContext('2d'); bg.filter = 'saturate(0.82) brightness(0.9) sepia(0.12) contrast(0.96)'; bg.drawImage(art, 0, 0); bg.filter = 'none';
       const raw = mk().getContext('2d'); raw.drawImage(art, 0, 0); const px = raw.getImageData(0, 0, w, h).data;
       const cut = new Float32Array(w).fill(-1), y0 = Math.floor(h * 0.36), y1 = Math.floor(h * 0.66), rim = Math.round(h * 0.075);
-      for (let x = 0; x < w; x++) for (let y = y0; y < y1; y++) { const i = (y * w + x) * 4; if (px[i + 3] > 200 && px[i] > 150 && px[i + 1] < 120 && px[i + 2] < 110 && px[i] - px[i + 1] > 70) { cut[x] = y - rim; break; } }
+      // the near rim is a caramel-brown cord along the top of the hull; the first brown from the top in each column is it (an older picture marks it with a red stripe just below)
+      const brown = (i) => px[i + 3] > 200 && px[i] > 110 && px[i] < 225 && px[i + 1] > 55 && px[i + 1] < 150 && px[i + 2] < 100 && px[i] - px[i + 1] > 30 && px[i] - px[i + 1] < 110 && px[i + 1] - px[i + 2] > 15;
+      let hits = 0; for (let x = 0; x < w; x++) for (let y = Math.floor(h * 0.18); y < Math.floor(h * 0.7); y++) { if (brown((y * w + x) * 4)) { cut[x] = y - 2; hits++; break; } }
+      if (hits < w * 0.4) { cut.fill(-1); for (let x = 0; x < w; x++) for (let y = y0; y < y1; y++) { const i = (y * w + x) * 4; if (px[i + 3] > 200 && px[i] > 150 && px[i + 1] < 120 && px[i + 2] < 110 && px[i] - px[i + 1] > 70) { cut[x] = y - rim; break; } } }
       let last = -1; for (let x = 0; x < w; x++) { if (cut[x] >= 0) last = cut[x]; else if (last >= 0) cut[x] = last; }
       last = -1; for (let x = w - 1; x >= 0; x--) { if (cut[x] >= 0 && last < 0) last = cut[x]; if (cut[x] < 0) cut[x] = last < 0 ? h * 0.5 : last; }
       const sm = new Float32Array(w); for (let x = 0; x < w; x++) { let a = 0, n = 0; for (let k = -12; k <= 12; k++) { const j = x + k; if (j >= 0 && j < w) { a += cut[j]; n++; } } sm[x] = a / n; }
