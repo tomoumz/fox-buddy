@@ -206,23 +206,18 @@ window.Lines = {
     playMenu: "Yesss! What do you want to play?"
   },
   dive: {
-    boat: ["All aboard! Point the way and I'll drive. Click when you want me to jump in! 🚤", "Captain Timmy at the wheel! Where to? Click and I dive right there. 🚤🤿"],
+    boat: ["All aboard! Steer me anywhere and click to jump in. Word is, a shark guards a treasure chest by the old wreck... 🦈🚤", "Captain Timmy at the wheel! Park us close to the wreck: when I open that chest, I'll need to race the shark back here! 🦈🚤"],
     jump: ["Deep breath... and DIVE! 🤿🫧", "Last one in is a soggy carrot! 🤿", "Geronimo! 🤿"],
     aboard: ["Fresh tank! Ready for another dive. 🚤", "Aaah, air! Tank's full again. 🫧", "Back on deck. Where next, captain? 🚤"],
     home: ["Heading home! 🏠", "Back to the dock we go! 🚤"],
-    bottles: ["A message in a bottle! It says: 'The pearl sleeps in the giant clam, west of the arch.' 🍾", "Another bottle: 'A golden fox stands guard among the ruins.' 🍾",
-      "This one says: 'Hold on to the old turtle's shell and she will carry you.' 🍾", "The note reads: 'The shark sleeps on a golden key. Kelp hides the quick.' 🍾", "It says: 'Past the ship lies a chest that was never opened.' 🍾"],
     photoNone: ["Click! ...nobody in the picture. 📸", "Nice photo of... water. 📸"],
     ride: ["Wheee! Turtle taxi! Hold on tight! 🐢💨", "She's giving me a ride! Best. Day. Ever. 🐢"],
-    keyGrab: ["Got the key! Uh-oh... he saw me. SWIM! 🗝️🦈", "The golden key! And one very cross shark. GO GO GO! 🦈"],
-    keyCaught: ["Ouch! He got the key back. Sneakier next time... 🦈", "Bonk! Okay, okay, keep your key! (For now.) 🦈"],
-    keySafe: ["Lost him! The golden key is ours! 🗝️✨", "Too fast for you, sharky! 🗝️"],
-    keyHid: ["Shh... the kelp hid me. He swam right past! 🗝️🌿", "Hiding in the kelp works every time. 🗝️"],
-    missions: {
-      bottles: ["Every bottle collected! What a mail day. 🍾"], finds: ["All eight treasures found! 🏆"], pearls: ["Twelve pearls! A whole necklace for Chili Pepper. 🦪"],
-      photos: ["Six animals on film! National Foxographic, here I come. 📸"], rings: ["Through every bubble ring! Smooth as a dolphin. ⭕"], ride: ["Ten seconds of turtle surfing! 🐢"],
-      litter: ["The reef is spotless! The fish say thank you. 🧹"], key: ["The golden key is mine! 🗝️"]
-    },
+    chase: ["The shark woke up! SWIM FOR THE BOAT! 🦈💨", "Uh-oh. That's HIS treasure. GO GO GO! 🦈"],
+    chaseAgain: ["Round two, sharky! To the boat! 🦈💨", "He's up again! Kick, kick, kick! 🦈"],
+    caught: ["CHOMP! He bumped me off and the chest slammed shut. Try again! 🦈", "Yikes, too slow! The lid's shut again. One more go? 🦈"],
+    hide: ["Shh... hiding in the kelp... 🌿", "Kelp camouflage! He can't see me. 🌿🤫"],
+    win: ["MADE IT! Beat the shark in {s} seconds! The treasure is ours! 🏆🦈", "SAFE! {s} seconds flat. Sorry, sharky! 🏆"],
+    record: ["NEW RECORD! {s} seconds, better than {b}! 🏆🦈", "Personal best: {s} seconds! The shark never stood a chance. 🏆"],
     finds: {
       pearl: ["A pearl! Chili Pepper will love this. 🦪", "Look at that pearl shine! 🦪✨"],
       statue: ["A golden fox?! Handsome fellow. Looks familiar... 🦊✨", "Someone built a statue of ME down here! 🦊"],
@@ -233,15 +228,14 @@ window.Lines = {
       octopus: ["An octopus! Hey, no ink in my mask! 🐙", "Eight arms and still shy. Hi there! 🐙"],
       seahorse: ["Seahorses! Tiny and proud. 💛", "Look, seahorses dancing in the kelp! 💛"]
     },
-    all: ["That's EVERYTHING! Best dive buddies ever! 🏆🤿", "We found it all! What a dive! 🏆"],
     lowAir: ["Air's getting low. A few more minutes! 🫧", "Tank check: nearly time to head up. 🫧"],
     empty: ["Tank's empty. Back to the boat for a fresh one! ⏫", "Out of air. Up to the boat! ⏫"],
     shark: ["S-s-shark! Stay calm... no sudden moves... 🦈", "Nice sharky... good sharky... 🦈😬"],
     zap: ["Zzzt! Ouch! ⚡", "Yow! Tingly! ⚡"],
     up: ["Back to the boat! ⏫", "Heading up to the boat! ⏫🫧"],
-    end: ["What a trip! {n} of {total} treasures and {m} of {mt} missions. 🤿", "Brrr, refreshing! {m} of {mt} missions done. Same reef tomorrow? 🐠"],
-    endAll: ["Every mission done, all {mt} of them! I'm keeping the pearl. 🏆🦪", "A perfect trip: {mt} out of {mt} missions! 🏆"],
-    endNone: ["Just a quick dip. The treasure can wait! 🤿", "Short and splashy. Next time we explore! 🐠"]
+    end: ["Brrr, refreshing! The shark's treasure is still down there... next time! 🦈", "What a dive! {n} of {total} sights seen. That chest is waiting for us. 🐠"],
+    endWin: ["Best dive ever! We beat the shark in {s} seconds! 🏆🦈", "Treasure hunters, that's us! {s} seconds and not a scratch. 🏆"],
+    endNone: ["Just a quick dip. The treasure can wait! 🤿", "Short and splashy. Next time we race the shark! 🐠"]
   },
   disco: {
     start: ["Hit the lights! It's DISCO NIGHT! 🪩", "Look up! Here comes the mirror ball! 🪩✨", "Grab your platform shoes, baby! 🕺"],

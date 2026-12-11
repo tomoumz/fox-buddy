@@ -1,6 +1,6 @@
 {
-  "version": "1.26.0",
-  "file": "fox-buddy-1.26.0.tar.gz",
-  "sha256": "a35a9f55549eac206c8f6e001e62d03c183ed82f9138b3076ee3c77e048cca82",
-  "notes": "Pick Timmy up by his jacket and carry him anywhere. The dive now starts in a speedboat you drive on the surface, with eight missions: bottles, pearls, photos, bubble rings, a turtle ride, litter and a golden key guarded by the shark. The plane banks through its turn instead of going flat. Chili Pepper's hops make a sound."
+  "version": "1.27.0",
+  "file": "fox-buddy-1.27.0.tar.gz",
+  "sha256": "6989b90b6619d5e30023c4eee7beda10f43bd80ce3d86871b928a695fcb39f1d",
+  "notes": "One exciting dive challenge: open the shark's treasure chest and race him back to the boat. Fixed the double fox, new speedboat, fox same size in the boat as diving."
 }

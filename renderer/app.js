@@ -2325,11 +2325,13 @@
       onLowAir: () => line('lowAir'), onEmpty: () => line('empty'), onShark: () => line('shark'), onZap: () => line('zap', 2.2),
       onBoat: () => line('boat', 5), onJump: () => line('jump', 2.5),
       onAboard: (was) => { if (was < 0.97) line('aboard', 3.5); },
-      onBottle: (i, n) => say('dad', `${L.dive.bottles[i % L.dive.bottles.length]} (${n}/5)`, { life: 6, force: true }),
-      onPhoto: (fresh, n) => say('dad', fresh.length ? `📸 Got ${fresh.map((k) => ANIMAL_NAMES[k] || k).join(' and ')}! (${n}/6)` : pick(L.dive.photoNone), { life: fresh.length ? 3.5 : 2, force: true }),
+      onPhoto: (fresh) => say('dad', fresh.length ? `📸 Got ${fresh.map((k) => ANIMAL_NAMES[k] || k).join(' and ')}!` : pick(L.dive.photoNone), { life: fresh.length ? 3 : 2, force: true }),
       onRide: () => line('ride', 4),
-      onKey: (what) => line('key' + what[0].toUpperCase() + what.slice(1), 4),
-      onMission: (id, n, total) => { dad.star = 1.4; sfx.fanfare && sfx.fanfare(); later(() => { if (dive) say('dad', `${pick(L.dive.missions[id])} ⭐ ${n}/${total} missions${n === total ? '. ALL DONE! 🏆' : ''}`, { life: 5, force: true }); }, 900); }
+      onChase: (tries) => { line(tries > 1 ? 'chaseAgain' : 'chase', 3.2); },
+      onCaught: () => line('caught', 4.5),
+      onHide: () => line('hide', 2.5),
+      onWin: (secs, tries) => { dad.star = 1.4; const best = st.diveBest; const rec = !best || secs < best; if (rec) { st.diveBest = Math.round(secs * 10) / 10; try { api.setState({ diveBest: st.diveBest }); } catch {} }
+        later(() => { if (dive) say('dad', pick(rec && best ? L.dive.record : L.dive.win).replace('{s}', secs.toFixed(1)).replace('{b}', best ? best.toFixed(1) : ''), { life: 6, force: true }); }, 700); }
     });
     api.setHeight(10000);
     hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
@@ -2359,20 +2361,24 @@
       diveHudT = 0.25;
       const under = dive.phase === 'swim', label = under ? '⏫ To the boat' : '🏠 Go home';
       if (pauseBtn().textContent !== label) pauseBtn().textContent = label;
-      const air = Math.round(dive.air * 100), got = Dive.FINDS.map((k) => dive.finds[k] ? FIND_ICONS[k] : '·').join(' ');
-      const todo = Dive.MISSIONS.map((m) => dive.won[m.id] ? `${m.icon}✓` : `${m.icon}${m.id === 'key' ? '' : ' ' + Math.floor(dive.prog[m.id]) + '/' + m.goal}`).join(feltUi ? ' &nbsp; ' : '  ');
-      const tip = under ? 'Move the mouse to swim · click for a fin kick · Space takes a photo · swim up to the boat for more air · Esc: back to the boat'
-        : dive.phase === 'boat' ? 'Move the mouse to drive the boat · click to dive in right here · Esc: go home' : '';
+      const air = Math.round(dive.air * 100), ch = dive.chal;
+      const goal = ch.state === 'chase' ? `🦈 RUN! Back to the boat! &nbsp; ${ch.t.toFixed(1)} s &nbsp; shark ${Math.round(ch.gap / 50)} m behind`
+        : ch.state === 'won' ? `🏆 Treasure saved in ${ch.time.toFixed(1)} s!${st.diveBest ? ` &nbsp; Best ${st.diveBest.toFixed(1)} s` : ''}`
+        : `🏆 Challenge: open the shark's treasure chest by the shipwreck, then beat him back to the boat${st.diveBest ? ` &nbsp; (best ${st.diveBest.toFixed(1)} s)` : ''}`;
+      const tip = ch.state === 'chase' ? 'Click to kick faster · hide in the kelp by the sea floor to lose him'
+        : under ? 'Move the mouse to swim · click for a fin kick · Space takes a photo · Esc: back to the boat'
+        : dive.phase === 'boat' ? 'Move the mouse to drive · park near the wreck for a shorter race · click to dive in · Esc: go home' : '';
+      const plain = goal.replace(/&nbsp;/g, ' ');
       hud2().innerHTML = feltUi
-        ? `${under ? `Dive &nbsp; ${dive.depth()} m` : 'Speedboat'} &nbsp; Air <span class="bar${air < 15 ? ' mg' : ''}"><i style="width:${air}%"></i></span> &nbsp; ${got}\n${todo}\n<span class="tip">${tip}</span>`
-        : `${under ? `DIVE  ${dive.depth()} M` : 'SPEEDBOAT'}  AIR ${'▮'.repeat(Math.ceil(air / 10))}${'▯'.repeat(10 - Math.ceil(air / 10))}  ${got}\n${todo}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
+        ? `${under ? `Dive &nbsp; ${dive.depth()} m` : 'Speedboat'} &nbsp; Air <span class="bar${air < 15 ? ' mg' : ''}"><i style="width:${air}%"></i></span>\n${goal}\n<span class="tip">${tip}</span>`
+        : `${under ? `DIVE  ${dive.depth()} M` : 'SPEEDBOAT'}  AIR ${'▮'.repeat(Math.ceil(air / 10))}${'▯'.repeat(10 - Math.ceil(air / 10))}\n${plain.toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
     }
     if (dive.done) {
-      const n = dive.found, total = dive.total, m = dive.missionsDone, mt = dive.missionsTotal;
+      const n = dive.found, total = dive.total, won = dive.chal.time != null, secs = dive.chal.time;
       endDive();
       dad.jump = 0; dad.vy = 200; sfx.jump(); poof(dad.x, GROUND - 30);
       for (let k = 0; k < 14; k++) particles.push({ kind: 'confetti', color: pick(['#bfeaff', '#e8f8ff', '#8fd3f0']), x: dad.x + rand(-20, 20), y: GROUND - DAD.h * 0.6, vx: rand(-150, 150), vy: rand(-220, -60), life: 0.9, t: 0 }); // shaking the water off
-      say('dad', pick(m === mt ? L.dive.endAll : n || m ? L.dive.end : L.dive.endNone).replace('{n}', n).replace('{total}', total).replace(/{m}/g, m).replace(/{mt}/g, mt), { life: 6 });
+      say('dad', pick(won ? L.dive.endWin : n ? L.dive.end : L.dive.endNone).replace('{n}', n).replace('{total}', total).replace('{s}', won ? secs.toFixed(1) : ''), { life: 6 });
     }
   }
   function drawDive() { if (dive) dive.draw(ctx); }
@@ -2790,6 +2796,7 @@
     ctx.restore();
   }
   function drawDadEntity() {
+    if (dive) return; // the dive draws him itself
     if (dad.star > 0) {
       const k = Math.min(1, (1.4 - dad.star) * 6) * Math.min(1, dad.star * 2);
       const inFelt = dad.inPlane && flight && feltPlaneOn(); // in the felt plane the burst sits behind the middle of the (bigger) plane

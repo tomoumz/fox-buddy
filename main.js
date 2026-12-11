@@ -896,7 +896,8 @@ ipcMain.handle('get-config', () => config);
 ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [] }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['lastMorning', 'flightSave', 'flightScores']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'diveBest']) if (k in patch) allowed[k] = patch[k];
+  if ('diveBest' in allowed && !(typeof allowed.diveBest === 'number' && allowed.diveBest > 0 && allowed.diveBest < 3600)) delete allowed.diveBest;
   if (Array.isArray(allowed.flightScores)) allowed.flightScores = allowed.flightScores.slice(0, 10); // plane game: top 10 scores with dates
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });

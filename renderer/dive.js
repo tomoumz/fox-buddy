@@ -2,7 +2,8 @@
 // past coral, kelp, sunken ruins and a shipwreck, among fish, a turtle, jellyfish, a manta ray and a shark.
 // He starts in a little speedboat: the water rises under it, he drives it along the surface (the sea is seen below),
 // and jumps in wherever you click. The boat is his base: back on board the tank is refilled.
-// Eight things wait to be found, and there are eight missions (see MISSIONS). The felt look uses the dive-*.png pictures of the art pack; without them
+// One challenge: the shark guards a treasure chest by the wreck. Open it and he wakes: beat him back to the boat.
+// The felt look uses the dive-*.png pictures of the art pack; without them
 // everything here is drawn as chunky pixel art, so the dive works with either look.
 (() => {
   const TAU = Math.PI * 2;
@@ -17,18 +18,9 @@
   const SIZE = { fox: 172, arch: 500, pillar: 340, statue: 215, rock: 190, wreck: 560, coral: 280, shark: 230, chest: 150, clownfish: 56,
     turtle: 160, jelly: 180, octopus: 135, seahorse: 115, manta: 250, puffer: 84, tang: 70, angel: 88, starfish: 62, crab: 58, clam: 98, coins: 52 };
   const FACE = { clownfish: 1, shark: 1, turtle: -1, manta: -1, puffer: -1, tang: -1, angel: -1, seahorse: -1 };
-  const FINDS = ['pearl', 'statue', 'chest', 'wreck', 'coins', 'turtle', 'octopus', 'seahorse'];
-  // the missions: what to do, and how many times
-  const MISSIONS = [
-    { id: 'bottles', icon: '🍾', goal: 5 },   // scoop up the bottles with messages, with the boat
-    { id: 'finds', icon: '🏆', goal: 8 },     // the eight treasures
-    { id: 'pearls', icon: '🦪', goal: 12 },   // pearls lying about the reef
-    { id: 'photos', icon: '📸', goal: 6 },    // photograph six different animals (Space)
-    { id: 'rings', icon: '⭕', goal: 8 },     // swim through the bubble rings
-    { id: 'ride', icon: '🐢', goal: 10 },     // ride the sea turtle for ten seconds
-    { id: 'litter', icon: '🧹', goal: 6 },    // clean up the reef
-    { id: 'key', icon: '🗝️', goal: 1 }        // take the golden key from under the shark's nose, and get away
-  ];
+  const FINDS = ['pearl', 'statue', 'wreck', 'coins', 'turtle', 'octopus', 'seahorse'];
+  // the challenge: how fast the shark gets, how close is caught, and how long the kelp hides him
+  const SHARK_V0 = 360, SHARK_V1 = 560, SHARK_RAMP = 8, SHARK_LEASH = 420, CATCH_R = 92, HIDE_T = 2.2;
   const ANIMALS = ['turtle', 'shark', 'manta', 'octopus', 'seahorse', 'puffer', 'jelly', 'crab', 'clownfish', 'tang', 'angel'];
   // where the regulator sits in each pose's picture (share of its width and height): the bubbles start there
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
@@ -117,7 +109,9 @@
     const motor = (k) => { if (!alive) return; const n = actx.currentTime; eg.gain.setTargetAtTime(k < 0 ? 0 : 0.012 + 0.03 * k, n, 0.15); eng.frequency.setTargetAtTime(46 + 60 * Math.max(0, k), n, 0.2); ef.frequency.setTargetAtTime(260 + 500 * Math.max(0, k), n, 0.2); };
     const ping = (f = 1318.5) => { if (!alive) return; note(f, actx.currentTime, 0.05, 0.9); };
     const snap = () => { if (!alive) return; const t0 = actx.currentTime; for (const [w, f] of [[0, 2400], [0.07, 1700]]) { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.03, t0 + w); g.gain.exponentialRampToValueAtTime(0.0001, t0 + w + 0.04); o.connect(g).connect(out); o.start(t0 + w); o.stop(t0 + w + 0.06); } };
-    return { tick, blub, hiss, chime, zap, whoosh, stop, motor, ping, snap };
+    const thump = (vol = 0.09) => { if (!alive) return; const t0 = actx.currentTime; for (const w of [0, 0.16]) { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(70, t0 + w); o.frequency.exponentialRampToValueAtTime(42, t0 + w + 0.14); g.gain.setValueAtTime(0, t0 + w); g.gain.linearRampToValueAtTime(vol * (w ? 0.7 : 1), t0 + w + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + w + 0.2); o.connect(g).connect(out); o.start(t0 + w); o.stop(t0 + w + 0.25); } };
+    const fanfare = () => { if (!alive) return; const t0 = actx.currentTime; [392, 523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, i) => note(f, t0 + i * 0.11, 0.06, 2)); };
+    return { tick, blub, hiss, chime, zap, whoosh, stop, motor, ping, snap, thump, fanfare };
   }
 
   // ---------------------------------------------------------------- textures made once
@@ -148,10 +142,11 @@
     const WW = Math.max(W * 4.4, 5600 * u);                  // how wide the sea is
     const R = rng(20261211);
     const sound = env.audio ? (() => { try { const a = env.audio(); return a ? makeSound(a) : null; } catch { return null; } })() : null;
-    const SURF = Math.round(Math.max(240 * u, H * 0.27));    // where the water's surface is once the sea has risen: sky above, sea below
+    const SURF = Math.round(Math.max(330 * u, H * 0.36));    // where the water's surface is once the sea has risen: sky above, sea below
     const yOf = (f) => SURF + f * (H - SURF);                // a share of the water's depth
     const d = { phase: 'board', t: 0, time: 0, cam: 0, air: 1, finds: {}, found: 0, total: FINDS.length, done: false, banner: null, lowAir: false, W, H, WW, u, SURF,
-      prog: { bottles: 0, finds: 0, pearls: 0, photos: 0, rings: 0, ride: 0, litter: 0, key: 0 }, won: {}, missionsDone: 0, missionsTotal: MISSIONS.length, photos: {}, riding: null, wantBoat: false, keyHeld: false, flash: 0 };
+      photos: {}, riding: null, wantBoat: false, flash: 0,
+      chal: { state: 'find', t: 0, tries: 0, time: null, gap: 0, hide: 0 } }; // find -> chase -> won (caught: back to find)
     const setPhase = (ph) => { d.phase = ph; d.t = 0; };
 
     // --- pictures, tinted towards the water for things further away
@@ -232,24 +227,18 @@
     // --- where the eight finds are
     const clam = propAt('clam'), statue = propAt('statue'), chest = propAt('chest'), coinsA = propAt('coins', 0), coinsB = propAt('coins', 1);
     const spots = { pearl: [clam.x, () => floorY(clam.x) - 60 * u, 120], statue: [statue.x, () => floorY(statue.x) - 110 * u, 150], chest: [chest.x, () => floorY(chest.x) - 70 * u, 130], wreck: [wreck.x, () => floorY(wreck.x) - 250 * u, 240] };
-    d.spots = spots;
+    d.spots = spots; d.fish = fish;
 
     // --- Timmy
     const startX = clamp(env.startX == null ? W * 0.35 : env.startX, 120 * u, W - 120 * u), GY = H - 6;   // he starts where he stands on the dock
     const boatSide = startX < W - 420 * u ? 1 : -1;
     const boat = { x: clamp(startX + boatSide * 210 * u, 170 * u, WW - 170 * u), v: 0, dir: boatSide, tilt: 0, sprayT: 0, foamT: 0 };
     d.boat = boat;
-    const HUP = size('fox') * 1.36;                             // how tall he is standing up
-    const seatY = (level) => level - HUP * 0.31;               // where his middle is when he stands in the boat
+    const HUP = size('fox') * 1.72;                             // how tall he is standing up
+    const seatY = (level) => level - HUP * 0.36;
+    const seatDX = () => (env.art && env.art('dive-boat') ? 78 : 8) * u; // the felt boat's cockpit is behind its windscreen, towards the motor               // where his middle is when he stands in the boat
     const spray = [], foam = [];
     const turtle = () => fish.find((f) => f.name === 'turtle' && f.layer === 2), shark = () => fish.find((f) => f.name === 'shark' && f.layer === 2);
-    // --- the missions' things
-    const bottles = [0.10, 0.27, 0.46, 0.66, 0.88].map((f, i) => ({ x: f * WW, i, got: false, ph: R() * TAU }));
-    const pearls = [0.06, 0.11, 0.16, 0.225, 0.31, 0.37, 0.44, 0.50, 0.56, 0.63, 0.72, 0.89].map((f) => ({ x: f * WW + (R() - 0.5) * 60 * u, got: 0, ph: R() * TAU }));
-    const rings = [[0.09, 0.5], [0.15, 0.3], [0.22, 0.58], [0.33, 0.42], [0.42, 0.3], [0.5, 0.62], [0.6, 0.5], [0.68, 0.3]].map(([fx, fy]) => ({ x: fx * WW, y: yOf(fy), got: 0, ph: R() * TAU }));
-    const litter = [[0.07, 'can'], [0.20, 'boot'], [0.28, 'bottle'], [0.46, 'can'], [0.66, 'bottle'], [0.91, 'boot']].map(([f, kind]) => ({ x: f * WW, kind, got: 0, rot: (R() - 0.5) * 1.2 }));
-    const key = { x: 0.79 * WW, got: false };
-    d.things = { bottles, pearls, rings, litter, key };
     const fox = { x: startX, y: GY - HUP / 2, vx: 0, vy: 0, face: boatSide, turn: boatSide, tilt: 0, kick: 0, pose: 'swim', poseT: 0, hover: 0, breath: 1.2, out: 0, dash: 0, zap: 0, idle: 0, bob: 0, tx: W * 0.42, ty: H * 0.46, moved: false };
     d.fox = fox;
     const bubbles = [], sparks = [], ink = [], snow = [], vents = [0.115, 0.365, 0.61, 0.80].map((f) => ({ x: f * WW, t: R() * 2 }));
@@ -273,7 +262,7 @@
     }
     function find(name, x, y) {
       if (d.finds[name] || d.phase !== 'swim') return false;
-      d.finds[name] = true; d.found++; d.prog.finds = d.found;
+      d.finds[name] = true; d.found++;
       for (let i = 0; i < 26; i++) { const a = rand(0, TAU), s = rand(40, 220) * u; sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40 * u, t: 0, life: rand(0.7, 1.5), r: rand(1.5, 4) * u, gold: Math.random() < 0.7 }); }
       fox.pose = 'wow'; fox.poseT = 1.6; if (sound) sound.chime();
       if (env.onFind) env.onFind(name, d.found, d.total);
@@ -297,8 +286,7 @@
       d.flash = 1; if (sound) sound.snap();
       const cx = fox.x + fox.face * 190 * u, fresh = [];
       for (const f of fish) { if (f.layer < 1 || !ANIMALS.includes(f.name) || d.photos[f.name]) continue; const sx = f.layer === 2 ? f.x : (f.x - d.cam) * 0.58 + W * 0.5 * 0.42 + d.cam; if (Math.abs(sx - cx) < 330 * u && Math.abs(f.y - fox.y) < 240 * u) { d.photos[f.name] = true; fresh.push(f.name); } }
-      d.prog.photos = Object.keys(d.photos).length;
-      if (env.onPhoto) env.onPhoto(fresh, d.prog.photos);
+      if (env.onPhoto) env.onPhoto(fresh);
     }
     d.photo = photo;
 
@@ -306,6 +294,7 @@
       if (d.phase === 'boat') return jumpIn();
       if (d.phase !== 'swim') return;
       if (d.riding) { d.riding.rideCool = 2.5; d.riding = null; }
+      if ((fox.kickCool || 0) > 0) return; fox.kickCool = 0.85; // the fins need a moment between kicks: no spamming past the shark
       const dx = mx + d.cam - fox.x, dy = my - fox.y, l = Math.hypot(dx, dy) || 1;
       fox.vx += dx / l * 420 * u; fox.vy += dy / l * 420 * u; fox.dash = 0.75; fox.hover = Math.min(fox.hover, 0.4); fox.idle = 0;
       for (let i = 0; i < 12; i++) bubble(fox.x - fox.face * rand(60, 120) * u, fox.y + rand(-20, 30) * u, rand(2, 6) * u, -fox.face * rand(20, 90) * u, rand(-30, 10) * u);
@@ -335,13 +324,13 @@
       // --- getting there: into the boat, the sea rises, and at the end it drains and he hops out again
       if (d.phase === 'board') {
         const k = clamp((d.t - 0.45) / 0.75, 0, 1);
-        fox.x = lerp(startX, boat.x - boat.dir * 8 * u, ease(k)); fox.y = lerp(GY - HUP / 2, seatY(GY), k) - Math.sin(k * Math.PI) * 120 * u; fox.face = boat.dir;
+        fox.x = lerp(startX, boat.x - boat.dir * seatDX(), ease(k)); fox.y = lerp(GY - HUP / 2, seatY(GY), k) - Math.sin(k * Math.PI) * 120 * u; fox.face = boat.dir;
         if (d.t > 1.45) setPhase('rise');
       } else if (d.phase === 'rise') {
-        fox.x = boat.x - boat.dir * 8 * u; fox.y = seatY(Math.min(level, GY));
+        fox.x = boat.x - boat.dir * seatDX(); fox.y = seatY(Math.min(level, GY));
         if (d.t > RISE + 0.2) { setPhase('boat'); if (env.onBoat) env.onBoat(); }
       } else if (d.phase === 'drain') {
-        fox.x = boat.x - boat.dir * 8 * u; fox.y = seatY(Math.min(level, GY));
+        fox.x = boat.x - boat.dir * seatDX(); fox.y = seatY(Math.min(level, GY));
         if (d.t > RISE + 0.1) { setPhase('land'); d.landFrom = fox.x; }
       } else if (d.phase === 'land') {
         const k = clamp((d.t - 0.2) / 0.7, 0, 1), to = clamp(boat.x - boat.dir * 190 * u, d.cam + 60 * u, d.cam + W - 60 * u);
@@ -359,8 +348,7 @@
         if (sound) sound.motor(k);
         boat.sprayT -= dt; if (k > 0.2 && boat.sprayT <= 0) { boat.sprayT = 0.03; spray.push({ x: boat.x - boat.dir * 118 * u, y: SURF, vx: -boat.dir * rand(60, 260) * u * k, vy: rand(-260, -80) * u * k, t: 0, r: rand(1.4, 4) * u }); if (k > 0.5) spray.push({ x: boat.x + boat.dir * 96 * u, y: SURF - 4 * u, vx: boat.dir * rand(20, 120) * u, vy: rand(-200, -60) * u * k, t: 0, r: rand(1.2, 3) * u }); bubble(boat.x - boat.dir * 120 * u, SURF + rand(18, 34) * u, rand(2, 5) * u, -boat.dir * rand(30, 120) * u, rand(0, 40) * u); }
         boat.foamT -= dt; if (k > 0.08 && boat.foamT <= 0) { boat.foamT = 0.06; foam.push({ x: boat.x - boat.dir * 110 * u, t: 0, w: lerp(14, 40, k) * u }); }
-        fox.x = boat.x - boat.dir * 8 * u; fox.y = seatY(SURF) + Math.sin(d.time * 2.1) * 3 * u; fox.face = boat.dir;
-        for (const b of bottles) if (!b.got && Math.abs(b.x - boat.x) < 96 * u) { b.got = true; d.prog.bottles++; splash(b.x, 8, 0.5); if (sound) sound.ping(988); if (env.onBottle) env.onBottle(b.i, d.prog.bottles); }
+        fox.x = boat.x - boat.dir * seatDX(); fox.y = seatY(SURF) + Math.sin(d.time * 2.1) * 3 * u; fox.face = boat.dir;
       } else if (d.phase === 'jump') {
         const k = clamp(d.t / 0.8, 0, 1), y0 = d.jumpFrom[1], y1 = SURF + 130 * u, py = fox.y;
         fox.x = d.jumpFrom[0] + boat.dir * 190 * u * k; fox.y = lerp(y0, y1, k * k) - Math.sin(k * Math.PI) * 130 * u; fox.face = boat.dir;
@@ -368,8 +356,9 @@
         if (k >= 1) { setPhase('swim'); fox.vx = boat.dir * 90 * u; fox.vy = 200 * u; fox.tx = fox.x + boat.dir * 80 * u; fox.ty = fox.y + 120 * u; fox.tilt = 0.5; fox.hover = 0; fox.idle = 0; fox.breath = 0.6; }
       } else if (d.phase === 'climb') {
         const k = clamp(d.t / 0.7, 0, 1), py = fox.y;
-        fox.x = lerp(d.climbFrom[0], boat.x - boat.dir * 8 * u, ease(k)); fox.y = lerp(d.climbFrom[1], seatY(SURF), k) - Math.sin(k * Math.PI) * 60 * u; fox.face = boat.dir;
+        fox.x = lerp(d.climbFrom[0], boat.x - boat.dir * seatDX(), ease(k)); fox.y = lerp(d.climbFrom[1], seatY(SURF), k) - Math.sin(k * Math.PI) * 60 * u; fox.face = boat.dir;
         if (py > SURF && fox.y <= SURF) splash(fox.x, 16, 0.7);
+        if (k >= 1 && d.chal.state === 'chase') { const ch = d.chal; ch.state = 'won'; ch.time = ch.t; const sh = shark(); if (sh) { sh.chase = 0; sh.cool = 4; } if (sound) sound.fanfare(); for (let i = 0; i < 40; i++) { const a = rand(0, TAU), v = rand(60, 260) * u; sparks.push({ x: fox.x, y: fox.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80 * u, t: 0, life: rand(0.8, 1.8), r: rand(2, 4.5) * u, gold: true, coin: i % 3 === 0 }); } if (env.onWin) env.onWin(ch.time, ch.tries); }
         if (k >= 1) { setPhase('boat'); const was = d.air; d.air = 1; d.lowAir = false; d.emptied = false; d.wantBoat = false; if (env.onAboard) env.onAboard(was); }
       }
       if (swimming) { d.air = Math.max(0, d.air - dt / AIR_SECONDS); if (d.air < 0.15 && !d.lowAir) { d.lowAir = true; if (env.onLowAir) env.onLowAir(); } if (d.air <= 0 && !d.emptied) { d.emptied = true; d.wantBoat = true; d.riding = null; if (env.onEmpty) env.onEmpty(); } }
@@ -377,7 +366,6 @@
       // --- Timmy swims after the pointer (or back to the boat, or holds on to the turtle)
       if (swimming && d.riding) {
         const r = d.riding; fox.x = r.x - r.dir * 6 * u; fox.y = r.y - 50 * u; fox.vx = r.dir * 150 * u; fox.vy = 0; fox.face = r.dir; fox.dash = 0.3; fox.tx = fox.x; fox.ty = fox.y;
-        d.prog.ride = Math.min(99, d.prog.ride + dt);
         if (mouse && mouse.inside && Math.hypot(mouse.x + d.cam - fox.x, mouse.y - fox.y) > 420 * u) { r.letGo = (r.letGo || 0) + dt; if (r.letGo > 0.7) { r.rideCool = 2.5; r.letGo = 0; d.riding = null; } } else r.letGo = 0;
       } else if (swimming) {
         if (d.wantBoat) { fox.tx = boat.x; fox.ty = SURF + 46 * u; }
@@ -392,7 +380,7 @@
         fox.x = clamp(fox.x, 90 * u, WW - 90 * u);
         const top = SURF + 46 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
         // up to the boat and on board: when he is sent there, or when the pointer is held above the water beside it
-        if (Math.abs(fox.x - boat.x) < 140 * u && fox.y < SURF + 95 * u && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
+        if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + (d.chal.state === 'chase' ? 130 : 95) * u && (d.wantBoat || d.chal.state === 'chase' || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
       } else { fox.vx = 0; fox.vy = 0; }
       const maxV = 270 * u;
       const sp = Math.hypot(fox.vx, fox.vy);
@@ -404,7 +392,7 @@
       const tiltGoal = fox.turnT > 0 ? 0 : clamp(Math.atan2(fox.vy, Math.max(120 * u, Math.abs(fox.vx))), -0.5, 0.5);
       fox.tilt += (tiltGoal - fox.tilt) * Math.min(1, 5 * dt);
       fox.kick += dt * (3.5 + 8 * clamp(sp / maxV, 0, 1));
-      fox.dash = Math.max(0, fox.dash - dt); fox.zap = Math.max(0, fox.zap - dt); fox.poseT = Math.max(0, fox.poseT - dt);
+      fox.kickCool = Math.max(0, (fox.kickCool || 0) - dt); fox.dash = Math.max(0, fox.dash - dt); fox.zap = Math.max(0, fox.zap - dt); fox.poseT = Math.max(0, fox.poseT - dt);
       fox.idle = sp < 26 * u && swimming && !d.riding ? fox.idle + dt : 0;
       const upright = swimming && !d.riding && (fox.poseT > 0 || fox.idle > 0.9);
       fox.hover += ((upright ? 1 : 0) - fox.hover) * Math.min(1, 6 * dt);
@@ -450,14 +438,25 @@
           if (f.name === 'shark' && swim && fd < 300 * u && !d.sharkSeen) { d.sharkSeen = true; if (env.onShark) env.onShark(); for (let i = 0; i < 14; i++) { const [mx, my] = mouthPos(); bubble(mx, my, rand(2, 7) * u, rand(-40, 40) * u, rand(-60, -10) * u); } if (sound) sound.blub(12, 0.04); }
           if (f.name === 'turtle' && swim && fd < 150 * u) find('turtle', f.x, f.y);
           f.cy = f.cy || 0;
-          if (f.name === 'shark' && f.layer === 2 && f.chase > 0) { // after the thief with the key
-            f.chase -= dt; f.dir = fdx < 0 ? 1 : -1; f.x += f.dir * 262 * u * dt; f.cy += clamp(fox.y - f.y, -170 * u, 170 * u) * dt * 1.6;
-            const hidden = kelp.some((kp) => kp.layer === 2 && Math.abs(kp.x - fox.x) < 70 * u) && fox.y > floorY(fox.x) - 240 * u;
-            if (swim && fd < 105 * u) { f.chase = 0; f.cool = 6; d.keyHeld = false; key.got = false; d.air = Math.max(0.02, d.air - 0.08); fox.zap = 0.6; fox.vx -= fdx / fd * 320 * u; fox.vy -= fdy / fd * 320 * u; if (sound) sound.zap(); if (env.onKey) env.onKey('caught'); }
-            else if (f.chase <= 0 || hidden || !swim) { f.chase = 0; f.cool = 6; if (d.keyHeld) { d.prog.key = 1; if (env.onKey) env.onKey(hidden ? 'hid' : 'safe'); } }
+          if (f.name === 'shark' && f.layer === 2 && f.chase > 0 && d.chal.state === 'chase') { // after him, all the way to the boat
+            const ch = d.chal, hidden = swim && kelp.some((kp) => kp.layer === 2 && Math.abs(kp.x - fox.x) < 70 * u) && fox.y > floorY(fox.x) - 240 * u;
+            ch.t += dt; ch.hide = hidden ? Math.min(HIDE_T, ch.hide + dt) : 0;   // still in the kelp for a moment: he loses sight of him
+            const lost = ch.hide > 0.5, far = Math.max(0, fd / u - SHARK_LEASH) * 0.9; // left far behind, he surges to close the gap: never an easy race
+            const v = (lerp(SHARK_V0, SHARK_V1, clamp(ch.t / SHARK_RAMP, 0, 1)) + (lost ? 0 : far)) * u * (lost ? 0.35 : 1);
+            const gx = lost ? f.x + f.dir * 200 * u : fox.x, gy = lost ? yOf(0.3) : fox.y;
+            if (!lost && Math.abs(gx - f.x) > 30 * u) f.dir = gx > f.x ? 1 : -1;
+            f.x = clamp(f.x + f.dir * v * dt, 0.02 * WW, 0.98 * WW); f.cy += clamp(gy - f.y, -1, 1) * Math.min(Math.abs(gy - f.y), v * 0.8 * dt);
+            ch.gap = Math.max(0, fd - CATCH_R * u) / u;
+            if (sound && Math.floor((ch.t - dt) * (fd < 400 * u ? 2.6 : 1.5)) !== Math.floor(ch.t * (fd < 400 * u ? 2.6 : 1.5))) sound.thump(fd < 400 * u ? 0.12 : 0.07);
+            if (swim && !lost && fd < CATCH_R * u) { // caught: bumped away, and the chest slams shut
+              ch.state = 'find'; f.chase = 0; f.cool = 5; chestOpen = 0; d.air = Math.max(0.02, d.air - 0.1); fox.zap = 0.8; fox.vx -= fdx / fd * 380 * u; fox.vy -= fdy / fd * 380 * u;
+              if (sound) sound.zap(); if (env.onCaught) env.onCaught(ch.tries);
+            } else if (lost && !ch.hidSaid) { ch.hidSaid = true; if (env.onHide) env.onHide(); }
+            if (!hidden) ch.hidSaid = false;
           } else {
             f.cool = Math.max(0, (f.cool || 0) - dt); f.cy *= 1 - Math.min(1, 0.8 * dt);
             if (f === d.riding) v = 170 * u;
+            if (f.name === 'shark' && f.layer === 2) f.chase = 0;
             f.x += f.dir * v * dt; if (f.x > (f === d.riding ? 0.95 * WW : f.hi)) f.dir = -1; if (f.x < (f === d.riding ? 0.05 * WW : f.lo)) f.dir = 1;
           }
           if (f.name === 'turtle' && f.layer === 2) { // hold on to her shell and she gives him a ride
@@ -484,18 +483,16 @@
         }
       }
       if (swim) {
-        for (const n of ['pearl', 'statue', 'chest', 'wreck']) { const [sx, sy, r] = spots[n]; if (!d.finds[n] && Math.hypot(sx - fox.x, sy() - fox.y) < r * u) { find(n, sx, sy()); if (n === 'chest') { chestOpen = 0.001; for (let i = 0; i < 30; i++) sparks.push({ x: sx + rand(-40, 40) * u, y: sy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true }); } if (n === 'pearl') pearlGone = 0.001; } }
+        for (const n of ['pearl', 'statue', 'wreck']) { const [sx, sy, r] = spots[n]; if (!d.finds[n] && Math.hypot(sx - fox.x, sy() - fox.y) < r * u) { find(n, sx, sy()); if (n === 'chest') { chestOpen = 0.001; for (let i = 0; i < 30; i++) sparks.push({ x: sx + rand(-40, 40) * u, y: sy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true }); } if (n === 'pearl') pearlGone = 0.001; } }
+        const sh = shark(), ch = d.chal, [cx, cy, cr] = spots.chest;
+        if (ch.state === 'find' && sh && !(sh.cool > 0) && Math.hypot(cx - fox.x, cy() - fox.y) < cr * u) { // the lid flies open and the shark wakes up
+          ch.state = 'chase'; ch.t = 0; ch.tries++; ch.hide = 0; chestOpen = 0.001; d.riding = null; sh.chase = 1; sh.dir = sh.x < fox.x ? 1 : -1; if (Math.abs(sh.x - fox.x) > 650 * u) { sh.x = fox.x + (sh.x > fox.x ? 1 : -1) * 520 * u; sh.cy = 0; } // he was asleep in the wreck's shadow, close by
+          for (let i = 0; i < 30; i++) sparks.push({ x: cx + rand(-40, 40) * u, y: cy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true });
+          fox.pose = 'wow'; fox.poseT = 0.6; if (sound) { sound.chime(); sound.zap(); }
+          if (env.onChase) env.onChase(ch.tries);
+        }
         for (const c of [coinsA, coinsB]) if (!d.finds.coins && Math.hypot(c.x - fox.x, floorY(c.x) - 30 * u - fox.y) < 110 * u) find('coins', c.x, floorY(c.x) - 30 * u);
       }
-      if (swim) { // the missions' things
-        for (const q of pearls) if (!q.got && Math.hypot(q.x - fox.x, floorY(q.x) - 16 * u - fox.y) < 74 * u) { q.got = 0.001; d.prog.pearls++; sparkle(q.x, floorY(q.x) - 16 * u, 8, false); if (sound) sound.ping(1318.5 + d.prog.pearls * 40); if (env.onPearl) env.onPearl(d.prog.pearls); }
-        for (const q of rings) if (!q.got && Math.hypot(q.x - fox.x, q.y - fox.y) < 56 * u) { q.got = 0.001; d.prog.rings++; d.air = Math.min(1, d.air + 0.03); for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; bubble(q.x + Math.cos(a) * 30 * u, q.y + Math.sin(a) * 62 * u, rand(3, 7) * u, Math.cos(a) * 60 * u, Math.sin(a) * 60 * u); } sparkle(q.x, q.y, 12); if (sound) sound.ping(784 + d.prog.rings * 60); if (env.onRing) env.onRing(d.prog.rings); }
-        for (const q of litter) if (!q.got && Math.hypot(q.x - fox.x, floorY(q.x) - 18 * u - fox.y) < 78 * u) { q.got = 0.001; d.prog.litter++; sparkle(q.x, floorY(q.x) - 18 * u, 6, false); if (sound) sound.ping(659); if (env.onLitter) env.onLitter(d.prog.litter); }
-        const sh = shark();
-        if (!key.got && !d.prog.key && Math.hypot(key.x - fox.x, floorY(key.x) - 22 * u - fox.y) < 72 * u && sh && !(sh.cool > 0)) { key.got = true; d.keyHeld = true; sh.chase = 9; sparkle(key.x, floorY(key.x) - 22 * u, 14); if (sound) sound.chime(); if (env.onKey) env.onKey('grab'); }
-      }
-      for (const q of [...pearls, ...rings, ...litter]) if (q.got > 0 && q.got < 1) q.got = Math.min(1, q.got + dt * 2.5);
-      for (const m of MISSIONS) if (!d.won[m.id] && d.prog[m.id] >= m.goal) { d.won[m.id] = true; d.missionsDone++; if (sound) setTimeout(() => sound.chime(), 350); if (env.onMission) env.onMission(m.id, d.missionsDone, MISSIONS.length); }
       if (chestOpen > 0) chestOpen = Math.min(1, chestOpen + dt * 0.8);
       if (pearlGone > 0) pearlGone = Math.min(1, pearlGone + dt * 1.2);
     };
@@ -534,21 +531,39 @@
     function drawBoat(ctx, x, y, dir, tilt) {
       const art = env.art && env.art('dive-boat');
       ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(tilt);
-      if (art) { const h = 150 * u, w = h * art.width / art.height; ctx.imageSmoothingEnabled = true; ctx.drawImage(art, -w / 2, -h * 0.74, w, h); ctx.restore(); return; }
-      const k = u;
-      // outboard motor
-      ctx.fillStyle = '#2b2f3a'; rr(ctx, -142 * k, -52 * k, 30 * k, 44 * k, 8 * k); ctx.fill(); ctx.fillRect(-131 * k, -10 * k, 9 * k, 40 * k);
-      ctx.fillStyle = '#d8472b'; ctx.fillRect(-142 * k, -40 * k, 30 * k, 6 * k);
-      // hull
-      const g = ctx.createLinearGradient(0, -58 * k, 0, 22 * k); g.addColorStop(0, '#fffaf0'); g.addColorStop(0.55, '#efe6d2'); g.addColorStop(1, '#bfb49c');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-118 * k, -50 * k); ctx.lineTo(96 * k, -56 * k); ctx.quadraticCurveTo(140 * k, -58 * k, 156 * k, -64 * k); ctx.quadraticCurveTo(128 * k, -6 * k, 78 * k, 18 * k); ctx.lineTo(-104 * k, 20 * k); ctx.quadraticCurveTo(-122 * k, 6 * k, -118 * k, -50 * k); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(70,50,40,0.45)'; ctx.lineWidth = 2.2 * k; ctx.stroke();
-      // the red stripe and the dark keel
-      ctx.save(); ctx.clip(); ctx.fillStyle = '#d8472b'; ctx.fillRect(-130 * k, -36 * k, 300 * k, 13 * k); ctx.fillStyle = '#27496d'; ctx.fillRect(-130 * k, 4 * k, 300 * k, 30 * k); ctx.restore();
-      // the rail, the windscreen and the wheel
-      ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = 5 * k; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-116 * k, -52 * k); ctx.lineTo(96 * k, -58 * k); ctx.quadraticCurveTo(138 * k, -60 * k, 154 * k, -65 * k); ctx.stroke();
-      ctx.fillStyle = 'rgba(170,225,245,0.55)'; ctx.strokeStyle = '#e9e2d0'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.moveTo(40 * k, -58 * k); ctx.lineTo(58 * k, -100 * k); ctx.lineTo(70 * k, -100 * k); ctx.lineTo(74 * k, -58 * k); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#3a2a22'; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.ellipse(30 * k, -72 * k, 5 * k, 13 * k, -0.3, 0, TAU); ctx.stroke();
+      if (art) { const w = 480 * u, h = w * art.height / art.width; ctx.imageSmoothingEnabled = true; ctx.drawImage(art, -w / 2, -h * 0.76, w, h); ctx.restore(); return; }
+      const k = u * 1.45, t = d.time;
+      const hull = () => { ctx.beginPath(); ctx.moveTo(-122 * k, -44 * k); ctx.bezierCurveTo(-20 * k, -46 * k, 90 * k, -50 * k, 162 * k, -64 * k); ctx.bezierCurveTo(150 * k, -30 * k, 118 * k, 2 * k, 66 * k, 16 * k); ctx.bezierCurveTo(10 * k, 22 * k, -70 * k, 22 * k, -112 * k, 18 * k); ctx.lineTo(-124 * k, -40 * k); ctx.closePath(); };
+      // the outboard motor at the back: a white cowling, a red band, the leg down into the water
+      ctx.fillStyle = '#20242c'; ctx.fillRect(-148 * k, -8 * k, 10 * k, 40 * k);
+      let g = ctx.createLinearGradient(-162 * k, 0, -126 * k, 0); g.addColorStop(0, '#d9dde2'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#b8bec6');
+      ctx.fillStyle = g; rr(ctx, -164 * k, -66 * k, 40 * k, 52 * k, 12 * k); ctx.fill(); ctx.fillStyle = '#d8392b'; ctx.fillRect(-164 * k, -42 * k, 40 * k, 7 * k);
+      ctx.strokeStyle = 'rgba(40,40,50,0.35)'; ctx.lineWidth = 1.5 * k; rr(ctx, -164 * k, -66 * k, 40 * k, 52 * k, 12 * k); ctx.stroke();
+      // the hull: glossy white topsides, a navy bottom, a red boot stripe, shading for roundness
+      hull(); g = ctx.createLinearGradient(0, -64 * k, 0, 22 * k); g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#f1f3f5'); g.addColorStop(1, '#c9d0d8'); ctx.fillStyle = g; ctx.fill();
+      ctx.save(); hull(); ctx.clip();
+      ctx.fillStyle = '#1d3557'; ctx.beginPath(); ctx.moveTo(-140 * k, -6 * k); ctx.bezierCurveTo(-20 * k, -8 * k, 90 * k, -14 * k, 170 * k, -34 * k); ctx.lineTo(170 * k, 40 * k); ctx.lineTo(-140 * k, 40 * k); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#e63946'; ctx.lineWidth = 5 * k; ctx.beginPath(); ctx.moveTo(-140 * k, -12 * k); ctx.bezierCurveTo(-20 * k, -14 * k, 90 * k, -20 * k, 170 * k, -40 * k); ctx.stroke();
+      ctx.strokeStyle = '#e63946'; ctx.lineWidth = 2.2 * k; ctx.beginPath(); ctx.moveTo(-122 * k, -32 * k); ctx.bezierCurveTo(-20 * k, -34 * k, 80 * k, -38 * k, 150 * k, -52 * k); ctx.stroke();
+      g = ctx.createLinearGradient(0, -64 * k, 0, 20 * k); g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,10,30,0.25)'); ctx.fillStyle = g; ctx.fillRect(-140 * k, -70 * k, 320 * k, 100 * k);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(40 * k, -36 * k, 70 * k, 3 * k, -0.06, 0, TAU); ctx.fill(); // a shine along the side
+      ctx.fillStyle = '#1d3557'; ctx.font = `bold ${Math.round(13 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.save(); ctx.scale(dir, 1); ctx.fillText('FOX 1', dir * 70 * k, -21 * k); ctx.restore();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(30,40,60,0.45)'; ctx.lineWidth = 1.6 * k; hull(); ctx.stroke();
+      // a teak deck rim along the top
+      ctx.strokeStyle = '#a0612f'; ctx.lineWidth = 6 * k; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-121 * k, -46 * k); ctx.bezierCurveTo(-20 * k, -48 * k, 90 * k, -52 * k, 160 * k, -66 * k); ctx.stroke();
+      ctx.strokeStyle = '#d49a5c'; ctx.lineWidth = 1.6 * k; ctx.beginPath(); ctx.moveTo(-121 * k, -48 * k); ctx.bezierCurveTo(-20 * k, -50 * k, 90 * k, -54 * k, 160 * k, -68 * k); ctx.stroke();
+      // a chrome bow rail
+      ctx.strokeStyle = '#cfd6dd'; ctx.lineWidth = 2.6 * k; ctx.beginPath(); ctx.moveTo(98 * k, -56 * k); ctx.lineTo(98 * k, -72 * k); ctx.quadraticCurveTo(130 * k, -76 * k, 152 * k, -82 * k); ctx.lineTo(156 * k, -68 * k); ctx.stroke();
+      // the wraparound windscreen, tinted, in a chrome frame
+      ctx.beginPath(); ctx.moveTo(34 * k, -52 * k); ctx.lineTo(52 * k, -100 * k); ctx.quadraticCurveTo(70 * k, -104 * k, 84 * k, -96 * k); ctx.lineTo(92 * k, -55 * k); ctx.closePath();
+      g = ctx.createLinearGradient(40 * k, -100 * k, 90 * k, -54 * k); g.addColorStop(0, 'rgba(120,190,230,0.55)'); g.addColorStop(0.5, 'rgba(200,235,250,0.35)'); g.addColorStop(1, 'rgba(60,120,170,0.55)'); ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = '#dfe5ea'; ctx.lineWidth = 3 * k; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(52 * k, -90 * k); ctx.lineTo(60 * k, -66 * k); ctx.stroke();
+      // the steering wheel
+      ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 3.5 * k; ctx.beginPath(); ctx.ellipse(24 * k, -70 * k, 5 * k, 13 * k, -0.35, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(24 * k, -70 * k); ctx.lineTo(36 * k, -54 * k); ctx.stroke();
+      // the part under water looks under water
+      ctx.save(); hull(); ctx.clip(); ctx.fillStyle = 'rgba(30,130,180,0.45)'; ctx.fillRect(-170 * k, 2 * k + Math.sin(t * 2.4) * 2 * k, 360 * k, 60 * k); ctx.restore();
       ctx.restore();
     }
     function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -577,18 +592,15 @@
       const afloat = !onDock, bx = boat.x - cam, bob = afloat ? wave(bx, t) * 0.5 : 0;
       const tilt = afloat ? -0.15 * clamp(Math.abs(boat.v) / (600 * u), 0, 1) + Math.sin(t * 1.7) * 0.025 : 0;
       const pop = d.phase === 'board' ? ease(d.t / 0.3) : d.phase === 'land' ? 1 - ease((d.t - 0.95) / 0.15) : 1;   // the boat pops up at the start, and away at the end
-      // foam it leaves behind, and the bottles with messages
+      // foam it leaves behind
       for (const f of foam) { ctx.globalAlpha = 0.5 * (1 - f.t / 1.8); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(f.x - cam, wl + wave(f.x - cam, t) + 3 * u, f.w * (1 + f.t), 4 * u, 0, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
-      if (afloat && d.phase !== 'drain') for (const b of bottles) { if (b.got) continue; const sx = b.x - cam; if (sx < -60 || sx > W + 60) continue; const y = wl + wave(sx, t) + 2 * u; ctx.save(); ctx.translate(sx, y); ctx.rotate(0.5 + Math.sin(t * 1.8 + b.ph) * 0.18);
-        ctx.fillStyle = 'rgba(120,200,160,0.85)'; rr(ctx, -9 * u, -30 * u, 18 * u, 40 * u, 6 * u); ctx.fill(); ctx.fillRect(-4.5 * u, -42 * u, 9 * u, 14 * u); ctx.fillStyle = '#9a6b3c'; ctx.fillRect(-5 * u, -47 * u, 10 * u, 7 * u); ctx.fillStyle = '#fff6dc'; ctx.fillRect(-5 * u, -22 * u, 10 * u, 22 * u); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(-6.5 * u, -26 * u, 3 * u, 28 * u); ctx.restore();
-        ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 4 + b.ph); ctx.fillStyle = '#fff'; star(ctx, sx + 12 * u, y - 46 * u, 7 * u); ctx.globalAlpha = 1; }
       // Timmy: in the boat he stands behind its side; jumping and climbing he is drawn whole
       const inBoat = d.phase === 'rise' || d.phase === 'boat' || d.phase === 'drain';
       const drawFox = () => {
         if (d.phase === 'swim') return;
         if (d.phase === 'jump') { const k = clamp(d.t / 0.8, 0, 1), im = pic('swim1'), h = im.pixel ? size('fox') : 330 * u * im.height / im.width; put(ctx, im, fox.x - cam, fox.y, h, { sx: fox.face, rot: fox.face * lerp(-0.7, 1.15, k) }); return; }
         const key = d.phase === 'boat' && Math.abs(boat.v) < 40 * u && Math.floor(t / 4) % 2 ? 'wave' : d.phase === 'board' || d.phase === 'land' || d.phase === 'climb' ? 'wow' : 'wave', im = pic(key);
-        ctx.save(); if (inBoat) { ctx.beginPath(); ctx.rect(0, 0, W, wl + bob - 26 * u); ctx.clip(); }
+        ctx.save(); if (inBoat) { ctx.beginPath(); ctx.rect(0, 0, W, wl + bob - 12 * u); ctx.clip(); }
         put(ctx, im, fox.x - cam, fox.y + (inBoat ? bob : 0), HUP * (im.pixel ? 0.95 : 1), { sx: fox.face });
         ctx.restore();
       };
@@ -603,23 +615,6 @@
       ctx.imageSmoothingEnabled = smooth; ctx.restore();
     }
     // the missions' things on the sea bed and in the water
-    function drawThings(ctx) {
-      const t = d.time, cam = d.cam;
-      for (const q of pearls) { if (q.got >= 1) continue; const sx = q.x - cam; if (sx < -40 || sx > W + 40) continue; const y = floorY(q.x) - 16 * u - (q.got ? q.got * 50 * u : 0), a = 1 - (q.got || 0), tw = 0.5 + 0.5 * Math.sin(t * 3.2 + q.ph);
-        ctx.globalAlpha = a * (0.25 + 0.2 * tw); let g = ctx.createRadialGradient(sx, y, 1, sx, y, 26 * u); g.addColorStop(0, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(sx - 26 * u, y - 26 * u, 52 * u, 52 * u);
-        ctx.globalAlpha = a; g = ctx.createRadialGradient(sx - 3 * u, y - 3 * u, 1, sx, y, 9 * u); g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#f3e6ee'); g.addColorStop(1, '#c9b4cf'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, y, 8.5 * u, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
-      for (const q of litter) { if (q.got >= 1) continue; const sx = q.x - cam; if (sx < -50 || sx > W + 50) continue; const y = floorY(q.x) - 14 * u - (q.got ? q.got * 60 * u : 0);
-        ctx.save(); ctx.globalAlpha = 1 - (q.got || 0); ctx.translate(sx, y); ctx.rotate(q.rot);
-        if (q.kind === 'can') { ctx.fillStyle = '#b9c0c6'; rr(ctx, -12 * u, -17 * u, 24 * u, 34 * u, 4 * u); ctx.fill(); ctx.fillStyle = '#d8472b'; ctx.fillRect(-12 * u, -7 * u, 24 * u, 13 * u); ctx.fillStyle = '#8e969c'; ctx.fillRect(-12 * u, -17 * u, 24 * u, 4 * u); }
-        else if (q.kind === 'bottle') { ctx.fillStyle = 'rgba(150,190,120,0.9)'; rr(ctx, -9 * u, -14 * u, 18 * u, 34 * u, 6 * u); ctx.fill(); ctx.fillRect(-4 * u, -28 * u, 8 * u, 16 * u); ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(-6 * u, -10 * u, 3 * u, 24 * u); }
-        else { ctx.fillStyle = '#5b4032'; ctx.beginPath(); ctx.moveTo(-12 * u, -30 * u); ctx.lineTo(6 * u, -30 * u); ctx.lineTo(7 * u, -2 * u); ctx.quadraticCurveTo(30 * u, 0, 30 * u, 14 * u); ctx.lineTo(-12 * u, 14 * u); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#3a2a22'; ctx.fillRect(-13 * u, 10 * u, 44 * u, 6 * u); ctx.fillStyle = '#7a5a45'; ctx.fillRect(-12 * u, -30 * u, 18 * u, 6 * u); }
-        ctx.restore(); }
-      if (!key.got && !d.prog.key) { const sx = key.x - cam, y = floorY(key.x) - 22 * u + Math.sin(t * 2) * 4 * u; if (sx > -60 && sx < W + 60) { const g = ctx.createRadialGradient(sx, y, 2, sx, y, 46 * u); g.addColorStop(0, `rgba(255,220,110,${0.5 + 0.2 * Math.sin(t * 3)})`); g.addColorStop(1, 'rgba(255,220,110,0)'); ctx.fillStyle = g; ctx.fillRect(sx - 46 * u, y - 46 * u, 92 * u, 92 * u); drawKey(ctx, sx, y, 0.5); } }
-      for (const q of rings) { if (q.got >= 1) continue; const sx = q.x - cam; if (sx < -90 || sx > W + 90) continue; const a = 1 - (q.got || 0), grow = 1 + (q.got || 0) * 0.8;
-        ctx.globalAlpha = a * 0.5; ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.ellipse(sx, q.y, 30 * u * grow, 64 * u * grow, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
-        for (let i = 0; i < 14; i++) { const an = i / 14 * TAU + t * 0.9 + q.ph; drawBubble(ctx, sx + Math.cos(an) * 30 * u * grow, q.y + Math.sin(an) * 64 * u * grow, (4 + 2 * Math.sin(an * 3 + t)) * u, a); } }
-    }
-    function drawKey(ctx, x, y, rot) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeStyle = '#f2c230'; ctx.fillStyle = '#f2c230'; ctx.lineWidth = 5 * u; ctx.beginPath(); ctx.arc(-14 * u, 0, 9 * u, 0, TAU); ctx.stroke(); ctx.fillRect(-6 * u, -2.5 * u, 32 * u, 5 * u); ctx.fillRect(16 * u, 0, 4.5 * u, 10 * u); ctx.fillRect(23 * u, 0, 4.5 * u, 8 * u); ctx.restore(); }
 
     d.draw = (ctx) => {
       const level = waterLevel();
@@ -702,7 +697,7 @@
       ctx.restore();
       ctx.fillStyle = 'rgba(16,88,140,0.16)'; ctx.fillRect(0, H - 170 * u, W, 170 * u); // the sand is under water too
 
-      layerKelp(2); layerProps(2); drawThings(ctx);
+      layerKelp(2); layerProps(2);
       { const bx = boat.x - cam; if (d.under() && bx > -40 && bx < W + 40) { ctx.strokeStyle = 'rgba(240,230,200,0.55)'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.moveTo(bx - 60 * u, level + 14 * u); ctx.quadraticCurveTo(bx - 90 * u + Math.sin(t) * 14 * u, (level + floorY(boat.x)) / 2, bx - 70 * u, floorY(boat.x - 70 * u) - 4 * u); ctx.stroke(); } } // the anchor rope
       for (const s of ink) { ctx.globalAlpha = 0.5 * (1 - s.t / s.life); ctx.fillStyle = '#1b1430'; ctx.beginPath(); ctx.arc(s.x - cam, s.y, s.r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
       layerFish(2);
@@ -713,11 +708,14 @@
         if (fox.zap > 0 && Math.floor(fox.zap * 20) % 2) ctx.filter = 'brightness(1.8)';
         put(ctx, pic(p.name), fox.x - cam, fox.y + fox.bob, p.h, { sx: p.sx, rot: p.rot });
         ctx.filter = 'none';
-        if (d.keyHeld) drawKey(ctx, fox.x - cam + fox.face * 40 * u, fox.y + fox.bob + 30 * u, 0.9);
       }
       for (const b of bubbles) { const sx = b.x - cam; if (sx > -20 && sx < W + 20) drawBubble(ctx, sx, b.y, b.r, clamp(b.t * 6, 0, 1) * clamp((b.y - level - 8 * u) / (50 * u), 0, 1)); }
       for (const s of sparks) { const a = 1 - s.t / s.life; ctx.globalAlpha = a; ctx.fillStyle = s.gold ? '#ffd966' : '#ffffff'; if (s.coin) { ctx.beginPath(); ctx.ellipse(s.x - cam, s.y, s.r, s.r * Math.abs(Math.cos(s.t * 9)), 0, 0, TAU); ctx.fill(); } else star(ctx, s.x - cam, s.y, s.r * 2.2); } ctx.globalAlpha = 1;
 
+      if (d.chal.state === 'chase') {
+        const sh = shark(); if (sh) { const sx = sh.x - cam; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 12); ctx.fillStyle = '#ff5a3c'; ctx.font = `bold ${Math.round(34 * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('!', sx, sh.y - size('shark') * 0.55); ctx.globalAlpha = 1; }
+        const bx = boat.x - cam; if (bx > -40 && bx < W + 40) { const a = 0.35 + 0.25 * Math.sin(t * 6); const bg = ctx.createRadialGradient(bx, level, 4, bx, level, 150 * u); bg.addColorStop(0, `rgba(255,240,170,${a})`); bg.addColorStop(1, 'rgba(255,240,170,0)'); ctx.fillStyle = bg; ctx.fillRect(bx - 150 * u, level - 20 * u, 300 * u, 170 * u); }
+      }
       // --- close to the glass: dark shapes drifting past, and the specks in the water
       layerProps(3); layerKelp(3);
       ctx.fillStyle = '#e8fbff'; for (const s of snow) { const sx = ((s.x - cam * 1.25) % (W * 1.6) + W * 1.6) % (W * 1.6) - W * 0.3; ctx.globalAlpha = s.a; ctx.beginPath(); ctx.arc(sx, s.y, s.r * u, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
@@ -726,6 +724,7 @@
       g = ctx.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.42, W / 2, H * 0.48, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(4,18,44,0)'); g.addColorStop(1, 'rgba(4,18,44,0.5)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       const edge = (x0, dir) => { const eg = ctx.createLinearGradient(x0, 0, x0 + dir * 260 * u, 0); eg.addColorStop(0, 'rgba(4,18,44,0.85)'); eg.addColorStop(1, 'rgba(4,18,44,0)'); ctx.fillStyle = eg; ctx.fillRect(Math.min(x0, x0 + dir * 260 * u), 0, 260 * u, H); };
       if (cam < 200 * u) edge(-cam, 1); if (cam > WW - W - 200 * u) edge(WW - cam, -1); // the ends of the sea
+      if (d.chal.state === 'chase') { const near = clamp(1 - d.chal.gap / 500, 0, 1), a = (0.18 + 0.32 * near) * (0.6 + 0.4 * Math.sin(t * (6 + 6 * near))); const rg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72); rg.addColorStop(0, 'rgba(200,20,20,0)'); rg.addColorStop(1, `rgba(200,20,20,${a})`); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); }
       // --- the surface, seen from below
       g = ctx.createLinearGradient(0, level, 0, level + 46 * u); g.addColorStop(0, 'rgba(225,250,255,0.75)'); g.addColorStop(1, 'rgba(225,250,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, level, W, 46 * u);
       ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2.5 * u; ctx.beginPath(); for (let x = 0; x <= W + 20; x += 20) { const y = level + 3 * u + wave(x, t); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
@@ -736,5 +735,5 @@
     return d;
   }
 
-  window.Dive = { create, FINDS, MISSIONS, AIR_SECONDS };
+  window.Dive = { create, FINDS, AIR_SECONDS };
 })();
