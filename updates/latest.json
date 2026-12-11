@@ -1,6 +1,6 @@
 {
-  "version": "1.24.1",
-  "file": "fox-buddy-1.24.1.tar.gz",
-  "sha256": "af3a67fd45092507197f53423dc94d1e9e9745a2a8131ce8714d5b658a238ac1",
-  "notes": "🤿 The dive now fits Timmy's own felt look: scuba Timmy with his scarf, jacket and a brass diving mask, sized by his length."
+  "version": "1.24.2",
+  "file": "fox-buddy-1.24.2.tar.gz",
+  "sha256": "607f3ec8f12cbdb63e2575cc2127ce7c374361cb0a6fbf26e54d73e45fa8511e",
+  "notes": "Cleaner felt look: no more stitch lines on the speech bubbles, menu, buttons and panels."
 }

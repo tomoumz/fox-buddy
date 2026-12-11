@@ -99,7 +99,6 @@
     font-size: 13.5px; line-height: 1.42; font-weight: 700; letter-spacing: 0;
     background: var(--fibre), radial-gradient(130% 150% at 28% 0%, var(--bg1) 0%, var(--bg2) 68%, var(--bg3) 100%);
     box-shadow: 0 0 0 2px var(--ring), 0 7px 16px rgba(58,32,16,.32), inset 0 2px 3px rgba(255,255,255,.85), inset 0 -3px 6px rgba(150,105,60,.13); }
-  body.felt .bubble::before { content: ""; position: absolute; inset: 5px; border: 1.5px dashed var(--thread); border-radius: 15px; opacity: .8; pointer-events: none; }
   body.felt .bubble::after { left: 50%; bottom: -11px; width: 24px; height: 12px; margin-left: -12px; background: var(--tail); box-shadow: none;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath d='M0 0H24L14.2 10.6Q12 13 9.8 10.6Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath d='M0 0H24L14.2 10.6Q12 13 9.8 10.6Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
@@ -110,11 +109,11 @@
   body.felt .bubble.kid { --ring: #f5cfe1; --thread: #e07fb0; --bg1: #fff8fb; --bg2: #feeef5; --bg3: #fbe0ec; --tail: #fbe0ec; font-size: 12.5px; max-width: 190px; padding: 10px 14px 11px; }
   body.felt .bubble.kid .who { color: #c9458c; }
   body.felt .bubble .who { font-family: var(--round); font-size: 10.5px; font-weight: 600; letter-spacing: 1.3px; color: #b5541f; margin-bottom: 1px; }
-  body.felt .bubble .you { font-size: 11.5px; font-weight: 600; color: #8a6f5a; border-bottom: 1.5px dashed var(--ring); }
+  body.felt .bubble .you { font-size: 11.5px; font-weight: 600; color: #8a6f5a; border-bottom: 1px solid var(--ring); }
   body.felt .bubble .btns { gap: 7px; margin-top: 9px; }
   body.felt .bubble button, body.felt .panelBtns button, body.felt #pauseBtn { font-family: var(--round); font-size: 12.5px; font-weight: 500; letter-spacing: .2px; padding: 6px 13px; border-radius: 12px;
     color: #fff8ec; text-shadow: 0 1px 0 rgba(120,50,10,.35); background: var(--fibre), linear-gradient(#e47d3c, #d2622a);
-    box-shadow: 0 2px 0 #a9491c, 0 4px 7px rgba(58,32,16,.2); outline: 1.5px dashed rgba(255,238,214,.75); outline-offset: -4px; }
+    box-shadow: 0 2px 0 #a9491c, 0 4px 7px rgba(58,32,16,.2); }
   body.felt .bubble button:hover, body.felt .panelBtns button:hover { background: var(--fibre), linear-gradient(#ee9150, #dc7236); }
   body.felt .bubble button:active, body.felt .panelBtns button:active { transform: translateY(2px); box-shadow: 0 0 0 #a9491c; }
   body.felt .bubble .chips button { background: var(--fibre), linear-gradient(#8fab7b, #789665); box-shadow: 0 2px 0 #587548, 0 4px 7px rgba(58,32,16,.2); text-shadow: 0 1px 0 rgba(50,70,40,.4); }
@@ -138,7 +137,7 @@
   body.felt .tasklist .thead { font-family: var(--round); font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: #b5541f; margin-top: 8px; }
   body.felt .tasklist .empty { font-size: 12px; font-weight: 600; color: #8a6f5a; }
   body.felt .bubble input.ask, body.felt #chat input, body.felt #keybox input { font-family: var(--soft); font-size: 13.5px; font-weight: 700; color: var(--ink); background: #fffdf7; padding: 9px 13px; border-radius: 14px;
-    border: 1.5px dashed #7d9a6b; box-shadow: 0 0 0 3px #fffdf7, 0 0 0 5px var(--ring), 0 7px 16px rgba(58,32,16,.3); }
+    border: 0; box-shadow: 0 0 0 3px #fffdf7, 0 0 0 5px var(--ring), 0 7px 16px rgba(58,32,16,.3); }
   body.felt .bubble input.ask { margin: 11px 5px 5px; width: calc(100% - 10px); box-shadow: 0 0 0 3px #fffdf7, 0 0 0 5px var(--ring); }
   body.felt #keybox input { border-color: #c9a227; }
   body.felt input::placeholder { color: #b09a86; font-weight: 600; }
@@ -146,7 +145,7 @@
   body.felt #pauseBtn { font-size: 14px; padding: 8px 15px; color: var(--ink); text-shadow: none; background: var(--fibre), linear-gradient(#fffaf0, #f3e4cb);
     box-shadow: 0 0 0 2px var(--ring), 0 5px 12px rgba(58,32,16,.3); outline-color: var(--thread); }
   body.felt #gamePanel { padding: 24px 30px 22px; border-radius: 28px; color: var(--ink); background: var(--fibre), radial-gradient(130% 150% at 28% 0%, var(--bg1) 0%, var(--bg2) 68%, var(--bg3) 100%);
-    box-shadow: 0 0 0 3px var(--ring), 0 14px 34px rgba(58,32,16,.42), inset 0 2px 3px rgba(255,255,255,.85); outline: 2px dashed var(--thread); outline-offset: -9px; }
+    box-shadow: 0 0 0 3px var(--ring), 0 14px 34px rgba(58,32,16,.42), inset 0 2px 3px rgba(255,255,255,.85); }
   body.felt #gamePanel.record { box-shadow: 0 0 0 3px #e9cf7a, 0 14px 34px rgba(58,32,16,.42), inset 0 2px 3px rgba(255,255,255,.85); outline-color: #c9a227; }
   body.felt #gamePanel h2 { font-family: var(--round); font-size: 27px; font-weight: 600; letter-spacing: 1px; color: #7a4526; margin: 2px 0 8px; }
   body.felt #gamePanel h3 { font-family: var(--round); font-size: 13px; font-weight: 600; letter-spacing: 2px; color: #b5541f; }
