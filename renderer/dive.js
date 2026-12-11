@@ -375,7 +375,7 @@
         const r = d.riding; fox.x = r.x - r.dir * 6 * u; fox.y = r.y - 50 * u; fox.vx = r.dir * 150 * u; fox.vy = 0; fox.face = r.dir; fox.dash = 0.3; fox.tx = fox.x; fox.ty = fox.y;
         if (mouse && mouse.inside && Math.hypot(mouse.x + d.cam - fox.x, mouse.y - fox.y) > 420 * u) { r.letGo = (r.letGo || 0) + dt; if (r.letGo > 0.7) { r.rideCool = 2.5; r.letGo = 0; d.riding = null; } } else r.letGo = 0;
       } else if (swimming) {
-        if (d.wantBoat) { fox.tx = boat.x; fox.ty = SURF + 46 * u; }
+        if (d.wantBoat) { fox.tx = boat.x; fox.ty = SURF + 115 * u; }
         else if (mouse && mouse.inside) { const tx = mouse.x + d.cam, ty = mouse.y; if (Math.hypot(tx - fox.tx, ty - fox.ty) > 4) fox.moved = true; fox.tx = tx; fox.ty = ty; }
         const maxV = (d.wantBoat ? 330 : 270) * u;
         let dx = fox.tx - fox.x, dy = fox.ty - fox.y; const dist = Math.hypot(dx, dy);
@@ -385,9 +385,10 @@
         fox.vx += (wx - fox.vx) * k; fox.vy += (wy - fox.vy) * k;
         fox.x += fox.vx * dt; fox.y += fox.vy * dt;
         fox.x = clamp(fox.x, 90 * u, WW - 90 * u);
-        const top = SURF + 46 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
+        // all of him stays under the water: higher up, the surface sheen cut him in half
+        const top = SURF + 115 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
         // up to the boat and on board: when he is sent there, or when the pointer is held above the water beside it
-        if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + 95 * u && !d.chal.carry && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
+        if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + 155 * u && !d.chal.carry && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
       } else { fox.vx = 0; fox.vy = 0; }
       const maxV = 270 * u * (d.chal.carry ? CARRY_SLOW : 1);
       const sp = Math.hypot(fox.vx, fox.vy);

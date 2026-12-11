@@ -1,6 +1,6 @@
 {
-  "version": "1.28.3",
-  "file": "fox-buddy-1.28.3.tar.gz",
-  "sha256": "2f7e832729ef29e68a8a38747bafc01ee66c456bc4f89f6c8ec1a709e514ffbf",
-  "notes": "Timmy keeps your chosen voices after a restart (lines wait a moment for his own voice instead of switching to the Mac voice, and the voice restarts by itself if it stops); no more jumping or flicker when you carry Timmy or a big bubble appears"
+  "version": "1.28.4",
+  "file": "fox-buddy-1.28.4.tar.gz",
+  "sha256": "c3b18cc75d24f62b33b88fbbe1ae0b7cfd3ed520f1e3f3ce019c7d88b94ad023",
+  "notes": "Dive: Timmy stays fully underwater at the top of the sea instead of being cut in half by the surface"
 }
