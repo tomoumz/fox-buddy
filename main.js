@@ -77,7 +77,9 @@ function loadConfig() {
 function saveConfig() { saveJSON(configPath(), config); send('config', config); }
 
 // ---------- window ----------
-let stripHeight = STRIP_HEIGHT; // grows while a tall speech bubble is showing
+// The window always covers the whole height of the screen (see-through, and clicks pass through everywhere but Timmy and
+// his bubbles). Growing and shrinking it on the fly made him and his bubble jump for a frame while macOS caught up.
+let stripHeight = 5000;
 function placeWindow() {
   if (!win) return;
   const wa = screen.getPrimaryDisplay().workArea; // excludes the dock + menu bar on macOS
@@ -912,8 +914,10 @@ const KOKORO_LIB = [
 const KOKORO_VOICES = ['am_michael', 'am_fenrir', 'am_puck', 'bm_george', 'bm_fable', 'am_eric', 'am_liam', 'am_onyx', 'am_echo', 'am_adam', 'bm_lewis', 'bm_daniel'];
 const kokoroDir = () => path.join(app.getPath('userData'), 'kokoro');
 const sha256 = (buf) => require('crypto').createHash('sha256').update(buf).digest('hex');
-let voiceWin = null, kokoro = { state: 'off', pct: 0, error: '' }, kokoroLib = null, kokoroJob = 0;
-const kokoroTell = () => send('kokoro', { status: { state: kokoro.state, pct: kokoro.pct, error: kokoro.error } });
+let voiceWin = null, kokoro = { state: 'off', pct: 0, error: '' }, kokoroLib = null, kokoroJob = 0, kokoroErrAt = 0;
+// worked: the voice has been ready on this Mac before, so lines wait for it rather than switching to the Mac voice
+const kokoroTell = () => send('kokoro', { status: { state: kokoro.state, pct: kokoro.pct, error: kokoro.error, worked: !!config.kokoroWorked } });
+function kokoroFailed(error) { kokoro = { state: 'error', pct: 0, error }; kokoroErrAt = Date.now(); kokoroTell(); }
 function kokoroFetchLib() { // resolves true when the three library files are on disk and genuine
   if (kokoroLib) return kokoroLib;
   kokoroLib = (async () => {
@@ -951,12 +955,12 @@ async function kokoroStart() { // get everything ready (downloads on the first r
     await kokoroFetchLib();
     voiceWin = new BrowserWindow({ show: false, width: 300, height: 200, skipTaskbar: true, webPreferences: { preload: path.join(__dirname, 'renderer', 'kokoro-preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     voiceWin.on('closed', () => { voiceWin = null; if (kokoro.state !== 'error') kokoro = { state: 'off', pct: 0, error: '' }; });
-    voiceWin.webContents.on('render-process-gone', () => { try { voiceWin.destroy(); } catch {} kokoro = { state: 'error', pct: 0, error: 'the voice engine stopped' }; kokoroTell(); });
+    voiceWin.webContents.on('render-process-gone', () => { try { voiceWin.destroy(); } catch {} voiceWin = null; kokoroFailed('the voice engine stopped'); logError('kokoro: the voice engine stopped'); });
     voiceWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     voiceWin.webContents.on('will-navigate', (e) => e.preventDefault());
     await voiceWin.loadURL('foxvoice://app/kokoro.html?warm=1');
   } catch (e) {
-    kokoro = { state: 'error', pct: 0, error: String((e && e.message) || e).slice(0, 200) }; kokoroTell();
+    kokoroFailed(String((e && e.message) || e).slice(0, 200));
     logError('kokoro start: ' + kokoro.error);
     try { if (voiceWin) voiceWin.destroy(); } catch {}
   }
@@ -967,19 +971,24 @@ ipcMain.on('kokoro-status', (e, s) => {
   if (!fromVoiceWin(e) || !s) return;
   if (s.state === 'idle') return;
   kokoro = { state: String(s.state), pct: Math.max(0, Math.min(100, Number(s.pct) || 0)), error: String(s.error || '').slice(0, 200) };
-  if (kokoro.state === 'error') logError('kokoro: ' + kokoro.error);
+  if (kokoro.state === 'error') { kokoroErrAt = Date.now(); logError('kokoro: ' + kokoro.error); }
+  if (kokoro.state === 'ready' && !config.kokoroWorked) { config.kokoroWorked = true; saveConfig(); }
   kokoroTell();
 });
 ipcMain.on('kokoro-part', (e, p) => { if (fromVoiceWin(e) && p) send('kokoro', { part: p }); });
 ipcMain.handle('kokoro-speak', (_e, text, voice, speed) => {
   if (config.kokoro === false) return { ok: false, error: 'off' };
-  if (kokoro.state !== 'ready' || !voiceWin || voiceWin.isDestroyed()) { if (kokoro.state !== 'error') kokoroStart(); return { ok: false, error: kokoro.state === 'error' ? kokoro.error : 'warming up', state: kokoro.state, pct: kokoro.pct }; }
+  if (kokoro.state !== 'ready' || !voiceWin || voiceWin.isDestroyed()) {
+    // stopped or failed (e.g. after the Mac slept): start it again, at most every 15 s, instead of staying on the Mac voice
+    if (kokoro.state === 'error' && Date.now() - kokoroErrAt > 15000) { try { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.destroy(); } catch {} voiceWin = null; kokoro = { state: 'off', pct: 0, error: '' }; }
+    if (kokoro.state !== 'error') kokoroStart();
+    return { ok: false, error: kokoro.state === 'error' ? kokoro.error : 'warming up', state: kokoro.state, pct: kokoro.pct }; }
   const id = ++kokoroJob;
   voiceWin.webContents.send('speak', { id, text: String(text).slice(0, 4000), voice: /^[ab][fm]_[a-z]+$/.test(voice) ? voice : 'am_michael', speed: Math.max(0.6, Math.min(1.4, Number(speed) || 1)) });
   return { ok: true, id };
 });
 ipcMain.on('kokoro-cancel', (_e, id) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send('cancel', Number(id)); });
-ipcMain.handle('kokoro-status', () => ({ state: kokoro.state, pct: kokoro.pct, error: kokoro.error, on: config.kokoro !== false, voice: config.kokoroVoice || 'am_michael', voices: KOKORO_VOICES }));
+ipcMain.handle('kokoro-status', () => ({ state: kokoro.state, pct: kokoro.pct, error: kokoro.error, worked: !!config.kokoroWorked, on: config.kokoro !== false, voice: config.kokoroVoice || 'am_michael', voices: KOKORO_VOICES }));
 
 ipcMain.handle('eleven-set-key', (_e, key) => setElevenKey(key));
 ipcMain.handle('eleven-voices', () => elevenVoices());
@@ -1014,8 +1023,8 @@ ipcMain.handle('save-text', async (_e, title, text) => {
 ipcMain.on('log-error', (_e, msg) => logError(new Error('renderer: ' + msg)));
 ipcMain.handle('desktop-icons', () => desktopIcons());
 ipcMain.on('set-height', (_e, h) => {
-  const next = Math.max(STRIP_HEIGHT, Math.min(5000, Math.round(Number(h) || STRIP_HEIGHT))); // placeWindow caps it at the screen height
-  if (next !== stripHeight) { stripHeight = next; placeWindow(); }
+  // kept for older renderers: the window now stays full height, so there is nothing to change
+  if (stripHeight !== 5000) { stripHeight = 5000; placeWindow(); }
 });
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
@@ -1186,7 +1195,7 @@ app.whenReady().then(() => {
   }
   try { protocol.handle('foxvoice', kokoroServe); } catch (e) { logError('foxvoice: ' + e.message); }
   createWindow();
-  setTimeout(() => kokoroStart(), 6000); // 🗣️ warm up the free voice once Timmy is on screen
+  setTimeout(() => kokoroStart(), 800); // 🗣️ warm up the free voice straight away, so his first words are in his own voice
   createTray();
   startWatchers();
   startReminders();

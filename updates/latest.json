@@ -1,6 +1,6 @@
 {
-  "version": "1.28.2",
-  "file": "fox-buddy-1.28.2.tar.gz",
-  "sha256": "174a8421ed1f78d8dbeae421d85e6d5ef14c3c7c0c44bac1230f47aed82e5b13",
-  "notes": "Dive matches Timmy's desktop size; carried Timmy is always the same fox; speech is never cut off mid-sentence (lines wait their turn); Timmy no longer gets stuck in his coffee chair or mid-snack; twins no longer cut each other off and Mimi gets her higher voice; Chili Pepper's visit ends a flight or dive; heist best time is remembered; voice picker never hangs"
+  "version": "1.28.3",
+  "file": "fox-buddy-1.28.3.tar.gz",
+  "sha256": "2f7e832729ef29e68a8a38747bafc01ee66c456bc4f89f6c8ec1a709e514ffbf",
+  "notes": "Timmy keeps your chosen voices after a restart (lines wait a moment for his own voice instead of switching to the Mac voice, and the voice restarts by itself if it stops); no more jumping or flicker when you carry Timmy or a big bubble appears"
 }

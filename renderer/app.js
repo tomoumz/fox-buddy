@@ -21,6 +21,7 @@
       return null; },
     copyText(t) { window.__copied = t; }, saveText: async () => true, logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => (window.__fakePrefs || { sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, getPrefsVoice: true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
     on(ch, fn) { (window.__foxHandlers = window.__foxHandlers || {})[ch] = fn; },
+    ...(window.__fakeKokoro ? { kokoroSpeak: (t, v, sp) => window.__fakeKokoro.speak(t, v, sp), kokoroCancel() {}, kokoroStatus: async () => window.__fakeKokoro.status() } : {}), // preview tests only
     getConfig: async () => (window.__fakeConfig || { foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
     chat: async () => ({ offline: true }),
@@ -42,13 +43,21 @@
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0, GROUND = 0;
-  function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    W = window.innerWidth; H = window.innerHeight; GROUND = H - 4;
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // The window always covers the screen's height; the canvas only covers the strip that has something drawn in it (the
+  // bottom of the screen, or all of it during a flight, disco, dive or carry), pinned to the bottom. Drawing still uses
+  // window coordinates: the transform moves them into the strip. Resizing the canvas is instant (resizing the window was
+  // not, and made Timmy and his bubbles jump for a frame).
+  let bandH = 420;
+  function sizeCanvas() {
+    const dpr = window.devicePixelRatio || 1, ch = Math.max(1, Math.min(H, Math.round(bandH)));
+    canvas.width = W * dpr; canvas.height = ch * dpr;
+    canvas.style.width = W + 'px'; canvas.style.height = ch + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, -(H - ch) * dpr);
     ctx.imageSmoothingEnabled = false;
+  }
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight; GROUND = H - 4;
+    sizeCanvas();
   }
   resize();
   window.addEventListener('resize', resize);
@@ -410,7 +419,13 @@
     let res = null;
     try { res = await api.kokoroSpeak(text, cast.voice, cast.speed); } catch {}
     if (turn !== c.turn) { if (res && res.ok) try { api.kokoroCancel(res.id); } catch {} finishBubble(b); return; }
-    if (!res || !res.ok) { c.turn--; return speakOther(who, text, b); } // still warming up, or switched off: never go silent
+    if (!res || !res.ok) {
+      c.turn--;
+      // it has worked on this Mac before and is only starting up: show the words now and say them in his own voice
+      // the moment it is ready, rather than switching to the Mac voice
+      if (kokoroWorked && res && res.error === 'warming up') { kwait.set(key, { who, text, b }); if (b) { b.wait = false; b.speaking = false; } return; }
+      return speakOther(who, text, b);                  // switched off or broken: never go silent
+    }
     c.k = kjobs[res.id] = { id: res.id, who, text, b, pitch: cast.pitch, next: 0, sources: [], played: 0, chan: c };
   }
   function kokoroPart(p) {
@@ -450,11 +465,18 @@
       if (!job.played) speakOther(job.who, job.text, job.b); else finishBubble(job.b);
     }
   }
-  let kokoroState = 'off', kokoroSince = 0, kokoroTold = false;
+  let kokoroState = 'off', kokoroSince = 0, kokoroTold = false, kokoroWorked = false;
+  const kwait = new Map(); // channel -> the line waiting for the voice to finish starting up
+  if (api.kokoroStatus) api.kokoroStatus().then((k) => { if (k && k.worked) kokoroWorked = true; }).catch(() => {});
   if (api.on) api.on('kokoro', (m) => {
     if (m && m.part) return kokoroPart(m.part);
     if (!m || !m.status) return;
-    const was = kokoroState; kokoroState = m.status.state;
+    const was = kokoroState; kokoroState = m.status.state; if (m.status.worked) kokoroWorked = true;
+    if (kokoroState === 'ready') { // lines that were waiting for the voice: said now, if they are still showing
+      for (const [, w] of kwait) if (w.b && [...bubbles.values()].includes(w.b)) kokoroPlay(w.who, w.text, w.b);
+      kwait.clear();
+    }
+    if (kokoroState === 'error') { for (const [, w] of kwait) if (w.b && [...bubbles.values()].includes(w.b)) speakOther(w.who, w.text, w.b); kwait.clear(); }
     if (kokoroState === 'loading' && was !== 'loading') kokoroSince = performance.now();
     // the very first time, the voice is a big download: tell them when it has arrived
     if (kokoroState === 'ready' && was === 'loading' && !kokoroTold && performance.now() - kokoroSince > 25000 && mode === 'awake') { kokoroTold = true; say('dad', 'My new voice just arrived! How do I sound? 🗣️', { life: 6 }); }
@@ -648,22 +670,15 @@
     return GROUND - (dad.kind === 'sleep' ? 50 : feltDad() ? FELT_H - 10 : DAD.h - 8) - j - (dad.lift || 0);
   }
   // Make Timmy's strip of screen taller while a big bubble is showing, so nothing gets cut off.
-  let wantH = 0, heightT = 0;
-  function fitWindow(dt) {
+  let heightT = 0;
+  function fitWindow(dt) { // the window stays full height (main.js); only the canvas strip grows and shrinks
     heightT -= dt;
-    let need = 300;
-    if (flight || disco || dive || diveWait || carry) need = 10000; // the whole screen is his sky (or his dance hall, or the sea)
-    for (const [, b] of bubbles) {
-      if (b.speaker.flying) continue;
-      const base = Math.round(H - speakerTop(b.speaker, true) + 14);
-      need = Math.max(need, base + (b.el.offsetHeight || 0) + 16);
-    }
-    if (chatOpen || keyOpen) need = Math.max(need, 340);
-    need = Math.ceil(need / 20) * 20;
-    if (need > H + 2 || (need < H - 2 && heightT <= 0)) {
-      if (need !== wantH) { wantH = need; api.setHeight(need); }
-      heightT = 1.5; // wait a moment before shrinking again
-    }
+    let need = 420;
+    // the whole screen is his sky (or his dance hall, or the sea, or wherever you carry him); balloons let go float up
+    if (flight || disco || dive || diveWait || carry || hugGlow > 0 || props.some((p) => p.type === 'balloon' && p.free) || particles.some((p) => p.y < H - 400)) need = H;
+    need = Math.min(H, need);
+    if (need >= bandH) heightT = 1.5;                       // wait a moment before shrinking again
+    if (need > bandH || (need < bandH && heightT <= 0)) { bandH = need; sizeCanvas(); }
   }
   function updateBubbles(dt) {
     for (const [who, b] of bubbles) {
@@ -2332,7 +2347,7 @@
     const line = (key, life = 3.5) => say('dad', pick(L.dive[key]), { life, force: true });
     poof(dad.x, GROUND - 40); sfx.boing();
     // grow the window to the whole screen first and build the sea once it has: built in the small window, it was scaled up and everything came out huge
-    api.setHeight(10000); wantH = 10000;
+    api.setHeight(10000);
     const t0 = performance.now(), want = Math.min((window.screen && window.screen.availHeight) || H, 2000) * 0.85;
     const go = () => {
       if (mode !== 'dive' || dive) { diveWait = 0; return; } // called off while the window was growing (fitWindow shrinks it again)
