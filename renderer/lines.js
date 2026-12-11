@@ -21,7 +21,7 @@ window.Lines = {
     "Psst. You're doing great, {you}.",
     "If you need me, I'll be guarding the dock. Very serious job.",
     "Remember to blink! Screens are sneaky.",
-    "I once got 999,990 points in Berry Catch. The last ten points haunt me.",
+    "I once splatted 99 carrots in a single mission. The hundredth one still haunts me.",
     "Hmm hm hmm... 🎵 (that's the bonus-level music)",
     "Bored? Click me. I've got games, ideas and terrible jokes.",
     "Bandana: tied. Grin: on. Let's go, {you}.",
@@ -202,11 +202,6 @@ window.Lines = {
   ],
 
   games: {
-    berriesIntro: "BERRY CATCH! Move your mouse, catch the berries, dodge the pinecones. 30 seconds. GO!",
-    berriesEnd: (s, hi, best) => best ? `NEW HIGH SCORE: ${s}! 🏆 You're a legend!` : `Score: ${s}. High score: ${hi}. Again?`,
-    fetchIntro: "Fetch! Click the ball to throw it. I'll get it. I ALWAYS get it.",
-    rpsIntro: "Rock, paper, scissors... pick one!",
-    chaseIntro: "CHASE! Move your mouse along the bottom of the screen. If I catch your pointer, I score. 20 seconds!",
     dance: "DANCE PARTY! 🎶",
     playMenu: "Yesss! What do you want to play?"
   },

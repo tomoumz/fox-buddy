@@ -50,7 +50,7 @@ const DEFAULT_CONFIG = {
 let win = null;
 let tray = null;
 let config = { ...DEFAULT_CONFIG };
-let state = { hiScore: 0, chatHistory: [], memories: [], lastMorning: '' };
+let state = { chatHistory: [], memories: [], lastMorning: '' };
 
 const userDir = () => app.getPath('userData');
 const configPath = () => path.join(userDir(), 'config.json');
@@ -130,10 +130,6 @@ function buildMenu() {
     {
       label: '🎮 Play with me', submenu: [
         { label: '✈️ Plane mission (carrot squadron!)', click: () => send('command', 'fly') },
-        { label: '🍓 Berry Catch (arcade)', click: () => send('command', 'game:berries') },
-        { label: '🎾 Fetch', click: () => send('command', 'game:fetch') },
-        { label: '✊ Rock · Paper · Scissors', click: () => send('command', 'game:rps') },
-        { label: '🏃 Chase', click: () => send('command', 'game:chase') },
         { label: '🪩 Disco night', click: () => send('command', 'game:dance') }
       ]
     },
@@ -390,14 +386,14 @@ const WEB_SEARCH = { type: 'web_search_20260209', name: 'web_search', max_uses: 
 const TOOLS = [
   {
     name: 'start_game',
-    description: 'Start one of the mini-games on screen with your friend. Use it when they ask to play or happily agree to a game.',
+    description: 'Start the 70s disco night on screen. Use it when your friend wants to dance, party or play something that is not the plane game (the plane mission against the flying carrots is fly_around).',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
         game: {
-          type: 'string', enum: ['berries', 'fetch', 'rps', 'chase', 'dance'],
-          description: 'berries = Berry Catch arcade game; fetch = they throw a ball and you fetch it; rps = rock paper scissors; chase = you chase their mouse pointer; dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves'
+          type: 'string', enum: ['dance'],
+          description: 'dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves'
         }
       },
       required: ['game'], additionalProperties: false
@@ -576,7 +572,7 @@ function runTools(content, actions) {
     else if (block.name === 'call_wife') { actions.push({ type: 'wife' }); out = 'She is hopping over right now with a kiss and a hug.'; }
     else if (block.name === 'call_twins') { actions.push({ type: 'twins' }); out = 'They are running over right now!'; }
     else if (block.name === 'eat_carrot') { actions.push({ type: 'eat' }); out = 'You are munching the carrot now.'; }
-    else if (block.name === 'start_game') { actions.push({ type: 'game', game: block.input.game }); out = `The ${block.input.game} game starts in a moment.`; }
+    else if (block.name === 'start_game') { actions.push({ type: 'game', game: block.input.game }); out = 'The disco night starts in a moment.'; }
     else if (block.name === 'set_my_name') { setName(block.input.name || ''); out = `Saved. Their name is ${config.yourName}.`; }
     else if (block.name === 'remember') {
       const fact = String(block.input.fact || '').slice(0, 200);
@@ -598,7 +594,7 @@ async function askClaude(client, history, userText, mode, simple) {
     const response = simple
       ? await client.messages.create({ ...params, tools: TOOLS.map(({ strict, ...t }) => t) })
       : await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
-    if (response.stop_reason === 'refusal') return { text: "Hmm, let's talk about something else. Wanna play Berry Catch? 🍓", actions };
+    if (response.stop_reason === 'refusal') return { text: "Hmm, let's talk about something else. Wanna fly a plane mission? ✈️", actions };
     const said = response.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ').trim();
     if (said) text = said;
     if (response.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: response.content }); continue; } // a long web search: let it carry on
@@ -891,10 +887,10 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ hiScore: state.hiScore, lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [] }));
+ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [] }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['hiScore', 'lastMorning', 'flightSave', 'flightScores']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['lastMorning', 'flightSave', 'flightScores']) if (k in patch) allowed[k] = patch[k];
   if (Array.isArray(allowed.flightScores)) allowed.flightScores = allowed.flightScores.slice(0, 10); // plane game: top 10 scores with dates
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
