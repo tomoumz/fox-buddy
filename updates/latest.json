@@ -1,6 +1,6 @@
 {
-  "version": "1.28.5",
-  "file": "fox-buddy-1.28.5.tar.gz",
-  "sha256": "8057b8c41a1b24c322bde8a35e7916b9b65f7c6d56c8820526fc025426e70914",
-  "notes": "Timmy is the same fox everywhere: the walking, carried, flying and diving pictures now match his pose sheet (goggles, boots, scarf). New Quiet mode setting: no talking or writing, while menus, replies, reminders and alerts still show. The diver's ears never go under the water's surface."
+  "version": "1.28.6",
+  "file": "fox-buddy-1.28.6.tar.gz",
+  "sha256": "1573020fea35db2d1a41045722f6576e4723d6f39ac1cad187a57a22ebafb92d",
+  "notes": "Timmy stands still with feet together, blinks and breathes; when carried he hangs from his collar with his whole tail, legs kicking"
 }

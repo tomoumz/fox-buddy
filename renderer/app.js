@@ -784,7 +784,10 @@
   // the body tips forward and down, and everything below the jacket hangs from the hip and swings on its own.
   const CARRY = { gx: 0.42, gy: 0.38, hipX: 0.52, hipY: 0.7, cut: 0.66, top: 0.73, lean: 0.4 };   // where the hand holds the picture, and where the legs hinge (shares of its size)
   // always drawn from his own standing picture (separately made hanging pictures looked like a different fox)
-  const carryGrip = () => (feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
+  // the new fox has his own hanging pictures (held by the jacket collar, legs and tail dangling whole): the grip in each, as shares of its size
+  const HANG = { 'timmy-hang-0': [0.362, 0.12], 'timmy-hang-1': [0.395, 0.113] };
+  const feltHang = () => feltDad() && !!felt.art['timmy-hang-0'];
+  const carryGrip = () => (feltHang() ? FELT_H / 300 * felt.art['timmy-hang-0'].height * (1 - HANG['timmy-hang-0'][1]) : feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
   const canCarry = () => !flight && !dive && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
   function startCarry(e) {
     carry = { held: true, mx: e.clientX, fromBottom: H - e.clientY, ang: 0, av: 0, vx: 0, vy: 0, top: 0, lastX: dad.x };
@@ -827,6 +830,23 @@
     const sway = c.ang + (c.held ? Math.sin(performance.now() / 260) * 0.03 : 0);
     if (dad.lift > 6) { const k = clamp(1 - dad.lift / 700, 0.25, 1); ctx.globalAlpha = 0.5 * k; shadow(dad.x, DAD.w * 0.7 * k, 0); ctx.globalAlpha = 1; }
     ctx.save(); ctx.translate(gx, gy);
+    if (feltHang()) {
+      const t = performance.now() / 1000;
+      if (Math.abs(c.leg || 0) > 0.18 || Math.abs(c.vy || 0) > 500) c.kick = 0.4;      // legs kick while he is swung about
+      else if (c.held && Math.random() < 0.004) c.kick = 0.5;                            // and now and then on their own
+      c.kick = Math.max(0, (c.kick || 0) - 1 / 60);
+      const name = c.kick > 0 && felt.art['timmy-hang-1'] ? 'timmy-hang-1' : 'timmy-hang-0';
+      const img = felt.art[name], s = FELT_H / 300, w = img.width * s, h = img.height * s, [ux, uy] = HANG[name];
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.scale(dad.dir < 0 ? -1 : 1, 1);
+      const d = dad.dir < 0 ? -1 : 1, k = clamp(dad.lift / 30, 0, 1);
+      ctx.rotate(sway * d * k + Math.sin(t * 1.7) * 0.02 * k);
+      if (k < 0.35 && felt.art['timmy-stand']) {                                         // still on the ground: just standing
+        const st = felt.art['timmy-stand'], sh = FELT_H, sw = sh * st.width / st.height;
+        ctx.drawImage(st, -sw / 2, carryGrip() - sh, sw, sh);
+      } else ctx.drawImage(img, -ux * w, -uy * h, w, h);
+      ctx.restore(); ctx.imageSmoothingEnabled = false; return;
+    }
     if (feltDad()) {
       const img = felt.walk[0], h = FELT_H, w = h * img.width / img.height, iw = img.width, ih = img.height;
       const k = clamp(dad.lift / 40, 0, 1);                              // on the ground he stands straight; lifted, he hangs
@@ -2946,11 +2966,21 @@
     if (dad.kind === 'walk' && felt.lastX != null) felt.phase = (felt.phase + Math.abs(dad.x - felt.lastX) / FELT_STRIDE * 12) % 12;
     else if (dad.kind !== 'walk') felt.phase = 0;
     felt.lastX = dad.x;
-    const img = felt.walk[Math.floor(felt.phase) % felt.walk.length];
+    // standing still: his own standing picture (feet together), breathing and blinking, not a frozen stride
+    const t = performance.now() / 1000, still = dad.kind !== 'walk' && felt.art['timmy-stand'];
+    if (still) {
+      if (!felt.blinkAt || t > felt.blinkAt + 0.6) felt.blinkAt = t + 2.2 + Math.random() * 3.5 - (Math.random() < 0.2 ? 2 : 0);
+    }
+    const blink = still && (dad.eyes === 'closed' || (t > felt.blinkAt && t < felt.blinkAt + 0.14)) && felt.art['timmy-blink'];
+    const img = blink ? felt.art['timmy-blink'] : still ? felt.art['timmy-stand'] : felt.walk[Math.floor(felt.phase) % felt.walk.length];
     const h = FELT_H, w = h * img.width / img.height;
-    const bob = dad.kind !== 'walk' && dad.breath ? 1 : 0; // breathing
+    const bob = !still && dad.kind !== 'walk' && dad.breath ? 1 : 0; // breathing
     const x = Math.round(dad.x - w / 2), y = Math.round(GROUND - h - dad.jump - dad.lift + 4 - bob);
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (still) { // a slow breath: the chest rises from the boots up, and a little sway of the whole body
+      const br = Math.sin(t * 2.1), fy = y + h;
+      ctx.translate(dad.x, fy); ctx.rotate(Math.sin(t * 0.55) * 0.012); ctx.scale(1 - br * 0.004, 1 + br * 0.012); ctx.translate(-dad.x, -fy);
+    }
     if (dad.dir < 0) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h); } else ctx.drawImage(img, x, y, w, h);
     ctx.restore(); ctx.imageSmoothingEnabled = false;
   }
