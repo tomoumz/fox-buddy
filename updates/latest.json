@@ -1,6 +1,6 @@
 {
-  "version": "1.28.4",
-  "file": "fox-buddy-1.28.4.tar.gz",
-  "sha256": "c3b18cc75d24f62b33b88fbbe1ae0b7cfd3ed520f1e3f3ce019c7d88b94ad023",
-  "notes": "Dive: Timmy stays fully underwater at the top of the sea instead of being cut in half by the surface"
+  "version": "1.28.5",
+  "file": "fox-buddy-1.28.5.tar.gz",
+  "sha256": "8057b8c41a1b24c322bde8a35e7916b9b65f7c6d56c8820526fc025426e70914",
+  "notes": "Timmy is the same fox everywhere: the walking, carried, flying and diving pictures now match his pose sheet (goggles, boots, scarf). New Quiet mode setting: no talking or writing, while menus, replies, reminders and alerts still show. The diver's ears never go under the water's surface."
 }

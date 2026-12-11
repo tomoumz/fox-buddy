@@ -25,7 +25,7 @@
   const ANIMALS = ['turtle', 'shark', 'manta', 'octopus', 'seahorse', 'puffer', 'jelly', 'crab', 'clownfish', 'tang', 'angel'];
   // where the regulator sits in each pose's picture (share of its width and height): the bubbles start there
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
-  const MOUTH_FELT = { swim: [0.9, 0.5], glide: [0.9, 0.58], wave: [0.64, 0.3], wow: [0.41, 0.31] }; // the same, on the felt pictures
+  const MOUTH_FELT = { swim: [0.92, 0.52], glide: [0.94, 0.56], wave: [0.66, 0.38], wow: [0.7, 0.4] }; // the same, on the felt pictures
   const KICK = [0, 3, 1, 2, 1, 3];               // the order of the four swim pictures in one kick cycle
 
   // ---------------------------------------------------------------- pictures
@@ -262,6 +262,10 @@
       const tuck = 1 - 0.1 * Math.sin(Math.PI * clamp((fox.turnT || 0) / 0.22, 0, 1)); // a small tuck as he turns round
       return { key: glide ? 'glide' : 'swim', name, h: h * tuck, sx: fox.face, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.3 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
     }
+    function foxTop() { // the highest point of his picture as drawn (turned and all), in sea coordinates
+      const p = foxPose(), im = pic(p.name), w = p.h * im.width / im.height, r = p.rot || 0;
+      return fox.y + fox.bob - (Math.abs(Math.sin(r)) * w + Math.abs(Math.cos(r)) * p.h) / 2;
+    }
     function mouthPos() { // where the regulator is, in sea coordinates, for the pose he is in
       const p = foxPose(), im = pic(p.name), w = p.h * im.width / im.height, m = (im.pixel ? MOUTH : MOUTH_FELT)[p.key];
       const lx = (m[0] - 0.5) * w * p.sx, ly = (m[1] - 0.5) * p.h, r = p.rot;
@@ -385,8 +389,9 @@
         fox.vx += (wx - fox.vx) * k; fox.vy += (wy - fox.vy) * k;
         fox.x += fox.vx * dt; fox.y += fox.vy * dt;
         fox.x = clamp(fox.x, 90 * u, WW - 90 * u);
-        // all of him stays under the water: higher up, the surface sheen cut him in half
-        const top = SURF + 115 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
+        // all of him, ears and all, stays under the water's shimmer (it hid the top of him), whatever pose he is in
+        const over = SURF + 56 * u - foxTop(); if (over > 0) { fox.y += over; fox.vy = Math.max(0, fox.vy); }
+        const top = SURF + 70 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
         // up to the boat and on board: when he is sent there, or when the pointer is held above the water beside it
         if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + 155 * u && !d.chal.carry && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
       } else { fox.vx = 0; fox.vy = 0; }

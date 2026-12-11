@@ -36,6 +36,7 @@ const DEFAULT_CONFIG = {
   elevenVoice: '',       // ElevenLabs voice id for Timmy (needs an ElevenLabs API key)
   elevenVoiceName: '',
   elevenOn: true,        // use the ElevenLabs voice when it's set up
+  quiet: false,          // 🤫 quiet mode: Timmy and the family don't talk or write anything on their own
   kokoro: true,          // 🗣️ free natural voices that run on this computer (Kokoro; one download of about 115 MB)
   kokoroVoice: '',       // Timmy's Kokoro voice (empty = Michael)
   kokoroVoiceWife: '',   // Chili Pepper's (empty = Heart)
@@ -150,7 +151,8 @@ function buildMenu() {
       label: '💬 Tell me about new messages', type: 'checkbox', checked: !!config.notifyMessages,
       click: (i) => { config.notifyMessages = i.checked; saveConfig(); if (i.checked) askAccessibility(); }
     },
-    { label: 'Sounds', type: 'checkbox', checked: !!config.sound, click: (i) => { config.sound = i.checked; saveConfig(); } }
+    { label: 'Sounds', type: 'checkbox', checked: !!config.sound, click: (i) => { config.sound = i.checked; saveConfig(); } },
+    { label: '🤫 Quiet mode (no talking or writing)', type: 'checkbox', checked: !!config.quiet, click: (i) => { config.quiet = i.checked; saveConfig(); } }
   ];
   if (app.isPackaged) {
     items.push({
@@ -1028,7 +1030,7 @@ ipcMain.on('set-height', (_e, h) => {
 });
 // Everything the ⚙️ Settings tab in Timmy's bubble can show and change.
 ipcMain.handle('get-prefs', () => ({
-  sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
+  quiet: !!config.quiet, sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   felt: config.felt !== false, feltReady: hasFelt(),
   kokoro: config.kokoro !== false, kokoroState: kokoro.state, kokoroPct: kokoro.pct, kokoroError: kokoro.error, kokoroVoice: config.kokoroVoice || 'am_michael', kokoroVoiceWife: config.kokoroVoiceWife || 'af_heart', kokoroVoiceKids: config.kokoroVoiceKids || 'af_bella',
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
@@ -1037,6 +1039,7 @@ ipcMain.handle('get-prefs', () => ({
 ipcMain.handle('pref-action', async (_e, action, arg) => {
   switch (action) {
     case 'toggle:sound': config.sound = !config.sound; saveConfig(); break;
+    case 'toggle:quiet': config.quiet = !config.quiet; saveConfig(); rebuildMenus(); break;
     case 'toggle:email': config.notifyEmail = !config.notifyEmail; saveConfig(); break;
     case 'toggle:messages': config.notifyMessages = !config.notifyMessages; saveConfig(); if (config.notifyMessages) askAccessibility(); break;
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;

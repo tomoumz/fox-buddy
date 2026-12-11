@@ -98,7 +98,7 @@
   // only on this Mac. Without it everything stays pixel art.
   const felt = { walk: [], plane: null, carrots: {}, sky: null, art: {}, geo: null, clouds: [], phase: 0, lastX: null };
   const FELT_H = 150;                          // felt Timmy's height on screen
-  const FELT_STRIDE = 386 * FELT_H / 929;      // ground one walk cycle covers, so his boots don't slide
+  const FELT_STRIDE = 184 * FELT_H / 300;      // ground one walk cycle covers, so his boots don't slide (measured on the walk pictures)
   const loadImg = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
   // The pack is only pictures, so the plane's measurements are read from them: its propeller and its wheel each
   // come as their own layer on the plane's canvas. The middle of the wheel's paint is the axle; the hub is the bare
@@ -346,7 +346,7 @@
     }
   }
   function speak(who, text, b) {
-    if (!voiceOn()) return;
+    if (!voiceOn() || cfg.quiet) return;
     const clean = String(text)
       .replace(/\p{Extended_Pictographic}|️|‍|[⏰✅✈️🗣️🎙️]/gu, '')
       .replace(/\*[^*]+\*/g, '')            // *happy tail wag* is acted, not read out
@@ -611,10 +611,16 @@
   // ---------- speech bubbles ----------
   const bubbleRoot = document.getElementById('bubbles');
   const bubbles = new Map(); // speaker -> {el, text, shown, t, life}
+  let lastUserAct = -1e9;     // when you last clicked or typed in Timmy's window (quiet mode still answers you)
+  window.addEventListener('mousedown', () => { lastUserAct = performance.now(); }, true);
+  window.addEventListener('keydown', () => { lastUserAct = performance.now(); }, true);
   const sayQueue = new Map(); // speaker -> the next plain line, said once the current one is finished
-  function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false, keep = false, cls = '' } = {}) {
+  function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false, keep = false, cls = '', important = false } = {}) {
     const speaker = who === 'dad' ? dad : who === 'wife' ? wife : kits[who];
     if (!speaker) return null;
+    // 🤫 quiet mode: nobody says or writes anything on their own. Menus you open, answers you asked for, reminders and
+    // the alerts you switched on still show (as text, without a voice).
+    if (cfg.quiet && !(menu || custom || chat || you || keep || important || (buttons && performance.now() - lastUserAct < 30000))) return null;
     // a twin right next to a talking Timmy would cover his bubble: send a heart instead (or, if you clicked her, let her talk)
     if (who !== 'dad' && who !== 'wife' && bubbles.get('dad') && Math.abs(speaker.x - dad.x) < 230) {
       if (!force || bubbles.get('dad').interactive || chatOpen) { burst('heart', speaker.x, GROUND - KIT.h, 1); return null; }
@@ -776,7 +782,7 @@
   let carry = null; // { held, mx, fromBottom, ang, av, vx, vy, top }
   // The felt look uses his own standing picture, so he is always the same fox: it is held at the back of the collar,
   // the body tips forward and down, and everything below the jacket hangs from the hip and swings on its own.
-  const CARRY = { gx: 0.40, gy: 0.36, hipX: 0.52, hipY: 0.625, lean: 0.4 };   // where the hand holds the picture, and where the legs hinge (shares of its size)
+  const CARRY = { gx: 0.42, gy: 0.38, hipX: 0.52, hipY: 0.7, cut: 0.66, top: 0.73, lean: 0.4 };   // where the hand holds the picture, and where the legs hinge (shares of its size)
   // always drawn from his own standing picture (separately made hanging pictures looked like a different fox)
   const carryGrip = () => (feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
   const canCarry = () => !flight && !dive && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
@@ -829,11 +835,11 @@
       const d = dad.dir < 0 ? -1 : 1, lean = CARRY.lean * k + sway * d;
       ctx.rotate(lean); ctx.translate(-CARRY.gx * w, -CARRY.gy * h);
       // legs, boots and tail: hinged at the hip, hanging nearly straight down whatever the body does
-      const cut = 0.6, hx = CARRY.hipX * w, hy = CARRY.hipY * h;
+      const cut = CARRY.cut, hx = CARRY.hipX * w, hy = CARRY.hipY * h;
       ctx.save(); ctx.translate(hx, hy); ctx.rotate(-lean * 0.8 * k + (c.leg || 0) * d); ctx.scale(1, 1 + 0.04 * k); ctx.translate(-hx, -hy);
       ctx.drawImage(img, 0, cut * ih, iw, ih * (1 - cut), 0, cut * h, w, h * (1 - cut)); ctx.restore();
       // head, jacket and arms on top
-      ctx.drawImage(img, 0, 0, iw, ih * 0.665, 0, 0, w, h * 0.665);
+      ctx.drawImage(img, 0, 0, iw, ih * CARRY.top, 0, 0, w, h * CARRY.top);
       ctx.restore(); ctx.imageSmoothingEnabled = false; return;
     }
     ctx.rotate(sway);
@@ -957,6 +963,7 @@
         ...(p.openAtLogin !== null ? [[`🚀 Open at login: ${onoff(p.openAtLogin)}`, toggle('toggle:login')]] : [])
       ] },
       voice: { label: `🗣️ Voice: ${voiceName}`, items: [
+        [`🤫 Quiet mode (no talking or writing): ${onoff(p.quiet)}`, async () => { await api.prefAction('toggle:quiet'); cfg.quiet = !p.quiet; if (cfg.quiet) { for (const [w, b] of [...bubbles]) if (!b.interactive) shut(w); sayQueue.clear(); try { speechSynthesis.cancel(); } catch {} } openMainMenu('settings'); }],
         [`🗣️ Talking out loud: ${onoff(p.voice !== false)}`, async () => { await api.prefAction('toggle:voice'); cfg.voice = !(p.voice !== false); if (cfg.voice) speak('dad', 'Yay, I can talk again!'); openMainMenu('settings'); }],
         ...(p.elevenKey
           ? [[`🎙️ ElevenLabs voice: ${p.elevenVoiceName || 'pick one'}`, () => pickElevenVoice(false)],
@@ -2604,6 +2611,7 @@
 
   // ---------- commands from the tray / right-click menu ----------
   api.on('command', (cmd) => {
+    lastUserAct = performance.now();                // you asked from the menu bar: in quiet mode he still answers
     if (cmd === 'chat') openChat();
     else if (cmd === 'hi') { if (mode === 'sleep' || mode === 'nap') wakeUp('back'); else { dad.vy = 240; say('dad', pick(L.keyword[0][1])); } }
     else if (cmd === 'wake') { manualSleepUntil = 0; stayUpUntil = isSleepTime() ? Date.now() + 60 * 60 * 1000 : 0; wakeUp(st.lastMorning === todayKey() ? 'back' : 'morning'); }
@@ -2642,7 +2650,7 @@
     scene++;
     dad.vy = 260; dad.star = 1.4; sfx.fanfare();
     burst('text', dad.x, GROUND - DAD.h - 10, 1, 'NEW!');
-    say('dad', `I've got an update! Version ${u.version}${u.notes ? ': ' + u.notes : ''} Update now? It takes a few seconds.`, { life: 120, buttons: [
+    say('dad', `I've got an update! Version ${u.version}${u.notes ? ': ' + u.notes : ''} Update now? It takes a few seconds.`, { life: 120, important: true, buttons: [
       ['⬆️ Update now', async () => {
         say('dad', 'Updating... brb! 🛠️', { life: 30 });
         const r = await api.installUpdate();
@@ -2669,7 +2677,7 @@
     scene++;
     dad.vy = 280; dad.star = 1.2; sfx.coin();
     burst('text', dad.x, GROUND - DAD.h - 10, 1, n.kind === 'email' ? 'MAIL!' : 'MSG!');
-    say('dad', text, { life: 25, buttons: [['Open ' + n.app, () => { api.openApp(n.app); shut('dad'); }], ['Later', () => shut('dad')]] });
+    say('dad', text, { life: 25, important: true, buttons: [['Open ' + n.app, () => { api.openApp(n.app); shut('dad'); }], ['Later', () => shut('dad')]] });
   });
   api.on('power', (ev) => {
     if (ev === 'suspend' || ev === 'lock') { if (mode !== 'sleep') goToSleep('nap'); }
