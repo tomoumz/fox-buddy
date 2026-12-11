@@ -354,17 +354,41 @@
   // ---------- 🗣️ Kokoro: free natural voices made on this computer ----------
   // Timmy has his own man's voice; Chili Pepper a warm woman's voice; the twins share a bright voice, played a little
   // higher (Mimi a touch higher than Sussie). While the voice engine is still warming up, the line uses the old voices.
-  const KOKORO_NAMES = { am_michael: 'Michael', am_fenrir: 'Fenrir', am_puck: 'Puck', bm_george: 'George', bm_fable: 'Fable', am_eric: 'Eric', am_liam: 'Liam', am_onyx: 'Onyx', am_echo: 'Echo', am_adam: 'Adam', bm_lewis: 'Lewis', bm_daniel: 'Daniel' };
-  const kokoroCast = (who) => who === 'dad' ? { voice: cfg.kokoroVoice || 'am_michael', speed: 1.05, pitch: 1.04 }
-    : who === 'wife' ? { voice: 'af_heart', speed: 1, pitch: 1.03 }
-    : { voice: 'af_bella', speed: 0.95, pitch: who === 'mimi' ? 1.24 : 1.17 };
+  const KOKORO_MEN = ['am_michael', 'am_fenrir', 'am_puck', 'bm_george', 'bm_fable', 'am_eric', 'am_liam', 'am_onyx', 'am_echo', 'am_adam', 'bm_lewis', 'bm_daniel'];
+  const KOKORO_WOMEN = ['af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'af_nova', 'af_sky', 'af_aoede', 'af_kore', 'af_jessica', 'af_river', 'af_alloy', 'bf_emma', 'bf_isabella', 'bf_alice', 'bf_lily'];
+  const kokoroName = (v) => { const n = String(v || '').slice(3); return n ? n[0].toUpperCase() + n.slice(1) : '?'; };
+  const kokoroDefault = { dad: 'am_michael', wife: 'af_heart', kids: 'af_bella' };
+  const kokoroKey = { dad: 'kokoroVoice', wife: 'kokoroVoiceWife', kids: 'kokoroVoiceKids' };
+  const kokoroCast = (who, voice) => who === 'dad' ? { voice: voice || cfg.kokoroVoice || kokoroDefault.dad, speed: 1.05, pitch: 1.04 }
+    : who === 'wife' ? { voice: voice || cfg.kokoroVoiceWife || kokoroDefault.wife, speed: 1, pitch: 1.03 }
+    : { voice: voice || cfg.kokoroVoiceKids || kokoroDefault.kids, speed: 0.95, pitch: who === 'mimi' ? 1.24 : 1.17 };
   let kctx = null; const kjobs = {};
   function kokoroStop(job) {
     if (!job) return;
     delete kjobs[job.id];
-    try { api.kokoroCancel(job.id); } catch {}
+    if (!job.local) try { api.kokoroCancel(job.id); } catch {}
     for (const s of job.sources) { try { s.onended = null; s.stop(); } catch {} }
     job.sources.length = 0;
+    if (job.resolve) job.resolve(null);
+  }
+  // make a line without playing it (the voice picker keeps one sample of every voice ready, so a tap plays at once)
+  async function kokoroFetch(text, voice, speed) {
+    let res = null;
+    try { res = await api.kokoroSpeak(text, voice, speed); } catch {}
+    if (!res || !res.ok) return null;
+    return new Promise((resolve) => { kjobs[res.id] = { id: res.id, store: [], sources: [], resolve }; });
+  }
+  let ksampleN = 0;
+  function kokoroPlaySample(who, sample) { // sample: { parts: [Float32Array], rate }
+    const key = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'kids';
+    const c = chan[key] = chan[key] || { turn: 0, audio: null };
+    c.turn++;
+    if (c.audio) { try { c.audio.pause(); } catch {} c.audio = null; }
+    kokoroStop(c.k);
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
+    const job = c.k = { id: 'sample' + (++ksampleN), who, text: '', b: null, pitch: kokoroCast(who).pitch, next: 0, sources: [], played: 0, local: true };
+    kjobs[job.id] = job;
+    sample.parts.forEach((pcm, i) => kokoroPart({ id: job.id, audio: pcm, rate: sample.rate, last: i === sample.parts.length - 1 }));
   }
   async function kokoroPlay(who, text, b) {
     holdBubble(b);
@@ -384,6 +408,12 @@
   function kokoroPart(p) {
     const job = kjobs[p.id];
     if (!job) return;                                      // an older line that was cut off
+    if (job.store) {
+      if (p.error || !p.audio) { delete kjobs[job.id]; return job.resolve(null); }
+      job.store.push(new Float32Array(p.audio)); job.rate = p.rate || 24000;
+      if (p.last) { delete kjobs[job.id]; job.resolve({ parts: job.store, rate: job.rate }); }
+      return;
+    }
     if (p.error || !p.audio) {
       delete kjobs[job.id];
       try { api.logError && api.logError('kokoro speak: ' + p.error); } catch {}
@@ -420,10 +450,70 @@
     // the very first time, the voice is a big download: tell them when it has arrived
     if (kokoroState === 'ready' && was === 'loading' && !kokoroTold && performance.now() - kokoroSince > 25000 && mode === 'awake') { kokoroTold = true; say('dad', 'My new voice just arrived! How do I sound? 🗣️', { life: 6 }); }
   });
-  async function nextKokoroVoice() {
-    await api.prefAction('cycle:kokoro-voice');
-    const p = await api.getPrefs(); cfg.kokoroVoice = p.kokoroVoice;
-    say('dad', `Hi! This is my ${KOKORO_NAMES[p.kokoroVoice] || 'new'} voice. Do you like it? Tap again for another one.`, { life: 6 });
+  // 🎧 The voice picker: every voice on one page, for Timmy, Chili Pepper and the twins. A sample of each voice is made
+  // in the background as soon as the page opens, so tapping a name plays it straight away, and the tap also chooses it.
+  const ksamples = {};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let kpick = 0;
+  async function pickKokoroVoice(who = 'dad') {
+    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
+    scene++;
+    const turn = ++kpick;
+    if (cfg.kokoro === false) { await api.prefAction('toggle:kokoro'); cfg.kokoro = true; }
+    const twins = twinNames();
+    const voices = who === 'dad' ? KOKORO_MEN : KOKORO_WOMEN;
+    const text = who === 'kids' ? `Hi Daddy! Let's play!` : who === 'wife' ? `Hi my love! It's me, ${wifeName()}.` : `Hi! I'm ${cfg.foxName}. Do you like my voice?`;
+    const cast = (v) => kokoroCast(who === 'kids' ? 'sussie' : who, v);
+    const id = (v) => `${who}|${v}|${text}`;
+    const current = () => cfg[kokoroKey[who]] || kokoroDefault[who];
+    let want = '', list = null, note = null;
+    const paint = () => {
+      if (!list) return;
+      list.querySelectorAll('button[data-v]').forEach((x) => {
+        const v = x.dataset.v;
+        x.classList.toggle('picked', v === current());
+        x.textContent = `${ksamples[id(v)] ? (v === current() ? '✅' : '▶') : '⏳'} ${kokoroName(v)}`;
+        x.title = v[0] === 'b' ? 'British' : 'American';
+      });
+    };
+    const choose = async (v) => {
+      cfg[kokoroKey[who]] = v; cfg.voice = true; want = v; paint();
+      api.prefAction('set-kokoro-voice', { who, voice: v });
+      if (ksamples[id(v)]) { want = ''; kokoroPlaySample(who === 'kids' ? 'sussie' : who, ksamples[id(v)]); }
+    };
+    say('dad', 'Tap a name to hear it. The one you tap is chosen 🎧', { menu: true, keep: true, life: 600, custom: (el) => {
+      const tabs = document.createElement('div'); tabs.className = 'btns';
+      for (const [w, label] of [['dad', `🦊 ${cfg.foxName}`], ['wife', `🐰 ${wifeName()}`], ['kids', `👧 ${twins[0]} & ${twins[1]}`]]) {
+        const t = btn(label, () => pickKokoroVoice(w)); if (w === who) t.classList.add('picked'); tabs.appendChild(t);
+      }
+      el.appendChild(tabs);
+      note = document.createElement('div'); note.className = 'you'; note.style.display = 'none'; el.appendChild(note);
+      list = document.createElement('div'); list.className = 'btns voicegrid';
+      for (const v of voices) { const x = btn('', () => choose(v)); x.dataset.v = v; list.appendChild(x); }
+      el.appendChild(list);
+      const row = document.createElement('div'); row.className = 'btns';
+      row.appendChild(btn('← Back', () => { kpick++; openMainMenu('settings'); }));
+      row.appendChild(btn('✅ Done', () => { kpick++; shut('dad'); say('dad', 'Lovely! These are our voices now 🗣️', { life: 4 }); }));
+      el.appendChild(row);
+      paint();
+    } });
+    // make the samples: the one just tapped first, then the chosen one, then the rest
+    while (turn === kpick && list && list.isConnected) {
+      const order = [want, current(), ...voices].filter((v) => v && !ksamples[id(v)]);
+      if (!order.length) { if (note) note.style.display = 'none'; await sleep(300); continue; }
+      const v = order[0], c = cast(v);
+      const got = await kokoroFetch(text, c.voice, c.speed);
+      if (turn !== kpick) break;
+      if (!got) { // the voice engine is still getting ready (the first time it is a big download)
+        const st = await api.kokoroStatus();
+        if (note) { note.style.display = ''; note.textContent = st.state === 'error' ? `The free voices aren't working: ${st.error || 'unknown problem'}` : `Getting the voices ready… ${st.pct ? st.pct + '%' : ''}`; }
+        if (st.state === 'error') break;
+        await sleep(1500); continue;
+      }
+      if (note) note.style.display = 'none';
+      ksamples[id(v)] = got; paint();
+      if (want === v) { want = ''; kokoroPlaySample(who === 'kids' ? 'sussie' : who, got); }
+    }
   }
   function macSpeak(who, clean, b) {
     if (cfg.voice === false || !window.speechSynthesis || !voices.length) { finishBubble(b); return; }
@@ -760,7 +850,7 @@
              ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
           : [['🎙️ Set up ElevenLabs voice', () => openKeyPrompt('eleven')]]),
         [`🆓 Free natural voices: ${p.kokoro === false ? 'off' : p.kokoroState === 'ready' ? 'on' : p.kokoroState === 'loading' ? `getting ready… ${p.kokoroPct || 0}%` : p.kokoroState === 'error' ? 'not working' : 'on'}`, async () => { await api.prefAction('toggle:kokoro'); cfg.kokoro = p.kokoro === false; openMainMenu('settings'); }],
-        ...(p.kokoro !== false ? [[`🦊 Timmy's free voice: ${KOKORO_NAMES[p.kokoroVoice] || 'Michael'} (tap for the next)`, () => nextKokoroVoice()]] : []),
+        ...(p.kokoro !== false ? [[`🎧 Pick the voices: ${kokoroName(p.kokoroVoice)}, ${kokoroName(p.kokoroVoiceWife)}, ${kokoroName(p.kokoroVoiceKids)}`, () => pickKokoroVoice('dad')]] : []),
         ['🖥️ Try another Mac voice', () => nextVoice()]
       ] },
       family: { label: '🎵 Music, family & look', items: [

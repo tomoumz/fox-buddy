@@ -38,6 +38,8 @@ const DEFAULT_CONFIG = {
   elevenOn: true,        // use the ElevenLabs voice when it's set up
   kokoro: true,          // 🗣️ free natural voices that run on this computer (Kokoro; one download of about 115 MB)
   kokoroVoice: '',       // Timmy's Kokoro voice (empty = Michael)
+  kokoroVoiceWife: '',   // Chili Pepper's (empty = Heart)
+  kokoroVoiceKids: '',   // the twins' (empty = Bella)
   elevenVoiceKids: '', elevenVoiceKidsName: '',   // the twins' ElevenLabs voice (empty = Mac voice)
   elevenVoiceWife: '', elevenVoiceWifeName: '',   // Chili Pepper's ElevenLabs voice (empty = Mac voice)
   elevenModel: 'eleven_v3', // v3 keeps a designed voice's accent best; 'eleven_multilingual_v2' or 'eleven_flash_v2_5' are cheaper/faster
@@ -1018,7 +1020,7 @@ ipcMain.on('set-height', (_e, h) => {
 ipcMain.handle('get-prefs', () => ({
   sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   felt: config.felt !== false, feltReady: hasFelt(),
-  kokoro: config.kokoro !== false, kokoroState: kokoro.state, kokoroPct: kokoro.pct, kokoroError: kokoro.error, kokoroVoice: config.kokoroVoice || 'am_michael',
+  kokoro: config.kokoro !== false, kokoroState: kokoro.state, kokoroPct: kokoro.pct, kokoroError: kokoro.error, kokoroVoice: config.kokoroVoice || 'am_michael', kokoroVoiceWife: config.kokoroVoiceWife || 'af_heart', kokoroVoiceKids: config.kokoroVoiceKids || 'af_bella',
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, battleMusic: config.battleMusic && fs.existsSync(config.battleMusic) ? path.basename(config.battleMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
@@ -1030,6 +1032,10 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;
     case 'toggle:eleven': config.elevenOn = config.elevenOn === false; saveConfig(); break;
     case 'toggle:kokoro': config.kokoro = config.kokoro === false; saveConfig(); if (config.kokoro) kokoroStart(); else kokoroStop(); break;
+    case 'set-kokoro-voice': { // from the voice picker: { who: 'dad' | 'wife' | 'kids', voice }
+      const key = arg && arg.who === 'wife' ? 'kokoroVoiceWife' : arg && arg.who === 'kids' ? 'kokoroVoiceKids' : 'kokoroVoice';
+      if (arg && /^[ab][fm]_[a-z]+$/.test(String(arg.voice))) { config[key] = String(arg.voice); saveConfig(); }
+      break; }
     case 'cycle:kokoro-voice': { const i = KOKORO_VOICES.indexOf(config.kokoroVoice || 'am_michael'); config.kokoroVoice = KOKORO_VOICES[(i + 1) % KOKORO_VOICES.length]; saveConfig(); break; }
     case 'cycle:eleven-model': { const i = ELEVEN_MODELS.indexOf(config.elevenModel); config.elevenModel = ELEVEN_MODELS[(i + 1) % ELEVEN_MODELS.length]; saveConfig(); break; }
     case 'remove-eleven': removeElevenKey(); break;
