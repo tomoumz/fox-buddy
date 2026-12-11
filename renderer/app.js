@@ -231,6 +231,8 @@
     blip: (kid) => tone(kid ? rand(900, 1200) : rand(420, 620), 0.03, { vol: 0.02 }),
     coin: () => { tone(988, 0.07); tone(1319, 0.25, { when: 0.07 }); },
     jump: () => tone(280, 0.16, { slide: 760 }),
+    hop: () => tone(330, 0.07, { slide: 560, vol: 0.03 }),
+    thud: () => tone(140, 0.12, { type: 'triangle', slide: 70, vol: 0.05 }),
     hurt: () => tone(220, 0.25, { type: 'sawtooth', slide: 70, vol: 0.03 }),
     fanfare: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.14, { when: i * 0.11 })),
     lullaby: () => [784, 659, 784, 659, 698, 587, 523].forEach((f, i) => tone(f, 0.35, { when: i * 0.38, type: 'triangle', vol: 0.05 })),
@@ -253,6 +255,8 @@
     blip: (kid) => mallet(pick(PENTA) * (kid ? 2 : 1), 0.07, { vol: kid ? 0.024 : 0.03 }),
     coin: () => { chime(1319, 0.3); chime(1760, 0.6, { when: 0.09 }); },
     jump: () => hum(300, 0.18, { slide: 640, vol: 0.08 }),
+    hop: () => { hum(250, 0.1, { slide: 400, vol: 0.07 }); puff(0.05, { freq: 900, vol: 0.03, type: 'lowpass' }); },
+    thud: () => { hum(150, 0.16, { slide: 80, vol: 0.1, type: 'triangle' }); puff(0.1, { freq: 300, vol: 0.07, type: 'lowpass' }); },
     hurt: () => { hum(260, 0.3, { slide: 110, vol: 0.1, type: 'triangle' }); puff(0.18, { freq: 400, vol: 0.08, type: 'lowpass' }); },
     fanfare: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => chime(f, 0.5, { when: i * 0.12 })),
     lullaby: () => [784, 659, 784, 659, 698, 587, 523].forEach((f, i) => chime(f, 1.1, { when: i * 0.4, vol: 0.08 })),
@@ -623,7 +627,7 @@
   function speakerTop(s = dad, steady = false) {
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
     if (s === dad && dad.inPlane && flight) return GROUND - flight.plane.alt - planeH() + 8; // over his head in the cockpit
-    if (s === dad && dive && dive.phase !== 'drain' && (dive.phase !== 'enter' || dive.foxScreen()[1] > 60)) return Math.max(70, dive.foxScreen()[1] - 96 * dive.u); // over the diver
+    if (s === dad && dive) return Math.max(70, dive.foxScreen()[1] - (dive.phase === 'swim' ? 96 : 150) * dive.u); // over the diver, or over his head in the boat
     if (s === wife) return GROUND - ((feltReady() && felt.art['bunny-side'] ? FELT_BUN_H : BUN.h) - 6) - j;
     if (s !== dad) return GROUND - ((s.ride ? RIDE.h : feltReady() && felt.art['kit-sussie-side'] ? FELT_KID_H + 6 : KIT.h) - 6) - j;
     return GROUND - (dad.kind === 'sleep' ? 50 : feltDad() ? FELT_H - 10 : DAD.h - 8) - j - (dad.lift || 0);
@@ -633,7 +637,7 @@
   function fitWindow(dt) {
     heightT -= dt;
     let need = 300;
-    if (flight || disco || dive) need = 10000; // the whole screen is his sky (or his dance hall, or the sea)
+    if (flight || disco || dive || carry) need = 10000; // the whole screen is his sky (or his dance hall, or the sea)
     for (const [, b] of bubbles) {
       if (b.speaker.flying) continue;
       const base = Math.round(H - speakerTop(b.speaker, true) + 14);
@@ -727,6 +731,89 @@
   let pointerGoal = null;
   let ignoring = true;
   let drag = null;
+  // Picked up by the scruff of his jacket: he goes wherever the pointer goes, anywhere on the screen, hanging from the
+  // grip and swinging as he is moved. Let go and he drops back to the dock.
+  let carry = null; // { held, mx, fromBottom, ang, av, vx, vy, top }
+  // The felt look uses his own standing picture, so he is always the same fox: it is held at the back of the collar,
+  // the body tips forward and down, and everything below the jacket hangs from the hip and swings on its own.
+  const CARRY = { gx: 0.40, gy: 0.36, hipX: 0.52, hipY: 0.625, lean: 0.4 };   // where the hand holds the picture, and where the legs hinge (shares of its size)
+  const carryArt = () => (feltDad() && felt.art['timmy-carry']) || null;      // his own hanging pictures, when the pack has them
+  const CARRY_H = 1.22;                                                       // hanging, legs down, he is longer than standing
+  const carryGrip = () => (carryArt() ? FELT_H * CARRY_H * 0.97 : feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
+  const canCarry = () => !flight && !dive && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
+  function startCarry(e) {
+    carry = { held: true, mx: e.clientX, fromBottom: H - e.clientY, ang: 0, av: 0, vx: 0, vy: 0, top: 0, lastX: dad.x };
+    dad.target = null; dad.kind = 'stand'; dad.eyes = 'open'; dad.jump = 0; dad.vy = 0; scene++;
+    sfx.hop();
+    say('dad', pick(['Whoa! Hey! Mind the jacket! 🧥', 'Wheee, I can fly! Higher!', 'Up we go! Hold tight!', "Careful! That's my good jacket! 🧥"]), { life: 3 });
+  }
+  function updateCarry(dt) {
+    const c = carry; if (!c) return;
+    if (!canCarry() && c.held) c.held = false;
+    const px = dad.x;
+    if (c.held) {
+      const tx = clamp(c.mx, 30, W - 30), tl = Math.max(0, c.fromBottom - 4 - carryGrip());
+      const k = Math.min(1, dt * 22);
+      dad.x += (tx - dad.x) * k; c.vy = ((tl - dad.lift) * k) / Math.max(dt, 0.001); dad.lift += (tl - dad.lift) * k;
+      c.vx = (dad.x - px) / Math.max(dt, 0.001);
+      c.top = Math.max(c.top, dad.lift);
+      // a weight on a string: he trails behind the hand, and swings on when it stops
+      const goal = clamp(-c.vx * 0.0011, -0.85, 0.85);
+      c.av += ((goal - c.ang) * 75 - c.av * 5.5) * dt; c.ang += c.av * dt;
+      c.lv = (c.lv || 0) + ((clamp(-c.vx * 0.0014, -0.8, 0.8) - (c.leg || 0)) * 38 - (c.lv || 0) * 3.6) * dt; c.leg = (c.leg || 0) + c.lv * dt;
+      if (Math.abs(c.vx) > 60) dad.dir = c.vx > 0 ? 1 : -1;
+    } else {
+      c.vy -= 1700 * dt; dad.lift += c.vy * dt;
+      c.vx *= Math.pow(0.35, dt); dad.x = clamp(dad.x + c.vx * dt, 30, W - 30);
+      c.av += (-c.ang * 40 - c.av * 6) * dt; c.ang += c.av * dt;
+      c.lv = (c.lv || 0) + (-(c.leg || 0) * 38 - (c.lv || 0) * 3.6) * dt; c.leg = (c.leg || 0) + c.lv * dt;
+      if (dad.lift <= 0) {
+        const high = c.top > 140;
+        dad.lift = 0; carry = null; dad.eyes = 'open';
+        if (high) { sfx.thud(); poof(dad.x, GROUND - 12); dad.vy = 150; dad.jump = 0.01; } else sfx.jump();
+        say('dad', pick(high ? ['Oof! Nailed the landing. 🦊', 'Phew! What a view from up there!', 'Again! Again! Higher this time!'] : ['Wheee!', 'Again! That was fun!', 'Nice new spot. I like it here.']), { life: 3 });
+        refreshIgnore();
+      }
+    }
+  }
+  // drawn hanging from the grip: the picture turns about the hand, stretched a little by his own weight
+  function drawCarried() {
+    const c = carry, gy = GROUND - dad.lift - carryGrip(), gx = dad.x;
+    const sway = c.ang + (c.held ? Math.sin(performance.now() / 260) * 0.03 : 0);
+    if (dad.lift > 6) { const k = clamp(1 - dad.lift / 700, 0.25, 1); ctx.globalAlpha = 0.5 * k; shadow(dad.x, DAD.w * 0.7 * k, 0); ctx.globalAlpha = 1; }
+    ctx.save(); ctx.translate(gx, gy);
+    if (carryArt()) { // the peak of the jacket, where the hand holds it, is the pivot
+      const fast = Math.abs(c.vx) > 520 && felt.art['timmy-carry-swing'];  // swung along quickly, his legs trail behind
+      c.swing = (c.swing || 0) + ((fast ? 1 : 0) - (c.swing || 0)) * 0.2;
+      const useSwing = c.swing > 0.5, art = useSwing ? felt.art['timmy-carry-swing'] : carryArt();
+      const h = FELT_H * CARRY_H * (useSwing ? 0.93 : 1), w = h * art.width / art.height, ax = useSwing ? 0.59 : 0.32;
+      ctx.rotate(sway * (useSwing ? 0.35 : 1));
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      if (dad.dir < 0) ctx.scale(-1, 1);
+      ctx.drawImage(art, -w * ax, -h * 0.015, w, h);
+      ctx.restore(); ctx.imageSmoothingEnabled = false; return;
+    }
+    if (feltDad()) {
+      const img = felt.walk[0], h = FELT_H, w = h * img.width / img.height, iw = img.width, ih = img.height;
+      const k = clamp(dad.lift / 40, 0, 1);                              // on the ground he stands straight; lifted, he hangs
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.scale(dad.dir < 0 ? -1 : 1, 1);
+      const d = dad.dir < 0 ? -1 : 1, lean = CARRY.lean * k + sway * d;
+      ctx.rotate(lean); ctx.translate(-CARRY.gx * w, -CARRY.gy * h);
+      // legs, boots and tail: hinged at the hip, hanging nearly straight down whatever the body does
+      const cut = 0.6, hx = CARRY.hipX * w, hy = CARRY.hipY * h;
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(-lean * 0.8 * k + (c.leg || 0) * d); ctx.scale(1, 1 + 0.04 * k); ctx.translate(-hx, -hy);
+      ctx.drawImage(img, 0, cut * ih, iw, ih * (1 - cut), 0, cut * h, w, h * (1 - cut)); ctx.restore();
+      // head, jacket and arms on top
+      ctx.drawImage(img, 0, 0, iw, ih * 0.665, 0, 0, w, h * 0.665);
+      ctx.restore(); ctx.imageSmoothingEnabled = false; return;
+    }
+    ctx.rotate(sway);
+    // pixel look: his standing picture, tipped forward and down from the collar, pulled long by his weight
+    ctx.rotate(dad.dir * 0.42); ctx.scale(0.95, 1.07); ctx.translate(-gx - dad.dir * 6, -gy);
+    blit(dadOff, dadG, drawDad, dad, dad.x, DAD.w, DAD.h, dad.lift, dad.dir);
+    ctx.restore();
+  }
   const chatBox = document.getElementById('chat');
   const chatInput = document.getElementById('chatInput');
 
@@ -749,7 +836,7 @@
     return !!(el && el.closest && el.closest('.bubble, #chat'));
   }
   function refreshIgnore() {
-    const want = !(keyOpen || drag || dive || (flight && flight.phase === 'battle') || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
+    const want = !(keyOpen || drag || carry || dive || (flight && flight.phase === 'battle') || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
     if (want !== ignoring) { ignoring = want; api.setIgnoreMouse(want); document.body.style.cursor = want ? '' : 'pointer'; }
   }
 
@@ -757,8 +844,9 @@
     if (Math.abs(e.clientX - mouse.x) > 3 || Math.abs(e.clientY - mouse.y) > 3) mouse.stillSince = performance.now();
     mouse = { x: e.clientX, y: e.clientY, inside: true, stillSince: mouse.stillSince };
     if (drag) {
-      if (Math.abs(e.clientX - drag.sx) > 4) drag.moved = true;
-      if (drag.moved) { dad.x = clamp(e.clientX, 40, W - 40); dad.jump = 18; dad.eyes = 'happy'; dad.target = null; }
+      if (Math.abs(e.clientX - drag.sx) > 4 || Math.abs(e.clientY - drag.sy) > 4) drag.moved = true;
+      if (drag.moved && (carry || canCarry())) { if (!carry) startCarry(e); carry.held = true; carry.mx = e.clientX; carry.fromBottom = H - e.clientY; }
+      else if (drag.moved) { dad.x = clamp(e.clientX, 40, W - 40); dad.jump = 18; dad.eyes = 'happy'; dad.target = null; }
     }
     refreshIgnore();
   });
@@ -770,7 +858,7 @@
     if (dive) { dive.click(e.clientX, e.clientY); return; }
     if (flight && flight.phase === 'battle') { if (!flight.paused && !flight.panel) { flight.firing = true; flight.fireT = 0; } return; }
     const hit = hitAt(e.clientX, e.clientY);
-    if (hit === 'dad' && !flight) drag = { sx: e.clientX, moved: false };
+    if (hit === 'dad' && !flight) drag = { sx: e.clientX, sy: e.clientY, moved: false };
     else if (hit === 'balloon') { const i = balloonAt(e.clientX, e.clientY); if (i >= 0) popBalloon(i); }
     else if (hit && hit.twin !== undefined) pokeKit(hit);
     else if (hit === 'wife') { wife.blush = 1.5; sfx.kiss(); burst('heart', wife.x, GROUND - BUN.h, 3); say('wife', pick(L.wife.poke)); }
@@ -779,7 +867,8 @@
     if (flight) flight.firing = false;
     if (!drag) return;
     const d = drag; drag = null;
-    if (d.moved) { dad.eyes = 'open'; say('dad', pick(['Wheee!', 'Again! That was fun!', 'Nice new spot. I like it here.'])); sfx.jump(); }
+    if (carry) { carry.held = false; carry.vy = clamp(carry.vy, -900, 900); carry.vx = clamp(carry.vx, -900, 900); }
+    else if (d.moved) { dad.eyes = 'open'; say('dad', pick(['Wheee!', 'Again! That was fun!', 'Nice new spot. I like it here.'])); sfx.jump(); }
     else {
       const t = performance.now();
       if (t - lastDadClick < 350) { openChat(); lastDadClick = 0; }
@@ -787,7 +876,7 @@
     }
     refreshIgnore();
   });
-  window.addEventListener('contextmenu', (e) => { e.preventDefault(); api.contextMenu(); });
+  window.addEventListener('contextmenu', (e) => { e.preventDefault(); if (dive) return dive.photo(); api.contextMenu(); });
 
   function pokeDad() {
     if (mode === 'sleep') {
@@ -1761,11 +1850,22 @@
     const body = pl.pilot ? felt.plane : felt.art['plane-empty'];
     const w = FELT_PLANE_W, h = w * felt.plane.height / felt.plane.width, bh = w * body.height / body.width, mid = h * 0.47;
     const g = felt.geo || planeGeo({}), prop = felt.art['plane-prop'], wheel = felt.art['plane-wheel'];
-    const face = Math.abs(pl.face) < 0.1 ? (pl.face < 0 ? -0.1 : 0.1) : pl.face; // mid-turn it is seen almost edge on
+    // A turn is not the flat picture squeezed thin (that looks like paper). The plane banks into it: it swings towards
+    // you, a little bigger and nose up, and is never drawn thinner than a third. With turn pictures in the art pack
+    // (plane-34 and plane-front: the same plane seen three-quarter on and head on) those are shown on the way round.
+    const sgn = pl.face < 0 ? -1 : 1, af = Math.abs(pl.face), turn = pl.pilot ? clamp(1 - af, 0, 1) : 0;
+    const p34 = pl.pilot && felt.art['plane-34'], pfront = pl.pilot && felt.art['plane-front'];
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.translate(pl.x + shakeX, GROUND - pl.alt - planeBob(pl));
-    ctx.scale(face, 1);
-    ctx.translate(0, -mid); ctx.rotate(-pl.tilt); ctx.translate(0, mid); // it pitches around the middle of its body
+    ctx.translate(pl.x + shakeX, GROUND - pl.alt - planeBob(pl) + Math.sin(turn * Math.PI) * -10);
+    if (p34 && pfront && af < 0.8) {
+      const im = af < 0.32 ? pfront : p34, ih = h * 1.02, iw = ih * im.width / im.height, grow = 1 + 0.1 * turn;
+      ctx.scale(sgn * grow, grow); ctx.translate(0, -mid); ctx.rotate(-pl.tilt - 0.12 * turn); ctx.translate(0, mid);
+      ctx.globalAlpha = alpha; ctx.drawImage(im, -iw / 2, -ih, iw, ih);
+      ctx.restore(); ctx.imageSmoothingEnabled = false; return;
+    }
+    const grow = 1 + 0.12 * Math.sin(turn * Math.PI / 2);
+    ctx.scale(sgn * Math.max(0.34, af) * grow, grow);
+    ctx.translate(0, -mid); ctx.rotate(-pl.tilt - 0.3 * Math.sin(turn * Math.PI / 2)); ctx.translate(0, mid); // it pitches around the middle of its body
     ctx.globalAlpha = alpha;
     ctx.drawImage(body, -w / 2, -bh, w, bh);
     if (pl.pilot) {
@@ -1952,6 +2052,10 @@
     } else if (w.phase === 'leave' && (w.x < -70 || w.x > W + 70 || w.t > 16)) { shut('wife'); wife = null; }
     if (w.phase === 'leave' || w.phase === 'arrive') w.kind = 'walk';
     if (w.kind === 'walk') w.speed = !feltBunny() ? (w.phase === 'leave' ? 95 : 85) : bunnyHop(w).air ? 172 : 42;
+    // every hop is heard: a soft spring as she leaves the ground
+    const inAir = w.kind === 'walk' && bunnyHop(w).air && w.x > -40 && w.x < W + 40;
+    if (inAir && !w.wasAir) sfx.hop();
+    w.wasAir = inAir;
   }
 
   // ---------- furniture & party props 🪑🛏️🎈 ----------
@@ -1967,8 +2071,7 @@
     if (wantChair !== furn.chair) { furn.chair = wantChair; poof(dad.x, GROUND - 40); if (wantChair) sfx.boing(); }
     if (wantBed !== furn.bed) { furn.bed = wantBed; poof(dad.x, GROUND - 40); }
     const target = furn.chair ? 30 : furn.bed ? 32 : 0;
-    dad.lift += (target - dad.lift) * Math.min(1, dt * 10);
-    if (Math.abs(target - dad.lift) < 0.5) dad.lift = target;
+    if (!carry) { dad.lift += (target - dad.lift) * Math.min(1, dt * 10); if (Math.abs(target - dad.lift) < 0.5) dad.lift = target; }
     // balloons bob on their strings; released ones float away
     for (let i = props.length - 1; i >= 0; i--) {
       const p = props[i];
@@ -2187,6 +2290,7 @@
   }
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && dive) return surfaceDive();
+    if ((e.key === ' ' || e.code === 'Space') && dive && !chatOpen && !keyOpen) { e.preventDefault(); return dive.photo(); }
     if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && flight && flight.phase === 'battle') return togglePause();
     if (e.key === 'Escape' && !game && !chatOpen && !keyOpen) closeMenus();
     if (e.key === 'Escape' && game) endGame();
@@ -2202,32 +2306,45 @@
   // The whole screen fills with sea; Timmy swims after the pointer in scuba gear (see dive.js). Esc brings him back up.
   let dive = null, diveHome = 0, diveHudT = 0;
   const FIND_ICONS = { pearl: '🦪', statue: '🦊', chest: '🧰', wreck: '⚓', coins: '🪙', turtle: '🐢', octopus: '🐙', seahorse: '🌊' };
+  const ANIMAL_NAMES = { turtle: 'the turtle', shark: 'the shark', manta: 'a manta ray', octopus: 'the octopus', seahorse: 'a seahorse', puffer: 'a puffer fish', jelly: 'a jellyfish', crab: 'a crab', clownfish: 'clownfish', tang: 'a blue tang', angel: 'an angelfish' };
   function startDive() {
     if (dive) return;
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     endGame(true); endVisit(true); endFlight(); closeMenus(); closeChat();
+    if (carry) { carry = null; dad.lift = 0; }
     if (mode === 'eating' || mode === 'coffee') { dad.coffee = 0; dad.carrotBites = null; }
     scene++;
     mode = 'dive'; dad.target = null; dad.kind = 'stand'; dad.eyes = 'open'; diveHome = dad.x;
     const line = (key, life = 3.5) => say('dad', pick(L.dive[key]), { life, force: true });
+    poof(dad.x, GROUND - 40); sfx.boing();
     dive = Dive.create({
-      W: () => W, H: () => H,
+      W: () => W, H: () => H, startX: dad.x,
       art: (name) => (feltReady() ? felt.art[name] : null) || null,
       audio: () => { if (!cfg.sound) return null; actx = actx || new AudioContext(); return actx; },
-      onFind: (name, n, total) => { say('dad', `${pick(L.dive.finds[name])} (${n}/${total})`, { life: 4, force: true }); if (n === total) later(() => { if (dive) { line('all', 5); dad.star = 1.4; } }, 4200); },
-      onLowAir: () => line('lowAir'), onEmpty: () => line('empty'), onShark: () => line('shark'), onZap: () => line('zap', 2.2)
+      onFind: (name, n, total) => say('dad', `${pick(L.dive.finds[name])} (${n}/${total})`, { life: 4, force: true }),
+      onLowAir: () => line('lowAir'), onEmpty: () => line('empty'), onShark: () => line('shark'), onZap: () => line('zap', 2.2),
+      onBoat: () => line('boat', 5), onJump: () => line('jump', 2.5),
+      onAboard: (was) => { if (was < 0.97) line('aboard', 3.5); },
+      onBottle: (i, n) => say('dad', `${L.dive.bottles[i % L.dive.bottles.length]} (${n}/5)`, { life: 6, force: true }),
+      onPhoto: (fresh, n) => say('dad', fresh.length ? `📸 Got ${fresh.map((k) => ANIMAL_NAMES[k] || k).join(' and ')}! (${n}/6)` : pick(L.dive.photoNone), { life: fresh.length ? 3.5 : 2, force: true }),
+      onRide: () => line('ride', 4),
+      onKey: (what) => line('key' + what[0].toUpperCase() + what.slice(1), 4),
+      onMission: (id, n, total) => { dad.star = 1.4; sfx.fanfare && sfx.fanfare(); later(() => { if (dive) say('dad', `${pick(L.dive.missions[id])} ⭐ ${n}/${total} missions${n === total ? '. ALL DONE! 🏆' : ''}`, { life: 5, force: true }); }, 900); }
     });
-    say('dad', pick(L.dive.start), { life: 3 });
     api.setHeight(10000);
-    hud2().style.display = 'block'; pauseBtn().textContent = '⏫ Surface'; pauseBtn().style.display = 'block';
+    hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }
-  function surfaceDive() { if (dive && dive.phase === 'swim') { dive.surface(); say('dad', pick(L.dive.up), { life: 2.5, force: true }); } }
-  function endDive() { // interrupted, or back on the surface: everything as it was
+  function surfaceDive() {
+    if (!dive) return;
+    const r = dive.surface();
+    if (r) say('dad', pick(r === 'boat' ? L.dive.up : L.dive.home), { life: 2.5, force: true });
+  }
+  function endDive() { // interrupted, or back on the dock: everything as it was
     if (!dive) return;
     const dv = dive; dive = null; dv.stop();
     hud2().style.display = 'none'; pauseBtn().style.display = 'none'; pauseBtn().textContent = '⏸ Pause';
-    dad.x = clamp(diveHome, 40, W - 40); dad.flying = false;
+    dad.x = clamp(dv.homeX != null ? dv.homeX : diveHome, 40, W - 40); dad.flying = false;
     if (mode === 'dive') mode = 'awake';
     api.blur(); refreshIgnore();
     return dv;
@@ -2235,23 +2352,27 @@
   function updateDive(dt) {
     if (!dive) return;
     dive.update(dt, mouse);
-    if (dive.phase !== 'drain') dad.x = clamp(dive.foxScreen()[0], 120, W - 120); // his speech bubble follows the diver
-    else dad.x = clamp(diveHome, 40, W - 40);
-    dad.flying = dive.phase !== 'drain' && (dive.phase !== 'enter' || dive.foxScreen()[1] > 60); // (bubbles: he is up in the picture, not on the dock)
+    dad.x = clamp(dive.foxScreen()[0], 120, W - 120); // his speech bubble follows him
+    dad.flying = true;                                 // (bubbles: he is up in the picture, not on the dock)
     diveHudT -= dt;
     if (diveHudT <= 0) {
       diveHudT = 0.25;
+      const under = dive.phase === 'swim', label = under ? '⏫ To the boat' : '🏠 Go home';
+      if (pauseBtn().textContent !== label) pauseBtn().textContent = label;
       const air = Math.round(dive.air * 100), got = Dive.FINDS.map((k) => dive.finds[k] ? FIND_ICONS[k] : '·').join(' ');
+      const todo = Dive.MISSIONS.map((m) => dive.won[m.id] ? `${m.icon}✓` : `${m.icon}${m.id === 'key' ? '' : ' ' + Math.floor(dive.prog[m.id]) + '/' + m.goal}`).join(feltUi ? ' &nbsp; ' : '  ');
+      const tip = under ? 'Move the mouse to swim · click for a fin kick · Space takes a photo · swim up to the boat for more air · Esc: back to the boat'
+        : dive.phase === 'boat' ? 'Move the mouse to drive the boat · click to dive in right here · Esc: go home' : '';
       hud2().innerHTML = feltUi
-        ? `Dive &nbsp; ${dive.depth()} m &nbsp; Air <span class="bar${air < 15 ? ' mg' : ''}"><i style="width:${air}%"></i></span>\n${got} &nbsp; ${dive.found}/${dive.total}\n<span class="tip">Move the mouse and Timmy follows · click for a fin kick · Esc to surface</span>`
-        : `DIVE  ${dive.depth()} M  AIR ${'▮'.repeat(Math.ceil(air / 10))}${'▯'.repeat(10 - Math.ceil(air / 10))}\n${got}  ${dive.found}/${dive.total}\n<span style="opacity:.8;font-size:10px">MOVE THE MOUSE TO SWIM · CLICK FOR A FIN KICK · ESC TO SURFACE</span>`;
+        ? `${under ? `Dive &nbsp; ${dive.depth()} m` : 'Speedboat'} &nbsp; Air <span class="bar${air < 15 ? ' mg' : ''}"><i style="width:${air}%"></i></span> &nbsp; ${got}\n${todo}\n<span class="tip">${tip}</span>`
+        : `${under ? `DIVE  ${dive.depth()} M` : 'SPEEDBOAT'}  AIR ${'▮'.repeat(Math.ceil(air / 10))}${'▯'.repeat(10 - Math.ceil(air / 10))}  ${got}\n${todo}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
     }
     if (dive.done) {
-      const n = dive.found, total = dive.total;
+      const n = dive.found, total = dive.total, m = dive.missionsDone, mt = dive.missionsTotal;
       endDive();
-      dad.jump = 0; dad.vy = 200; sfx.jump();
+      dad.jump = 0; dad.vy = 200; sfx.jump(); poof(dad.x, GROUND - 30);
       for (let k = 0; k < 14; k++) particles.push({ kind: 'confetti', color: pick(['#bfeaff', '#e8f8ff', '#8fd3f0']), x: dad.x + rand(-20, 20), y: GROUND - DAD.h * 0.6, vx: rand(-150, 150), vy: rand(-220, -60), life: 0.9, t: 0 }); // shaking the water off
-      say('dad', pick(n === total ? L.dive.endAll : n ? L.dive.end : L.dive.endNone).replace('{n}', n).replace('{total}', total), { life: 5 });
+      say('dad', pick(m === mt ? L.dive.endAll : n || m ? L.dive.end : L.dive.endNone).replace('{n}', n).replace('{total}', total).replace(/{m}/g, m).replace(/{mt}/g, mt), { life: 6 });
     }
   }
   function drawDive() { if (dive) dive.draw(ctx); }
@@ -2574,7 +2695,7 @@
     if (e === dad) {
       if (dad.star > 0) dad.star -= dt;
     }
-    if (drag && e === dad) return;
+    if ((drag || carry) && e === dad) return;
     // animation clock
     e.ft += dt * (e.kind === 'walk' ? (e.speed > 100 ? 12 : 7) : 1.2);
     e.frame = Math.floor(e.ft) % 4;
@@ -2684,6 +2805,7 @@
       }
     }
     if (dad.inPlane) return; // he's drawn inside the plane
+    if (carry) return drawCarried();
     if (dad.lift < 5) shadow(dad.x, DAD.w * 0.7, dad.jump);
     if (customImg) {
       const h = dad.kind === 'sleep' ? DAD.h * 0.8 : DAD.h;
@@ -2843,6 +2965,7 @@
     updateFlight(dt);
     updateDisco(dt);
     updateDive(dt);
+    updateCarry(dt);
     updateFurniture(dt);
     if (dad.kind === 'sleep') { zT -= dt; if (zT <= 0) { zT = 1.6; burst('z', dad.x + 30, GROUND - 55, 1); } }
     for (const p of particles) { p.t += dt; p.x += p.vx * dt * (p.kind === 'z' ? 0.5 : 1); p.y += p.vy * dt; if (p.kind === 'z') p.x += Math.sin(p.t * 3) * 0.4; if (p.kind === 'confetti') p.vy += 260 * dt; }
@@ -2861,6 +2984,7 @@
 
   // preview hook (used only for screenshots in a browser)
   window.__foxFlight = () => flight;
+  window.__foxCarry = () => carry;
   window.__foxBattle = () => ({ playing: !!battle.src, loaded: !!battle.buf, secs: battle.buf ? +battle.buf.duration.toFixed(1) : 0, at: battle.src ? +((actx.currentTime - battle.startAt) % battle.buf.duration).toFixed(1) : +battle.offset.toFixed(1) });
   window.__foxSt = () => st; // for automated tests
   window.__resetAudio = () => { actx = null; softOut = null; softNoise = null; }; // for automated tests: start each sound on a fresh audio context
