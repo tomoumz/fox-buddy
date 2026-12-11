@@ -1,6 +1,6 @@
 {
-  "version": "1.24.2",
-  "file": "fox-buddy-1.24.2.tar.gz",
-  "sha256": "607f3ec8f12cbdb63e2575cc2127ce7c374361cb0a6fbf26e54d73e45fa8511e",
-  "notes": "Cleaner felt look: no more stitch lines on the speech bubbles, menu, buttons and panels."
+  "version": "1.24.3",
+  "file": "fox-buddy-1.24.3.tar.gz",
+  "sha256": "9057a209016fbab7e3d8d055f493856fac63297ecb0295b30ee39a01d9e34534",
+  "notes": "🤿 Smoother diver: Timmy mirrors cleanly when he turns round, tilts less, and no longer flips back and forth when swimming straight up or down."
 }

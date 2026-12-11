@@ -221,10 +221,11 @@
     const bubble = (x, y, r, vx = 0, vy = 0) => { if (bubbles.length < 260) bubbles.push({ x, y, r, vx, vy, ph: rand(0, TAU), t: 0 }); };
     function foxPose() { // which picture, how big, how turned: swimming flat, or pulled up to float upright
       const hov = fox.hover, side = fox.turn >= 0 ? 1 : -1;
-      if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * (pic(key).pixel ? 1.45 : 1.6) * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.5 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
+      if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * (pic(key).pixel ? 1.45 : 1.6) * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.18 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
       const k = hov * 2, glide = fox.dash > 0.15, name = glide ? 'glide' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), im = pic(name);
       const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 355 : 330) * u * im.height / im.width; // felt pictures: by his length, nose to fins
-      return { key: glide ? 'glide' : 'swim', name, h, sx: fox.turn, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.75 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
+      const tuck = 1 - 0.1 * Math.sin(Math.PI * clamp((fox.turnT || 0) / 0.22, 0, 1)); // a small tuck as he turns round
+      return { key: glide ? 'glide' : 'swim', name, h: h * tuck, sx: fox.face, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.3 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
     }
     function mouthPos() { // where the regulator is, in sea coordinates, for the pose he is in
       const p = foxPose(), im = pic(p.name), w = p.h * im.width / im.height, m = (im.pixel ? MOUTH : MOUTH_FELT)[p.key];
@@ -282,9 +283,12 @@
       fox.x = clamp(fox.x, 90 * u, WW - 90 * u);
       if (d.phase === 'swim') { const top = 70 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); } }
       const sp = Math.hypot(fox.vx, fox.vy);
-      if (Math.abs(fox.vx) > 30 * u) fox.face = fox.vx > 0 ? 1 : -1;
-      fox.turn += (fox.face - fox.turn) * Math.min(1, 11 * dt);
-      const tiltGoal = clamp(Math.atan2(fox.vy, Math.max(70 * u, Math.abs(fox.vx))), -0.7, 0.7);
+      // he turns round only when he really heads the other way, and not twice in a blink (no flapping when he swims straight up or down)
+      fox.turnT = Math.max(0, (fox.turnT || 0) - dt); fox.sinceTurn = (fox.sinceTurn || 0) + dt;
+      const heading = fox.vx > 0 ? 1 : -1;
+      if (heading !== fox.face && Math.abs(fox.vx) > 70 * u && Math.abs(fox.vx) > Math.abs(fox.vy) * 0.45 && fox.sinceTurn > 0.45) { fox.face = heading; fox.turnT = 0.22; fox.sinceTurn = 0; }
+      fox.turn = fox.face; // the picture mirrors at once: a flat picture squeezed through zero width looks like paper
+      const tiltGoal = fox.turnT > 0 ? 0 : clamp(Math.atan2(fox.vy, Math.max(120 * u, Math.abs(fox.vx))), -0.5, 0.5);
       fox.tilt += (tiltGoal - fox.tilt) * Math.min(1, 5 * dt);
       fox.kick += dt * (3.5 + 8 * clamp(sp / maxV, 0, 1));
       fox.dash = Math.max(0, fox.dash - dt); fox.zap = Math.max(0, fox.zap - dt); fox.poseT = Math.max(0, fox.poseT - dt);
