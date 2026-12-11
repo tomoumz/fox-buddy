@@ -1,6 +1,6 @@
 {
-  "version": "1.24.0",
-  "file": "fox-buddy-1.24.0.tar.gz",
-  "sha256": "a6dde5ea8327c042636136221da98d021623b0d6fbccc33f3e0f79cff7d21b6c",
-  "notes": "🤿 Go diving: a full-screen scuba dive. Timmy swims after your mouse in mask, tank and fins, breathing bubbles, through coral, kelp, a sunken temple and a shipwreck. Eight things to find. (Play tab, menu bar, or say \"let's go diving\".)"
+  "version": "1.24.1",
+  "file": "fox-buddy-1.24.1.tar.gz",
+  "sha256": "af3a67fd45092507197f53423dc94d1e9e9745a2a8131ce8714d5b658a238ac1",
+  "notes": "🤿 The dive now fits Timmy's own felt look: scuba Timmy with his scarf, jacket and a brass diving mask, sized by his length."
 }

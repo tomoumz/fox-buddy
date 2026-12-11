@@ -18,6 +18,7 @@
   const FINDS = ['pearl', 'statue', 'chest', 'wreck', 'coins', 'turtle', 'octopus', 'seahorse'];
   // where the regulator sits in each pose's picture (share of its width and height): the bubbles start there
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
+  const MOUTH_FELT = { swim: [0.9, 0.5], glide: [0.9, 0.58], wave: [0.64, 0.3], wow: [0.41, 0.31] }; // the same, on the felt pictures
   const KICK = [0, 3, 1, 2, 1, 3];               // the order of the four swim pictures in one kick cycle
 
   // ---------------------------------------------------------------- pictures
@@ -220,12 +221,13 @@
     const bubble = (x, y, r, vx = 0, vy = 0) => { if (bubbles.length < 260) bubbles.push({ x, y, r, vx, vy, ph: rand(0, TAU), t: 0 }); };
     function foxPose() { // which picture, how big, how turned: swimming flat, or pulled up to float upright
       const hov = fox.hover, side = fox.turn >= 0 ? 1 : -1;
-      if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * 1.45 * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.5 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
-      const k = hov * 2, glide = fox.dash > 0.15;
-      return { key: glide ? 'glide' : 'swim', name: glide ? 'glide' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), h: size('fox') * (glide ? 0.95 : 1), sx: fox.turn, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.75 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
+      if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * (pic(key).pixel ? 1.45 : 1.6) * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.5 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
+      const k = hov * 2, glide = fox.dash > 0.15, name = glide ? 'glide' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), im = pic(name);
+      const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 355 : 330) * u * im.height / im.width; // felt pictures: by his length, nose to fins
+      return { key: glide ? 'glide' : 'swim', name, h, sx: fox.turn, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.75 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
     }
     function mouthPos() { // where the regulator is, in sea coordinates, for the pose he is in
-      const p = foxPose(), im = pic(p.name), w = p.h * im.width / im.height, m = MOUTH[p.key];
+      const p = foxPose(), im = pic(p.name), w = p.h * im.width / im.height, m = (im.pixel ? MOUTH : MOUTH_FELT)[p.key];
       const lx = (m[0] - 0.5) * w * p.sx, ly = (m[1] - 0.5) * p.h, r = p.rot;
       return [fox.x + lx * Math.cos(r) - ly * Math.sin(r), fox.y + fox.bob + lx * Math.sin(r) + ly * Math.cos(r)];
     }
