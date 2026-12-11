@@ -2327,10 +2327,14 @@
       onAboard: (was) => { if (was < 0.97) line('aboard', 3.5); },
       onPhoto: (fresh) => say('dad', fresh.length ? `📸 Got ${fresh.map((k) => ANIMAL_NAMES[k] || k).join(' and ')}!` : pick(L.dive.photoNone), { life: fresh.length ? 3 : 2, force: true }),
       onRide: () => line('ride', 4),
-      onChase: (tries) => { line(tries > 1 ? 'chaseAgain' : 'chase', 3.2); },
-      onCaught: () => line('caught', 4.5),
+      onChase: (bags, total) => say('dad', pick(bags ? L.dive.grabAgain : L.dive.grab).replace('{n}', bags + 1).replace('{total}', total), { life: 3.2, force: true }),
+      onSpotted: () => line('spotted', 3),
+      onShook: () => line('shook', 2.5),
+      onCaught: (hearts, had) => say('dad', pick(had ? L.dive.caught : L.dive.bitten).replace('{h}', hearts), { life: 4, force: true }),
+      onOut: (got) => line('out', 5),
+      onBag: (n, total) => say('dad', pick(L.dive.bag).replace('{n}', n).replace('{total}', total).replace('{left}', total - n), { life: 4, force: true }),
       onHide: () => line('hide', 2.5),
-      onWin: (secs, tries) => { dad.star = 1.4; const best = st.diveBest; const rec = !best || secs < best; if (rec) { st.diveBest = Math.round(secs * 10) / 10; try { api.setState({ diveBest: st.diveBest }); } catch {} }
+      onWin: (secs, tries) => { dad.star = 1.4; const best = st.heistBest; const rec = !best || secs < best; if (rec) { st.heistBest = Math.round(secs * 10) / 10; try { api.setState({ heistBest: st.heistBest }); } catch {} }
         later(() => { if (dive) say('dad', pick(rec && best ? L.dive.record : L.dive.win).replace('{s}', secs.toFixed(1)).replace('{b}', best ? best.toFixed(1) : ''), { life: 6, force: true }); }, 700); }
     });
     api.setHeight(10000);
@@ -2362,19 +2366,22 @@
       const under = dive.phase === 'swim', label = under ? '⏫ To the boat' : '🏠 Go home';
       if (pauseBtn().textContent !== label) pauseBtn().textContent = label;
       const air = Math.round(dive.air * 100), ch = dive.chal;
-      const goal = ch.state === 'chase' ? `🦈 RUN! Back to the boat! &nbsp; ${ch.t.toFixed(1)} s &nbsp; shark ${Math.round(ch.gap / 50)} m behind`
-        : ch.state === 'won' ? `🏆 Treasure saved in ${ch.time.toFixed(1)} s!${st.diveBest ? ` &nbsp; Best ${st.diveBest.toFixed(1)} s` : ''}`
-        : `🏆 Challenge: open the shark's treasure chest by the shipwreck, then beat him back to the boat${st.diveBest ? ` &nbsp; (best ${st.diveBest.toFixed(1)} s)` : ''}`;
-      const tip = ch.state === 'chase' ? 'Click to kick faster · hide in the kelp by the sea floor to lose him'
+      const best = st.heistBest, hearts = '❤️'.repeat(ch.hearts) + '🤍'.repeat(Math.max(0, 3 - ch.hearts)), bags = '💰'.repeat(ch.bags) + '▫️'.repeat(Math.max(0, ch.total - ch.bags));
+      const goal = ch.state === 'won' ? `🏆 All ${ch.total} bags of gold are ours! ${ch.time.toFixed(1)} s${best ? ` &nbsp; Best ${best.toFixed(1)} s` : ''}`
+        : ch.state === 'chase' && ch.carry ? `💰 Bag ${ch.bags + 1} of ${ch.total}: get it to the boat! &nbsp; ${hearts} &nbsp; ${ch.clock.toFixed(0)} s &nbsp; shark ${Math.round(ch.gap / 50)} m`
+        : ch.state === 'chase' ? `🦈 He spotted you! Hide in the kelp or swim away! &nbsp; ${hearts}`
+        : ch.started ? `${bags} &nbsp; ${hearts} &nbsp; ${ch.clock.toFixed(0)} s &nbsp; Back to the chest for bag ${ch.bags + 1}. He's guarding it now!`
+        : `🏆 The shark's gold: sneak ${ch.total} bags out of his chest by the wreck and swim each one back to the boat${best ? ` &nbsp; (best ${best.toFixed(1)} s)` : ''}`;
+      const tip = ch.state === 'chase' ? 'When he flashes !! he lunges in a straight line: swerve! · click to kick · hide in the kelp by the sea floor'
         : under ? 'Move the mouse to swim · click for a fin kick · Space takes a photo · Esc: back to the boat'
-        : dive.phase === 'boat' ? 'Move the mouse to drive · park near the wreck for a shorter race · click to dive in · Esc: go home' : '';
+        : dive.phase === 'boat' ? 'Move the mouse to drive · the buoys keep boats off the reef round the wreck · click to dive in · Esc: go home' : '';
       const plain = goal.replace(/&nbsp;/g, ' ');
       hud2().innerHTML = feltUi
         ? `${under ? `Dive &nbsp; ${dive.depth()} m` : 'Speedboat'} &nbsp; Air <span class="bar${air < 15 ? ' mg' : ''}"><i style="width:${air}%"></i></span>\n${goal}\n<span class="tip">${tip}</span>`
         : `${under ? `DIVE  ${dive.depth()} M` : 'SPEEDBOAT'}  AIR ${'▮'.repeat(Math.ceil(air / 10))}${'▯'.repeat(10 - Math.ceil(air / 10))}\n${plain.toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
     }
     if (dive.done) {
-      const n = dive.found, total = dive.total, won = dive.chal.time != null, secs = dive.chal.time;
+      const n = dive.chal.bags, total = dive.chal.total, won = dive.chal.time != null, secs = dive.chal.time;
       endDive();
       dad.jump = 0; dad.vy = 200; sfx.jump(); poof(dad.x, GROUND - 30);
       for (let k = 0; k < 14; k++) particles.push({ kind: 'confetti', color: pick(['#bfeaff', '#e8f8ff', '#8fd3f0']), x: dad.x + rand(-20, 20), y: GROUND - DAD.h * 0.6, vx: rand(-150, 150), vy: rand(-220, -60), life: 0.9, t: 0 }); // shaking the water off

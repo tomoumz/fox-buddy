@@ -2,7 +2,7 @@
 // past coral, kelp, sunken ruins and a shipwreck, among fish, a turtle, jellyfish, a manta ray and a shark.
 // He starts in a little speedboat: the water rises under it, he drives it along the surface (the sea is seen below),
 // and jumps in wherever you click. The boat is his base: back on board the tank is refilled.
-// One challenge: the shark guards a treasure chest by the wreck. Open it and he wakes: beat him back to the boat.
+// One challenge, the shark's gold: three bags in his chest by the wreck, carried to the boat one at a time while he hunts.
 // The felt look uses the dive-*.png pictures of the art pack; without them
 // everything here is drawn as chunky pixel art, so the dive works with either look.
 (() => {
@@ -20,7 +20,8 @@
   const FACE = { clownfish: 1, shark: 1, turtle: -1, manta: -1, puffer: -1, tang: -1, angel: -1, seahorse: -1 };
   const FINDS = ['pearl', 'statue', 'wreck', 'coins', 'turtle', 'octopus', 'seahorse'];
   // the challenge: how fast the shark gets, how close is caught, and how long the kelp hides him
-  const SHARK_V0 = 360, SHARK_V1 = 560, SHARK_RAMP = 8, SHARK_LEASH = 420, CATCH_R = 92, HIDE_T = 2.2;
+  const BOAT_W = 470, BOAT_WL = 0.8, BOAT_RIM = 60; // the felt boat: width, its waterline (share of its height), the near rim's height above the water
+  const SHARK_V0 = 290, SHARK_V1 = 430, SHARK_RAMP = 10, SHARK_LEASH = 560, SHARK_ANGRY = 0.12, LUNGE_V = 3.1, BAGS = 3, HEARTS = 3, NO_BOAT = 1300, SPOT_R = 320, CARRY_SLOW = 0.8, CATCH_R = 92, HIDE_T = 2.2;
   const ANIMALS = ['turtle', 'shark', 'manta', 'octopus', 'seahorse', 'puffer', 'jelly', 'crab', 'clownfish', 'tang', 'angel'];
   // where the regulator sits in each pose's picture (share of its width and height): the bubbles start there
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
@@ -137,7 +138,8 @@
 
   // ---------------------------------------------------------------- the dive
   function create(env) {
-    let W = env.W(), H = env.H();
+    const H0 = env.H(), sc = () => Math.max(0.2, env.H() / H0); // the sea is built once for this height; if the window grows or shrinks it is scaled to fit
+    let W = env.W(), H = H0;
     const u = clamp(H / 900, 0.55, 1.5);                     // everything is sized against a 900 px high screen
     const WW = Math.max(W * 4.4, 5600 * u);                  // how wide the sea is
     const R = rng(20261211);
@@ -146,7 +148,8 @@
     const yOf = (f) => SURF + f * (H - SURF);                // a share of the water's depth
     const d = { phase: 'board', t: 0, time: 0, cam: 0, air: 1, finds: {}, found: 0, total: FINDS.length, done: false, banner: null, lowAir: false, W, H, WW, u, SURF,
       photos: {}, riding: null, wantBoat: false, flash: 0,
-      chal: { state: 'find', t: 0, tries: 0, time: null, gap: 0, hide: 0 } }; // find -> chase -> won (caught: back to find)
+      chal: { state: 'find', t: 0, tries: 0, time: null, gap: 0, hide: 0, bags: 0, total: BAGS, carry: false, hearts: HEARTS, started: false, clock: 0, mode: 'hunt', mT: 0, next: 2, lx: 0, ly: 0 } };
+    // find (he sleeps, later he guards) -> chase (he hunts, winds up, lunges) -> bag delivered -> ... -> won; out of hearts: start again
     const setPhase = (ph) => { d.phase = ph; d.t = 0; };
 
     // --- pictures, tinted towards the water for things further away
@@ -228,6 +231,7 @@
     const clam = propAt('clam'), statue = propAt('statue'), chest = propAt('chest'), coinsA = propAt('coins', 0), coinsB = propAt('coins', 1);
     const spots = { pearl: [clam.x, () => floorY(clam.x) - 60 * u, 120], statue: [statue.x, () => floorY(statue.x) - 110 * u, 150], chest: [chest.x, () => floorY(chest.x) - 70 * u, 130], wreck: [wreck.x, () => floorY(wreck.x) - 250 * u, 240] };
     d.spots = spots; d.fish = fish;
+    const guard = (on) => { const sh = fish.find((f) => f.name === 'shark' && f.layer === 2); if (!sh) return; if (sh.lo0 == null) { sh.lo0 = sh.lo; sh.hi0 = sh.hi; } sh.lo = on ? Math.max(0.02 * WW, chest.x - 750 * u) : sh.lo0; sh.hi = on ? Math.min(0.98 * WW, chest.x + 750 * u) : sh.hi0; sh.sp = on ? 120 * u : 62 * u; };
 
     // --- Timmy
     const startX = clamp(env.startX == null ? W * 0.35 : env.startX, 120 * u, W - 120 * u), GY = H - 6;   // he starts where he stands on the dock
@@ -235,8 +239,9 @@
     const boat = { x: clamp(startX + boatSide * 210 * u, 170 * u, WW - 170 * u), v: 0, dir: boatSide, tilt: 0, sprayT: 0, foamT: 0 };
     d.boat = boat;
     const HUP = size('fox') * 1.72;                             // how tall he is standing up
-    const seatY = (level) => level - HUP * 0.36;
-    const seatDX = () => (env.art && env.art('dive-boat') ? 78 : 8) * u; // the felt boat's cockpit is behind its windscreen, towards the motor               // where his middle is when he stands in the boat
+    const feltBoat = () => !!(env.art && env.art('dive-boat'));
+    const seatY = (level) => feltBoat() ? level - BOAT_RIM * u - HUP * 0.1 : level - HUP * 0.36; // where his middle is in the boat (felt boat: the near rim at his hips)
+    const seatDX = () => (feltBoat() ? 78 : 8) * u; // the felt boat's cockpit is behind its windscreen, towards the motor               // where his middle is when he stands in the boat
     const spray = [], foam = [];
     const turtle = () => fish.find((f) => f.name === 'turtle' && f.layer === 2), shark = () => fish.find((f) => f.name === 'shark' && f.layer === 2);
     const fox = { x: startX, y: GY - HUP / 2, vx: 0, vy: 0, face: boatSide, turn: boatSide, tilt: 0, kick: 0, pose: 'swim', poseT: 0, hover: 0, breath: 1.2, out: 0, dash: 0, zap: 0, idle: 0, bob: 0, tx: W * 0.42, ty: H * 0.46, moved: false };
@@ -296,7 +301,7 @@
       if (d.riding) { d.riding.rideCool = 2.5; d.riding = null; }
       if ((fox.kickCool || 0) > 0) return; fox.kickCool = 0.85; // the fins need a moment between kicks: no spamming past the shark
       const dx = mx + d.cam - fox.x, dy = my - fox.y, l = Math.hypot(dx, dy) || 1;
-      fox.vx += dx / l * 420 * u; fox.vy += dy / l * 420 * u; fox.dash = 0.75; fox.hover = Math.min(fox.hover, 0.4); fox.idle = 0;
+      const kp = 420 * u * (d.chal.carry ? 0.85 : 1); fox.vx += dx / l * kp; fox.vy += dy / l * kp; fox.dash = 0.75; fox.hover = Math.min(fox.hover, 0.4); fox.idle = 0;
       for (let i = 0; i < 12; i++) bubble(fox.x - fox.face * rand(60, 120) * u, fox.y + rand(-20, 30) * u, rand(2, 6) * u, -fox.face * rand(20, 90) * u, rand(-30, 10) * u);
       if (sound) sound.whoosh();
     };
@@ -316,7 +321,7 @@
 
     // ------------------------------------------------------------ every frame
     d.update = (dt, mouse) => {
-      W = env.W(); H = env.H(); d.W = W; d.H = H;
+      W = env.W() / sc(); H = H0; d.W = W; d.H = H;
       d.t += dt; d.time += dt;
       if (sound) sound.tick();
       const level = waterLevel(), swimming = d.phase === 'swim';
@@ -343,6 +348,7 @@
         boat.v += (want - boat.v) * Math.min(1, (Math.abs(want) > Math.abs(boat.v) ? 1.5 : 2.6) * dt);
         boat.x = clamp(boat.x + boat.v * dt, 170 * u, WW - 170 * u);
         if (boat.x <= 171 * u || boat.x >= WW - 171 * u) boat.v = 0;
+        { const zx = chest.x, zr = NO_BOAT * u; if (Math.abs(boat.x - zx) < zr) { let side = boat.x < zx ? -1 : 1; if (zx + side * zr < 170 * u || zx + side * zr > WW - 170 * u) side = -side; boat.x = zx + side * zr; boat.v = 0; } } // the reef round the wreck: no boats past the buoys
         if (Math.abs(boat.v) > 50 * u) boat.dir = boat.v > 0 ? 1 : -1;
         const k = Math.abs(boat.v) / (600 * u);
         if (sound) sound.motor(k);
@@ -358,7 +364,6 @@
         const k = clamp(d.t / 0.7, 0, 1), py = fox.y;
         fox.x = lerp(d.climbFrom[0], boat.x - boat.dir * seatDX(), ease(k)); fox.y = lerp(d.climbFrom[1], seatY(SURF), k) - Math.sin(k * Math.PI) * 60 * u; fox.face = boat.dir;
         if (py > SURF && fox.y <= SURF) splash(fox.x, 16, 0.7);
-        if (k >= 1 && d.chal.state === 'chase') { const ch = d.chal; ch.state = 'won'; ch.time = ch.t; const sh = shark(); if (sh) { sh.chase = 0; sh.cool = 4; } if (sound) sound.fanfare(); for (let i = 0; i < 40; i++) { const a = rand(0, TAU), v = rand(60, 260) * u; sparks.push({ x: fox.x, y: fox.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80 * u, t: 0, life: rand(0.8, 1.8), r: rand(2, 4.5) * u, gold: true, coin: i % 3 === 0 }); } if (env.onWin) env.onWin(ch.time, ch.tries); }
         if (k >= 1) { setPhase('boat'); const was = d.air; d.air = 1; d.lowAir = false; d.emptied = false; d.wantBoat = false; if (env.onAboard) env.onAboard(was); }
       }
       if (swimming) { d.air = Math.max(0, d.air - dt / AIR_SECONDS); if (d.air < 0.15 && !d.lowAir) { d.lowAir = true; if (env.onLowAir) env.onLowAir(); } if (d.air <= 0 && !d.emptied) { d.emptied = true; d.wantBoat = true; d.riding = null; if (env.onEmpty) env.onEmpty(); } }
@@ -380,9 +385,9 @@
         fox.x = clamp(fox.x, 90 * u, WW - 90 * u);
         const top = SURF + 46 * u, bot = floorY(fox.x) - 62 * u; if (fox.y < top) { fox.y = top; fox.vy = Math.max(0, fox.vy); } if (fox.y > bot) { fox.y = bot; fox.vy = Math.min(0, fox.vy); }
         // up to the boat and on board: when he is sent there, or when the pointer is held above the water beside it
-        if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + (d.chal.state === 'chase' ? 130 : 95) * u && (d.wantBoat || d.chal.state === 'chase' || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
+        if (Math.abs(fox.x - boat.x) < 150 * u && fox.y < SURF + 95 * u && !d.chal.carry && (d.wantBoat || (mouse && mouse.inside && mouse.y < SURF + 12 * u))) { setPhase('climb'); d.climbFrom = [fox.x, fox.y]; }
       } else { fox.vx = 0; fox.vy = 0; }
-      const maxV = 270 * u;
+      const maxV = 270 * u * (d.chal.carry ? CARRY_SLOW : 1);
       const sp = Math.hypot(fox.vx, fox.vy);
       // he turns round only when he really heads the other way, and not twice in a blink (no flapping when he swims straight up or down)
       fox.turnT = Math.max(0, (fox.turnT || 0) - dt); fox.sinceTurn = (fox.sinceTurn || 0) + dt;
@@ -438,21 +443,39 @@
           if (f.name === 'shark' && swim && fd < 300 * u && !d.sharkSeen) { d.sharkSeen = true; if (env.onShark) env.onShark(); for (let i = 0; i < 14; i++) { const [mx, my] = mouthPos(); bubble(mx, my, rand(2, 7) * u, rand(-40, 40) * u, rand(-60, -10) * u); } if (sound) sound.blub(12, 0.04); }
           if (f.name === 'turtle' && swim && fd < 150 * u) find('turtle', f.x, f.y);
           f.cy = f.cy || 0;
-          if (f.name === 'shark' && f.layer === 2 && f.chase > 0 && d.chal.state === 'chase') { // after him, all the way to the boat
+          if (f.name === 'shark' && f.layer === 2 && f.chase > 0 && d.chal.state === 'chase') { // he hunts, winds up, lunges, and needs a moment after
             const ch = d.chal, hidden = swim && kelp.some((kp) => kp.layer === 2 && Math.abs(kp.x - fox.x) < 70 * u) && fox.y > floorY(fox.x) - 240 * u;
-            ch.t += dt; ch.hide = hidden ? Math.min(HIDE_T, ch.hide + dt) : 0;   // still in the kelp for a moment: he loses sight of him
-            const lost = ch.hide > 0.5, far = Math.max(0, fd / u - SHARK_LEASH) * 0.9; // left far behind, he surges to close the gap: never an easy race
-            const v = (lerp(SHARK_V0, SHARK_V1, clamp(ch.t / SHARK_RAMP, 0, 1)) + (lost ? 0 : far)) * u * (lost ? 0.35 : 1);
-            const gx = lost ? f.x + f.dir * 200 * u : fox.x, gy = lost ? yOf(0.3) : fox.y;
-            if (!lost && Math.abs(gx - f.x) > 30 * u) f.dir = gx > f.x ? 1 : -1;
-            f.x = clamp(f.x + f.dir * v * dt, 0.02 * WW, 0.98 * WW); f.cy += clamp(gy - f.y, -1, 1) * Math.min(Math.abs(gy - f.y), v * 0.8 * dt);
+            ch.t += dt; ch.mT += dt; ch.hide = hidden ? Math.min(HIDE_T, ch.hide + dt) : 0;
+            f.cool = Math.max(0, (f.cool || 0) - dt);
+            const lost = ch.hide > 0.5, far = Math.max(0, fd / u - SHARK_LEASH) * 0.8;
+            let v = (lerp(SHARK_V0, SHARK_V1, clamp(ch.t / SHARK_RAMP, 0, 1)) * (1 + SHARK_ANGRY * ch.bags) + (lost ? 0 : far)) * u;
+            const toward = (k) => { if (Math.abs(fox.x - f.x) > 30 * u) f.dir = fox.x > f.x ? 1 : -1; f.x += f.dir * v * k * dt; f.cy += clamp(fox.y - f.y, -1, 1) * Math.min(Math.abs(fox.y - f.y), v * 0.8 * k * dt); };
+            if (lost) { ch.mode = 'hunt'; ch.mT = 0; f.x += f.dir * v * 0.35 * dt; f.cy += clamp(yOf(0.3) - f.y, -1, 1) * Math.min(Math.abs(yOf(0.3) - f.y), v * 0.3 * dt); }
+            else if (ch.mode === 'hunt') {
+              toward(1);
+              if (ch.mT > ch.next && fd < 470 * u && f.cool <= 0) { ch.mode = 'wind'; ch.mT = 0; if (sound) { sound.thump(0.16); sound.blub(6, 0.05); } }
+            } else if (ch.mode === 'wind') { // he stops, shivers and stares: get out of his line!
+              toward(0.2); f.cy += Math.sin(d.time * 60) * 1.2 * u;
+              if (ch.mT > Math.max(0.42, 0.62 - 0.06 * ch.bags)) { ch.mode = 'lunge'; ch.mT = 0; const lx = fox.x - f.x, ly = fox.y - f.y, l = Math.hypot(lx, ly) || 1; ch.lx = lx / l; ch.ly = ly / l; f.dir = ch.lx > 0 ? 1 : -1; if (sound) sound.whoosh(); for (let i = 0; i < 10; i++) bubble(f.x - f.dir * 60 * u, f.y + rand(-20, 20) * u, rand(2, 6) * u, -f.dir * rand(40, 140) * u, rand(-30, 10) * u); }
+            } else if (ch.mode === 'lunge') { // straight as an arrow: he cannot turn
+              f.x += ch.lx * v * LUNGE_V * dt; f.cy += ch.ly * v * LUNGE_V * dt;
+              if (ch.mT > 0.55) { ch.mode = 'tired'; ch.mT = 0; }
+            } else { // tired after a lunge or a bite
+              toward(0.35);
+              if (ch.mT > 0.9 && f.cool <= 0) { ch.mode = 'hunt'; ch.mT = 0; ch.next = rand(1.3, 2.5) - 0.25 * ch.bags; }
+            }
+            f.x = clamp(f.x, 0.02 * WW, 0.98 * WW); f.cy = clamp(f.cy, SURF + 70 * u - f.y0, floorY(f.x) - 90 * u - f.y0);
             ch.gap = Math.max(0, fd - CATCH_R * u) / u;
             if (sound && Math.floor((ch.t - dt) * (fd < 400 * u ? 2.6 : 1.5)) !== Math.floor(ch.t * (fd < 400 * u ? 2.6 : 1.5))) sound.thump(fd < 400 * u ? 0.12 : 0.07);
-            if (swim && !lost && fd < CATCH_R * u) { // caught: bumped away, and the chest slams shut
-              ch.state = 'find'; f.chase = 0; f.cool = 5; chestOpen = 0; d.air = Math.max(0.02, d.air - 0.1); fox.zap = 0.8; fox.vx -= fdx / fd * 380 * u; fox.vy -= fdy / fd * 380 * u;
-              if (sound) sound.zap(); if (env.onCaught) env.onCaught(ch.tries);
+            if (swim && !lost && ch.mode !== 'tired' && fd < CATCH_R * u) { // bitten: he drops the gold (it sinks back into the chest) and loses a heart
+              const had = ch.carry; ch.carry = false; ch.hearts--; f.cool = 3.2; ch.mode = 'tired'; ch.mT = 0; fox.zap = 0.8; fox.vx -= fdx / fd * 420 * u; fox.vy -= fdy / fd * 420 * u; d.air = Math.max(0.02, d.air - 0.08);
+              if (sound) sound.zap();
+              if (had) for (let i = 0; i < 18; i++) sparks.push({ x: fox.x, y: fox.y + 30 * u, vx: rand(-120, 120) * u, vy: rand(-60, 160) * u, t: 0, life: rand(0.8, 1.6), r: rand(2.5, 4.5) * u, gold: true, coin: true });
+              if (ch.hearts <= 0) { const got = ch.bags; ch.state = 'find'; ch.bags = 0; ch.hearts = HEARTS; ch.started = false; ch.clock = 0; f.chase = 0; f.cool = 4; chestOpen = 0; guard(false); if (env.onOut) env.onOut(got); }
+              else { ch.state = 'find'; f.chase = 0; if (env.onCaught) env.onCaught(ch.hearts, had); }
             } else if (lost && !ch.hidSaid) { ch.hidSaid = true; if (env.onHide) env.onHide(); }
             if (!hidden) ch.hidSaid = false;
+            if (!ch.carry && ch.state === 'chase' && ((lost && ch.hide >= HIDE_T - 0.01) || fd > 1300 * u)) { ch.state = 'find'; f.chase = 0; f.cool = 1.5; if (env.onShook) env.onShook(); } // shaken off: back to guarding
           } else {
             f.cool = Math.max(0, (f.cool || 0) - dt); f.cy *= 1 - Math.min(1, 0.8 * dt);
             if (f === d.riding) v = 170 * u;
@@ -485,14 +508,27 @@
       if (swim) {
         for (const n of ['pearl', 'statue', 'wreck']) { const [sx, sy, r] = spots[n]; if (!d.finds[n] && Math.hypot(sx - fox.x, sy() - fox.y) < r * u) { find(n, sx, sy()); if (n === 'chest') { chestOpen = 0.001; for (let i = 0; i < 30; i++) sparks.push({ x: sx + rand(-40, 40) * u, y: sy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true }); } if (n === 'pearl') pearlGone = 0.001; } }
         const sh = shark(), ch = d.chal, [cx, cy, cr] = spots.chest;
-        if (ch.state === 'find' && sh && !(sh.cool > 0) && Math.hypot(cx - fox.x, cy() - fox.y) < cr * u) { // the lid flies open and the shark wakes up
-          ch.state = 'chase'; ch.t = 0; ch.tries++; ch.hide = 0; chestOpen = 0.001; d.riding = null; sh.chase = 1; sh.dir = sh.x < fox.x ? 1 : -1; if (Math.abs(sh.x - fox.x) > 650 * u) { sh.x = fox.x + (sh.x > fox.x ? 1 : -1) * 520 * u; sh.cy = 0; } // he was asleep in the wreck's shadow, close by
-          for (let i = 0; i < 30; i++) sparks.push({ x: cx + rand(-40, 40) * u, y: cy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true });
+        const wake = () => { ch.state = 'chase'; ch.t = 0; ch.hide = 0; ch.mode = (sh.cool || 0) > 0 ? 'tired' : 'hunt'; ch.mT = 0; ch.next = rand(1.2, 2.2); d.riding = null; sh.chase = 1; sh.dir = sh.x < fox.x ? 1 : -1; if (Math.abs(sh.x - fox.x) > 650 * u) { sh.x = fox.x + (sh.x > fox.x ? 1 : -1) * 560 * u; sh.cy = 0; } };
+        if (sh && !ch.carry && ch.state !== 'won' && Math.hypot(cx - fox.x, cy() - fox.y) < cr * u) { // a bag of gold out of the chest, and the shark is coming
+          ch.carry = true; ch.tries++; chestOpen = Math.max(chestOpen, 0.001);
+          if (!ch.started) { ch.started = true; ch.clock = 0; guard(true); }
+          if (ch.state !== 'chase') wake();
+          for (let i = 0; i < 24; i++) sparks.push({ x: cx + rand(-40, 40) * u, y: cy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true });
           fox.pose = 'wow'; fox.poseT = 0.6; if (sound) { sound.chime(); sound.zap(); }
-          if (env.onChase) env.onChase(ch.tries);
+          if (env.onChase) env.onChase(ch.bags, ch.total);
+        } else if (sh && ch.started && ch.state === 'find' && !(sh.cool > 0) && Math.hypot(sh.x - fox.x, sh.y - fox.y) < SPOT_R * u && !(kelp.some((kp) => kp.layer === 2 && Math.abs(kp.x - fox.x) < 70 * u) && fox.y > floorY(fox.x) - 240 * u)) {
+          wake(); if (env.onSpotted) env.onSpotted(); // he guards the wreck now: too close and he comes for him, gold or not
+        }
+        if (ch.carry && Math.abs(fox.x - boat.x) < 170 * u && fox.y < SURF + 150 * u) { // the gold goes over the side into the boat
+          ch.carry = false; ch.bags++;
+          for (let i = 0; i < 30; i++) { const a = rand(-Math.PI, 0), v = rand(80, 260) * u; sparks.push({ x: boat.x, y: SURF - 30 * u, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: rand(0.8, 1.6), r: rand(2.5, 4.5) * u, gold: true, coin: i % 2 === 0 }); }
+          if (sh) { sh.chase = 0; sh.cool = 2.5; }
+          if (ch.bags >= ch.total) { ch.state = 'won'; ch.time = ch.clock; guard(false); if (sound) sound.fanfare(); if (env.onWin) env.onWin(ch.time, ch.tries); }
+          else { ch.state = 'find'; if (sound) sound.chime(); if (env.onBag) env.onBag(ch.bags, ch.total); }
         }
         for (const c of [coinsA, coinsB]) if (!d.finds.coins && Math.hypot(c.x - fox.x, floorY(c.x) - 30 * u - fox.y) < 110 * u) find('coins', c.x, floorY(c.x) - 30 * u);
       }
+      { const ch = d.chal, sh = shark(); if (ch.started && ch.state !== 'won') ch.clock += dt; if (!swimming && ch.state === 'chase' && d.phase !== 'jump') { ch.state = 'find'; ch.carry = false; if (sh) { sh.chase = 0; sh.cool = 2; } } }
       if (chestOpen > 0) chestOpen = Math.min(1, chestOpen + dt * 0.8);
       if (pearlGone > 0) pearlGone = Math.min(1, pearlGone + dt * 1.2);
     };
@@ -527,11 +563,57 @@
     const mix = (c, k) => `rgb(${Math.round(lerp(c[0], FOG[0], k))},${Math.round(lerp(c[1], FOG[1], k))},${Math.round(lerp(c[2], FOG[2], k))})`;
     const PAR = [0.28, 0.58, 1, 1.55], TINT = [0.74, 0.44, 0.1, 0];
 
+    // a bag of the shark's gold, held under his arm: a felt sack, tied at the neck, coins peeping out
+    function drawSack(ctx, x, y, u) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(d.time * 3) * 0.12);
+      ctx.fillStyle = '#8a5a30'; ctx.beginPath(); ctx.ellipse(0, 8 * u, 30 * u, 26 * u, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#a3703f'; ctx.beginPath(); ctx.ellipse(-8 * u, 2 * u, 14 * u, 12 * u, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#6e4524'; ctx.beginPath(); ctx.moveTo(-12 * u, -14 * u); ctx.lineTo(12 * u, -14 * u); ctx.lineTo(8 * u, -22 * u); ctx.lineTo(-8 * u, -22 * u); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#e8c46a'; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.moveTo(-13 * u, -13 * u); ctx.lineTo(13 * u, -13 * u); ctx.stroke();
+      for (const [cx, cy] of [[-6, -26], [5, -28], [0, -32]]) { ctx.fillStyle = '#f5c84a'; ctx.beginPath(); ctx.ellipse(cx * u, cy * u, 7 * u, 4 * u, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = '#b8862a'; ctx.lineWidth = 1.2 * u; ctx.stroke(); }
+      const tw = 0.5 + 0.5 * Math.sin(d.time * 5); ctx.globalAlpha = tw; ctx.fillStyle = '#fff'; star(ctx, 9 * u, -30 * u, 6 * u); ctx.restore();
+    }
+    // a red and white buoy bobbing on the surface: the edge of the reef round the wreck
+    function drawBuoy(ctx, x, y, t) {
+      ctx.save(); ctx.translate(x, y + Math.sin(t * 2.2) * 4 * u); ctx.rotate(Math.sin(t * 1.7) * 0.12);
+      ctx.fillStyle = '#c94a3a'; ctx.beginPath(); ctx.ellipse(0, 0, 22 * u, 26 * u, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f3ecdf'; ctx.fillRect(-22 * u, -6 * u, 44 * u, 10 * u);
+      ctx.fillStyle = '#5b4a3a'; ctx.fillRect(-2 * u, -64 * u, 4 * u, 42 * u);
+      ctx.fillStyle = '#e0573f'; ctx.beginPath(); ctx.moveTo(2 * u, -64 * u); ctx.lineTo(30 * u, -56 * u); ctx.lineTo(2 * u, -48 * u); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // the felt boat picture, colour-matched to the felt sea and split along its near rim (the red stripe below the rim marks it)
+    let boatL = null;
+    function boatLayers(art) {
+      if (boatL && boatL.art === art) return boatL;
+      const w = art.width, h = art.height, mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+      const back = mk(), bg = back.getContext('2d'); bg.filter = 'saturate(0.82) brightness(0.9) sepia(0.12) contrast(0.96)'; bg.drawImage(art, 0, 0); bg.filter = 'none';
+      const raw = mk().getContext('2d'); raw.drawImage(art, 0, 0); const px = raw.getImageData(0, 0, w, h).data;
+      const cut = new Float32Array(w).fill(-1), y0 = Math.floor(h * 0.36), y1 = Math.floor(h * 0.66), rim = Math.round(h * 0.075);
+      for (let x = 0; x < w; x++) for (let y = y0; y < y1; y++) { const i = (y * w + x) * 4; if (px[i + 3] > 200 && px[i] > 150 && px[i + 1] < 120 && px[i + 2] < 110 && px[i] - px[i + 1] > 70) { cut[x] = y - rim; break; } }
+      let last = -1; for (let x = 0; x < w; x++) { if (cut[x] >= 0) last = cut[x]; else if (last >= 0) cut[x] = last; }
+      last = -1; for (let x = w - 1; x >= 0; x--) { if (cut[x] >= 0 && last < 0) last = cut[x]; if (cut[x] < 0) cut[x] = last < 0 ? h * 0.5 : last; }
+      const sm = new Float32Array(w); for (let x = 0; x < w; x++) { let a = 0, n = 0; for (let k = -12; k <= 12; k++) { const j = x + k; if (j >= 0 && j < w) { a += cut[j]; n++; } } sm[x] = a / n; }
+      const front = mk(), fg = front.getContext('2d'); fg.drawImage(back, 0, 0); fg.globalCompositeOperation = 'destination-out'; fg.beginPath(); fg.moveTo(0, 0); for (let x = 0; x < w; x++) fg.lineTo(x, sm[x]); fg.lineTo(w, 0); fg.closePath(); fg.fill();
+      return (boatL = { art, back, front, tmpB: document.createElement('canvas'), tmpF: document.createElement('canvas') });
+    }
     // the little speedboat, drawn from its side: x at its middle, y on the waterline. With a felt picture (dive-boat) that is used.
-    function drawBoat(ctx, x, y, dir, tilt) {
+    function drawBoat(ctx, x, y, dir, tilt, part = 'all') {
       const art = env.art && env.art('dive-boat');
       ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(tilt);
-      if (art) { const w = 480 * u, h = w * art.height / art.width; ctx.imageSmoothingEnabled = true; ctx.drawImage(art, -w / 2, -h * 0.76, w, h); ctx.restore(); return; }
+      if (art) { // a back layer (the whole boat) and a front layer (the near side of the hull) with Timmy drawn in between: he stands inside it
+        const L = boatLayers(art), w = BOAT_W * u, h = w * art.height / art.width, im = part === 'front' ? L.front : L.back;
+        if (part === 'front' || part === 'back') {
+          const q = Math.min(2, art.width / w), ow = Math.ceil(w * q), oh = Math.ceil(h * q);
+          const oc = part === 'front' ? L.tmpF : L.tmpB; if (oc.width !== ow || oc.height !== oh) { oc.width = ow; oc.height = oh; }
+          const g = oc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, ow, oh); g.imageSmoothingEnabled = true; g.drawImage(im, 0, 0, ow, oh);
+          // below the waterline the hull is seen through the sea: bluer and darker
+          g.globalCompositeOperation = 'source-atop'; const wy = oh * BOAT_WL, gr = g.createLinearGradient(0, wy, 0, oh); gr.addColorStop(0, 'rgba(38,120,170,0.55)'); gr.addColorStop(1, 'rgba(20,70,120,0.8)'); g.fillStyle = gr; g.fillRect(0, wy, ow, oh - wy);
+          ctx.imageSmoothingEnabled = true; ctx.drawImage(oc, -w / 2, -h * BOAT_WL, w, h);
+        }
+        ctx.restore(); return;
+      }
+      if (part === 'back') { ctx.restore(); return; } // the drawn boat has no inside: Timmy stands behind it, so it all goes in front
       const k = u * 1.45, t = d.time;
       const hull = () => { ctx.beginPath(); ctx.moveTo(-122 * k, -44 * k); ctx.bezierCurveTo(-20 * k, -46 * k, 90 * k, -50 * k, 162 * k, -64 * k); ctx.bezierCurveTo(150 * k, -30 * k, 118 * k, 2 * k, 66 * k, 16 * k); ctx.bezierCurveTo(10 * k, 22 * k, -70 * k, 22 * k, -112 * k, 18 * k); ctx.lineTo(-124 * k, -40 * k); ctx.closePath(); };
       // the outboard motor at the back: a white cowling, a red band, the leg down into the water
@@ -605,9 +687,11 @@
         ctx.restore();
       };
       if (pop > 0.02) {
-        if (inBoat || (d.phase === 'board' && d.t > 0.85) || (d.phase === 'land' && d.t < 0.45)) drawFox();
-        ctx.save(); ctx.globalAlpha = pop; ctx.translate(bx, wl + bob); ctx.scale(pop, pop); ctx.translate(-bx, -(wl + bob)); drawBoat(ctx, bx, wl + bob - (onDock ? 22 * u : 0), boat.dir, tilt); ctx.restore();
-        if (!(inBoat || (d.phase === 'board' && d.t > 0.85) || (d.phase === 'land' && d.t < 0.45))) drawFox();
+        for (const side of [-1, 1]) { const bxx = chest.x + side * NO_BOAT * u - cam; if (bxx > -60 && bxx < W + 60) drawBuoy(ctx, bxx, wl + wave(bxx, t), t + side); }
+        const aboard = inBoat || (d.phase === 'board' && d.t > 0.85) || (d.phase === 'land' && d.t < 0.45);
+        const boatPart = (part) => { ctx.save(); ctx.globalAlpha = pop; ctx.translate(bx, wl + bob); ctx.scale(pop, pop); ctx.translate(-bx, -(wl + bob)); drawBoat(ctx, bx, wl + bob - (onDock ? 22 * u : 0), boat.dir, tilt, part); ctx.restore(); };
+        if (aboard) { boatPart('back'); drawFox(); boatPart('front'); }
+        else { boatPart('back'); boatPart('front'); drawFox(); }
       } else drawFox();
       ctx.fillStyle = '#ffffff'; for (const q of spray) { ctx.globalAlpha = clamp(1 - q.t / 1.2, 0, 1) * 0.9; ctx.beginPath(); ctx.arc(q.x - cam, q.y, q.r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
       // under water and the boat is out of sight: a little flag shows which way it is
@@ -709,11 +793,14 @@
         put(ctx, pic(p.name), fox.x - cam, fox.y + fox.bob, p.h, { sx: p.sx, rot: p.rot });
         ctx.filter = 'none';
       }
+      if (d.chal.carry && d.phase === 'swim') drawSack(ctx, fox.x - cam + fox.face * 70 * u, fox.y + fox.bob + 46 * u, u);
       for (const b of bubbles) { const sx = b.x - cam; if (sx > -20 && sx < W + 20) drawBubble(ctx, sx, b.y, b.r, clamp(b.t * 6, 0, 1) * clamp((b.y - level - 8 * u) / (50 * u), 0, 1)); }
       for (const s of sparks) { const a = 1 - s.t / s.life; ctx.globalAlpha = a; ctx.fillStyle = s.gold ? '#ffd966' : '#ffffff'; if (s.coin) { ctx.beginPath(); ctx.ellipse(s.x - cam, s.y, s.r, s.r * Math.abs(Math.cos(s.t * 9)), 0, 0, TAU); ctx.fill(); } else star(ctx, s.x - cam, s.y, s.r * 2.2); } ctx.globalAlpha = 1;
 
       if (d.chal.state === 'chase') {
-        const sh = shark(); if (sh) { const sx = sh.x - cam; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 12); ctx.fillStyle = '#ff5a3c'; ctx.font = `bold ${Math.round(34 * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('!', sx, sh.y - size('shark') * 0.55); ctx.globalAlpha = 1; }
+        const sh = shark(), md = d.chal.mode; if (sh) { const sx = sh.x - cam, big = md === 'wind'; ctx.globalAlpha = big ? 1 : 0.55 + 0.3 * Math.sin(t * 12); ctx.fillStyle = big ? '#ff2a14' : '#ff7a5c'; ctx.font = `bold ${Math.round((big ? 58 : 30) * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(big ? '!!' : '!', sx + (big ? Math.sin(t * 70) * 3 * u : 0), sh.y - size('shark') * 0.55); ctx.globalAlpha = 1;
+          if (md === 'wind') { ctx.save(); ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 30); ctx.strokeStyle = '#ff3b22'; ctx.lineWidth = 6 * u; ctx.setLineDash([18 * u, 14 * u]); ctx.beginPath(); ctx.moveTo(sx, sh.y); const lx = fox.x - sh.x, ly = fox.y - sh.y, l = Math.hypot(lx, ly) || 1; ctx.lineTo(sx + lx / l * 520 * u, sh.y + ly / l * 520 * u); ctx.stroke(); ctx.restore(); } // the line he will lunge along
+          if (md === 'lunge') { ctx.save(); ctx.globalAlpha = 0.5; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3 * u; for (let i = 0; i < 4; i++) { const oy = (i - 1.5) * 14 * u; ctx.beginPath(); ctx.moveTo(sx - d.chal.lx * 60 * u, sh.y + oy); ctx.lineTo(sx - d.chal.lx * 200 * u, sh.y + oy - d.chal.ly * 140 * u); ctx.stroke(); } ctx.restore(); } }
         const bx = boat.x - cam; if (bx > -40 && bx < W + 40) { const a = 0.35 + 0.25 * Math.sin(t * 6); const bg = ctx.createRadialGradient(bx, level, 4, bx, level, 150 * u); bg.addColorStop(0, `rgba(255,240,170,${a})`); bg.addColorStop(1, 'rgba(255,240,170,0)'); ctx.fillStyle = bg; ctx.fillRect(bx - 150 * u, level - 20 * u, 300 * u, 170 * u); }
       }
       // --- close to the glass: dark shapes drifting past, and the specks in the water
@@ -732,6 +819,13 @@
       ctx.restore();
     };
     function star(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8, rr = i % 2 ? r * 0.36 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+    // the outside world works in window pixels; inside, everything is in the sea's own pixels (see sc above)
+    { const up = d.update, dr = d.draw, cl = d.click, fs = d.foxScreen;
+      d.update = (dt, m) => up(dt, m ? Object.assign({}, m, { x: m.x / sc(), y: m.y / sc() }) : m);
+      d.draw = (ctx) => { const k = sc(); ctx.save(); ctx.scale(k, k); try { dr(ctx); } finally { ctx.restore(); } };
+      d.click = (mx, my) => cl(mx / sc(), my / sc());
+      d.foxScreen = () => fs().map((v) => v * sc());
+      Object.defineProperty(d, 'u', { get: () => u * sc(), enumerable: true, configurable: true }); }
     return d;
   }
 

@@ -1,6 +1,6 @@
 {
-  "version": "1.27.0",
-  "file": "fox-buddy-1.27.0.tar.gz",
-  "sha256": "6989b90b6619d5e30023c4eee7beda10f43bd80ce3d86871b928a695fcb39f1d",
-  "notes": "One exciting dive challenge: open the shark's treasure chest and race him back to the boat. Fixed the double fox, new speedboat, fox same size in the boat as diving."
+  "version": "1.28.0",
+  "file": "fox-buddy-1.28.0.tar.gz",
+  "sha256": "7f155398edbe30df12007a03558f606c2e7b0f75fc1f100903c7908d75df7763",
+  "notes": "The shark heist: three bags of gold, a lunging shark, hearts and buoys. Sea creatures stay in place when the window grows. Timmy stands inside the boat."
 }

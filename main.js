@@ -399,7 +399,7 @@ const TOOLS = [
       properties: {
         game: {
           type: 'string', enum: ['dance', 'dive'],
-          description: 'dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves. dive = the whole screen becomes the sea and you swim after their mouse in scuba gear, past coral, ruins and a shipwreck, looking for eight treasures'
+          description: 'dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves. dive = the whole screen becomes the sea and you swim after their mouse in scuba gear, past coral, ruins and a shipwreck, on a heist for the three bags of gold the shark guards'
         }
       },
       required: ['game'], additionalProperties: false
@@ -896,8 +896,8 @@ ipcMain.handle('get-config', () => config);
 ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [] }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'diveBest']) if (k in patch) allowed[k] = patch[k];
-  if ('diveBest' in allowed && !(typeof allowed.diveBest === 'number' && allowed.diveBest > 0 && allowed.diveBest < 3600)) delete allowed.diveBest;
+  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'diveBest', 'heistBest']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['diveBest', 'heistBest']) if (k in allowed && !(typeof allowed[k] === 'number' && allowed[k] > 0 && allowed[k] < 3600)) delete allowed[k];
   if (Array.isArray(allowed.flightScores)) allowed.flightScores = allowed.flightScores.slice(0, 10); // plane game: top 10 scores with dates
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
