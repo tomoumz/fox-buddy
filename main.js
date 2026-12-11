@@ -3,7 +3,9 @@
 // through to whatever is behind it, except when your pointer is on Timmy,
 // his speech bubble or a game.
 
-const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences, safeStorage, dialog, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences, safeStorage, dialog, Notification, clipboard, protocol, net } = require('electron');
+// 🗣️ the hidden voice window (Kokoro) lives at foxvoice://app/ : its own little website, so it can keep the voice model in its cache
+try { protocol.registerSchemesAsPrivileged([{ scheme: 'foxvoice', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]); } catch (e) { console.error('foxvoice scheme', e); }
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -34,6 +36,8 @@ const DEFAULT_CONFIG = {
   elevenVoice: '',       // ElevenLabs voice id for Timmy (needs an ElevenLabs API key)
   elevenVoiceName: '',
   elevenOn: true,        // use the ElevenLabs voice when it's set up
+  kokoro: true,          // 🗣️ free natural voices that run on this computer (Kokoro; one download of about 115 MB)
+  kokoroVoice: '',       // Timmy's Kokoro voice (empty = Michael)
   elevenVoiceKids: '', elevenVoiceKidsName: '',   // the twins' ElevenLabs voice (empty = Mac voice)
   elevenVoiceWife: '', elevenVoiceWifeName: '',   // Chili Pepper's ElevenLabs voice (empty = Mac voice)
   elevenModel: 'eleven_v3', // v3 keeps a designed voice's accent best; 'eleven_multilingual_v2' or 'eleven_flash_v2_5' are cheaper/faster
@@ -895,6 +899,85 @@ ipcMain.on('set-state', (_e, patch) => {
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
 });
 ipcMain.handle('install-update', () => installUpdate());
+// ---------- 🗣️ Kokoro: free voices made on this computer ----------
+// The library is fetched once from a fixed version and checked against these fingerprints before it is ever run.
+const KOKORO_LIB = [
+  ['kokoro.web.js', 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js', '6067712fe4c43cdb36c762f860a5ab8d96ea1d9c8882466438eb9f3d0d20be8f'],
+  ['ort-wasm-simd-threaded.jsep.mjs', 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/ort-wasm-simd-threaded.jsep.mjs', '08fb86ec433c78bfb032c5d84a68b8e8e5a8d81268fa39e24314179a5767a5b9'],
+  ['ort-wasm-simd-threaded.jsep.wasm', 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/ort-wasm-simd-threaded.jsep.wasm', 'c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39']
+];
+const KOKORO_VOICES = ['am_michael', 'am_fenrir', 'am_puck', 'bm_george', 'bm_fable', 'am_eric', 'am_liam', 'am_onyx', 'am_echo', 'am_adam', 'bm_lewis', 'bm_daniel'];
+const kokoroDir = () => path.join(app.getPath('userData'), 'kokoro');
+const sha256 = (buf) => require('crypto').createHash('sha256').update(buf).digest('hex');
+let voiceWin = null, kokoro = { state: 'off', pct: 0, error: '' }, kokoroLib = null, kokoroJob = 0;
+const kokoroTell = () => send('kokoro', { status: { state: kokoro.state, pct: kokoro.pct, error: kokoro.error } });
+function kokoroFetchLib() { // resolves true when the three library files are on disk and genuine
+  if (kokoroLib) return kokoroLib;
+  kokoroLib = (async () => {
+    fs.mkdirSync(kokoroDir(), { recursive: true });
+    for (const [name, url, want] of KOKORO_LIB) {
+      const file = path.join(kokoroDir(), name);
+      try { if (sha256(fs.readFileSync(file)) === want) continue; } catch {}
+      const res = await net.fetch(url); if (!res.ok) throw new Error('download ' + res.status);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (sha256(buf) !== want) throw new Error('the voice library did not match its fingerprint');
+      fs.writeFileSync(file + '.part', buf); fs.renameSync(file + '.part', file);
+    }
+    return true;
+  })().catch((e) => { kokoroLib = null; throw e; });
+  return kokoroLib;
+}
+const KOKORO_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm' };
+function kokoroServe(request) {
+  try {
+    const name = decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, '');
+    let file = null;
+    if (name === 'kokoro.html' || name === 'kokoro-page.js') file = path.join(__dirname, 'renderer', name);
+    else if (name.startsWith('lib/') && KOKORO_LIB.some(([n]) => 'lib/' + n === name)) file = path.join(kokoroDir(), name.slice(4));
+    if (!file) return new Response('not found', { status: 404 });
+    // isolated from other sites: that is what lets the voice model use several processor cores
+    return new Response(fs.readFileSync(file), { headers: { 'content-type': KOKORO_TYPES[path.extname(file)] || 'application/octet-stream', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless', 'Cross-Origin-Resource-Policy': 'same-origin' } });
+  } catch (e) { return new Response('error', { status: 500 }); }
+}
+async function kokoroStart() { // get everything ready (downloads on the first run); safe to call again and again
+  if (config.kokoro === false || config.voice === false) return;
+  if (voiceWin && !voiceWin.isDestroyed()) return;
+  if (kokoro.state === 'loading') return;
+  kokoro = { state: 'loading', pct: 0, error: '' }; kokoroTell();
+  try {
+    await kokoroFetchLib();
+    voiceWin = new BrowserWindow({ show: false, width: 300, height: 200, skipTaskbar: true, webPreferences: { preload: path.join(__dirname, 'renderer', 'kokoro-preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    voiceWin.on('closed', () => { voiceWin = null; if (kokoro.state !== 'error') kokoro = { state: 'off', pct: 0, error: '' }; });
+    voiceWin.webContents.on('render-process-gone', () => { try { voiceWin.destroy(); } catch {} kokoro = { state: 'error', pct: 0, error: 'the voice engine stopped' }; kokoroTell(); });
+    voiceWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    voiceWin.webContents.on('will-navigate', (e) => e.preventDefault());
+    await voiceWin.loadURL('foxvoice://app/kokoro.html?warm=1');
+  } catch (e) {
+    kokoro = { state: 'error', pct: 0, error: String((e && e.message) || e).slice(0, 200) }; kokoroTell();
+    logError('kokoro start: ' + kokoro.error);
+    try { if (voiceWin) voiceWin.destroy(); } catch {}
+  }
+}
+function kokoroStop() { try { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.destroy(); } catch {} voiceWin = null; kokoro = { state: 'off', pct: 0, error: '' }; kokoroTell(); }
+const fromVoiceWin = (e) => voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
+ipcMain.on('kokoro-status', (e, s) => {
+  if (!fromVoiceWin(e) || !s) return;
+  if (s.state === 'idle') return;
+  kokoro = { state: String(s.state), pct: Math.max(0, Math.min(100, Number(s.pct) || 0)), error: String(s.error || '').slice(0, 200) };
+  if (kokoro.state === 'error') logError('kokoro: ' + kokoro.error);
+  kokoroTell();
+});
+ipcMain.on('kokoro-part', (e, p) => { if (fromVoiceWin(e) && p) send('kokoro', { part: p }); });
+ipcMain.handle('kokoro-speak', (_e, text, voice, speed) => {
+  if (config.kokoro === false) return { ok: false, error: 'off' };
+  if (kokoro.state !== 'ready' || !voiceWin || voiceWin.isDestroyed()) { if (kokoro.state !== 'error') kokoroStart(); return { ok: false, error: kokoro.state === 'error' ? kokoro.error : 'warming up', state: kokoro.state, pct: kokoro.pct }; }
+  const id = ++kokoroJob;
+  voiceWin.webContents.send('speak', { id, text: String(text).slice(0, 4000), voice: /^[ab][fm]_[a-z]+$/.test(voice) ? voice : 'am_michael', speed: Math.max(0.6, Math.min(1.4, Number(speed) || 1)) });
+  return { ok: true, id };
+});
+ipcMain.on('kokoro-cancel', (_e, id) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send('cancel', Number(id)); });
+ipcMain.handle('kokoro-status', () => ({ state: kokoro.state, pct: kokoro.pct, error: kokoro.error, on: config.kokoro !== false, voice: config.kokoroVoice || 'am_michael', voices: KOKORO_VOICES }));
+
 ipcMain.handle('eleven-set-key', (_e, key) => setElevenKey(key));
 ipcMain.handle('eleven-voices', () => elevenVoices());
 ipcMain.handle('eleven-speak', (_e, text, voiceId) => elevenSpeak(text, voiceId));
@@ -935,6 +1018,7 @@ ipcMain.on('set-height', (_e, h) => {
 ipcMain.handle('get-prefs', () => ({
   sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   felt: config.felt !== false, feltReady: hasFelt(),
+  kokoro: config.kokoro !== false, kokoroState: kokoro.state, kokoroPct: kokoro.pct, kokoroError: kokoro.error, kokoroVoice: config.kokoroVoice || 'am_michael',
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, battleMusic: config.battleMusic && fs.existsSync(config.battleMusic) ? path.basename(config.battleMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
 }));
@@ -945,9 +1029,11 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'toggle:messages': config.notifyMessages = !config.notifyMessages; saveConfig(); if (config.notifyMessages) askAccessibility(); break;
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;
     case 'toggle:eleven': config.elevenOn = config.elevenOn === false; saveConfig(); break;
+    case 'toggle:kokoro': config.kokoro = config.kokoro === false; saveConfig(); if (config.kokoro) kokoroStart(); else kokoroStop(); break;
+    case 'cycle:kokoro-voice': { const i = KOKORO_VOICES.indexOf(config.kokoroVoice || 'am_michael'); config.kokoroVoice = KOKORO_VOICES[(i + 1) % KOKORO_VOICES.length]; saveConfig(); break; }
     case 'cycle:eleven-model': { const i = ELEVEN_MODELS.indexOf(config.elevenModel); config.elevenModel = ELEVEN_MODELS[(i + 1) % ELEVEN_MODELS.length]; saveConfig(); break; }
     case 'remove-eleven': removeElevenKey(); break;
-    case 'toggle:voice': config.voice = config.voice === false; saveConfig(); break;
+    case 'toggle:voice': config.voice = config.voice === false; saveConfig(); if (config.voice) kokoroStart(); else kokoroStop(); break;
     case 'set-voice': config.voiceName = String(arg || '').slice(0, 100); saveConfig(); break;
     case 'toggle:twins': config.twinsVisit = config.twinsVisit === false; saveConfig(); break;
     case 'toggle:felt': config.felt = config.felt === false; saveConfig(); send('command', 'felt-reload'); break;
@@ -1091,7 +1177,9 @@ app.whenReady().then(() => {
     state.loginItemSet = true;
     saveJSON(statePath(), state);
   }
+  try { protocol.handle('foxvoice', kokoroServe); } catch (e) { logError('foxvoice: ' + e.message); }
   createWindow();
+  setTimeout(() => kokoroStart(), 6000); // 🗣️ warm up the free voice once Timmy is on screen
   createTray();
   startWatchers();
   startReminders();

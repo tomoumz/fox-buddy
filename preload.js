@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('fox', {
   elevenVoices: () => ipcRenderer.invoke('eleven-voices'),
   elevenSpeak: (text, voiceId) => ipcRenderer.invoke('eleven-speak', text, voiceId),
   elevenPick: (id, name, who) => ipcRenderer.invoke('eleven-pick', id, name, who),
+  kokoroSpeak: (text, voice, speed) => ipcRenderer.invoke('kokoro-speak', text, voice, speed),
+  kokoroCancel: (id) => ipcRenderer.send('kokoro-cancel', id),
+  kokoroStatus: () => ipcRenderer.invoke('kokoro-status'),
   openElevenKeys: () => ipcRenderer.send('open-eleven-keys'),
   assistantGet: () => ipcRenderer.invoke('assistant-get'),
   assistantAction: (action, arg) => ipcRenderer.invoke('assistant-action', action, arg),
@@ -34,6 +37,6 @@ contextBridge.exposeInMainWorld('fox', {
   getPrefs: () => ipcRenderer.invoke('get-prefs'),
   prefAction: (a, arg) => ipcRenderer.invoke('pref-action', a, arg),
   on: (channel, fn) => {
-    if (['command', 'power', 'config', 'notify', 'update', 'reminder', 'assistant-changed'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
+    if (['command', 'power', 'config', 'notify', 'update', 'reminder', 'assistant-changed', 'kokoro'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   }
 });

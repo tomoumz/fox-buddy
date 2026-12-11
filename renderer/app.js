@@ -293,7 +293,8 @@
   const loadVoices = () => { try { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; } catch { voices = []; } };
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
   const elevenReady = () => cfg.voice !== false && cfg.elevenOn !== false && !!cfg.elevenVoice;
-  const voiceOn = () => elevenReady() || (cfg.voice !== false && !!window.speechSynthesis && voices.length > 0);
+  const kokoroOn = () => cfg.voice !== false && cfg.kokoro !== false && !!api.kokoroSpeak;
+  const voiceOn = () => elevenReady() || kokoroOn() || (cfg.voice !== false && !!window.speechSynthesis && voices.length > 0);
   const english = () => voices.filter((v) => /^en([-_]|$)/i.test(v.lang));
   const firstOf = (names) => { const list = english(); for (const n of names) { const v = list.find((x) => x.name.startsWith(n)); if (v) return v; } return list[0] || voices[0] || null; };
   const dadVoice = () => (cfg.voiceName && voices.find((v) => v.name === cfg.voiceName)) || firstOf(['Daniel', 'Alex', 'Aaron', 'Tom', 'Fred', 'Samantha']);
@@ -339,12 +340,90 @@
       .replace(/https?:\/\/\S+/g, 'a link')
       .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
     if (!clean || /^[.\s!?]+$/.test(clean)) return;
+    if (kokoroOn()) return kokoroPlay(who, clean, b);
+    speakOther(who, clean, b);
+  }
+  function speakOther(who, clean, b) { // ElevenLabs when it is set up, otherwise the Mac's own voice
     if (who === 'dad' && elevenReady()) return elevenPlay(clean, 'dad', b);
     if (who !== 'dad' && cfg.voice !== false && cfg.elevenOn !== false) {
       const fam = who === 'wife' ? 'wife' : 'kids';
       if (familyVoice(fam)) return elevenPlay(clean, fam, b);
     }
     macSpeak(who, clean, b);
+  }
+  // ---------- 🗣️ Kokoro: free natural voices made on this computer ----------
+  // Timmy has his own man's voice; Chili Pepper a warm woman's voice; the twins share a bright voice, played a little
+  // higher (Mimi a touch higher than Sussie). While the voice engine is still warming up, the line uses the old voices.
+  const KOKORO_NAMES = { am_michael: 'Michael', am_fenrir: 'Fenrir', am_puck: 'Puck', bm_george: 'George', bm_fable: 'Fable', am_eric: 'Eric', am_liam: 'Liam', am_onyx: 'Onyx', am_echo: 'Echo', am_adam: 'Adam', bm_lewis: 'Lewis', bm_daniel: 'Daniel' };
+  const kokoroCast = (who) => who === 'dad' ? { voice: cfg.kokoroVoice || 'am_michael', speed: 1.05, pitch: 1.04 }
+    : who === 'wife' ? { voice: 'af_heart', speed: 1, pitch: 1.03 }
+    : { voice: 'af_bella', speed: 0.95, pitch: who === 'mimi' ? 1.24 : 1.17 };
+  let kctx = null; const kjobs = {};
+  function kokoroStop(job) {
+    if (!job) return;
+    delete kjobs[job.id];
+    try { api.kokoroCancel(job.id); } catch {}
+    for (const s of job.sources) { try { s.onended = null; s.stop(); } catch {} }
+    job.sources.length = 0;
+  }
+  async function kokoroPlay(who, text, b) {
+    holdBubble(b);
+    const key = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'kids';
+    const c = chan[key] = chan[key] || { turn: 0, audio: null };
+    const turn = ++c.turn;
+    if (c.audio) { try { c.audio.pause(); } catch {} c.audio = null; }
+    kokoroStop(c.k); c.k = null;
+    if (who === 'dad') try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
+    const cast = kokoroCast(who);
+    let res = null;
+    try { res = await api.kokoroSpeak(text, cast.voice, cast.speed); } catch {}
+    if (turn !== c.turn) { if (res && res.ok) try { api.kokoroCancel(res.id); } catch {} return; }
+    if (!res || !res.ok) { c.turn--; return speakOther(who, text, b); } // still warming up, or switched off: never go silent
+    c.k = kjobs[res.id] = { id: res.id, who, text, b, pitch: cast.pitch, next: 0, sources: [], played: 0, chan: c };
+  }
+  function kokoroPart(p) {
+    const job = kjobs[p.id];
+    if (!job) return;                                      // an older line that was cut off
+    if (p.error || !p.audio) {
+      delete kjobs[job.id];
+      try { api.logError && api.logError('kokoro speak: ' + p.error); } catch {}
+      if (!job.played) speakOther(job.who, job.text, job.b); else finishBubble(job.b);
+      return;
+    }
+    try {
+      kctx = kctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (kctx.state === 'suspended') kctx.resume();
+      const pcm = new Float32Array(p.audio);
+      const buf = kctx.createBuffer(1, pcm.length, p.rate || 24000);
+      buf.copyToChannel(pcm, 0);
+      const src = kctx.createBufferSource(), gain = kctx.createGain();
+      src.buffer = buf; src.playbackRate.value = job.pitch; gain.gain.value = 0.95;
+      src.connect(gain); gain.connect(kctx.destination);
+      const at = Math.max(kctx.currentTime + 0.03, job.next), secs = buf.duration / job.pitch;
+      job.next = at + secs;
+      if (!job.played) paceBubble(job.b, p.last ? secs : Math.max(secs, job.text.length / 15)); // the words appear in time with the voice
+      job.played++; job.sources.push(src);
+      if (p.last) src.onended = () => { if (kjobs[job.id]) { delete kjobs[job.id]; finishBubble(job.b); } };
+      src.start(at);
+    } catch (e) {
+      delete kjobs[job.id];
+      try { api.logError && api.logError('kokoro play: ' + (e && e.message)); } catch {}
+      if (!job.played) speakOther(job.who, job.text, job.b); else finishBubble(job.b);
+    }
+  }
+  let kokoroState = 'off', kokoroSince = 0, kokoroTold = false;
+  if (api.on) api.on('kokoro', (m) => {
+    if (m && m.part) return kokoroPart(m.part);
+    if (!m || !m.status) return;
+    const was = kokoroState; kokoroState = m.status.state;
+    if (kokoroState === 'loading' && was !== 'loading') kokoroSince = performance.now();
+    // the very first time, the voice is a big download: tell them when it has arrived
+    if (kokoroState === 'ready' && was === 'loading' && !kokoroTold && performance.now() - kokoroSince > 25000 && mode === 'awake') { kokoroTold = true; say('dad', 'My new voice just arrived! How do I sound? 🗣️', { life: 6 }); }
+  });
+  async function nextKokoroVoice() {
+    await api.prefAction('cycle:kokoro-voice');
+    const p = await api.getPrefs(); cfg.kokoroVoice = p.kokoroVoice;
+    say('dad', `Hi! This is my ${KOKORO_NAMES[p.kokoroVoice] || 'new'} voice. Do you like it? Tap again for another one.`, { life: 6 });
   }
   function macSpeak(who, clean, b) {
     if (cfg.voice === false || !window.speechSynthesis || !voices.length) { finishBubble(b); return; }
@@ -680,6 +759,8 @@
              [`🎚️ Quality: ${({ eleven_v3: 'best accent', eleven_multilingual_v2: 'good', eleven_flash_v2_5: 'fast' })[p.elevenModel] || 'best accent'}`, toggle('cycle:eleven-model')],
              ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
           : [['🎙️ Set up ElevenLabs voice', () => openKeyPrompt('eleven')]]),
+        [`🆓 Free natural voices: ${p.kokoro === false ? 'off' : p.kokoroState === 'ready' ? 'on' : p.kokoroState === 'loading' ? `getting ready… ${p.kokoroPct || 0}%` : p.kokoroState === 'error' ? 'not working' : 'on'}`, async () => { await api.prefAction('toggle:kokoro'); cfg.kokoro = p.kokoro === false; openMainMenu('settings'); }],
+        ...(p.kokoro !== false ? [[`🦊 Timmy's free voice: ${KOKORO_NAMES[p.kokoroVoice] || 'Michael'} (tap for the next)`, () => nextKokoroVoice()]] : []),
         ['🖥️ Try another Mac voice', () => nextVoice()]
       ] },
       family: { label: '🎵 Music, family & look', items: [
