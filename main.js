@@ -129,7 +129,8 @@ function buildMenu() {
     {
       label: '🎮 Play with me', submenu: [
         { label: '✈️ Plane mission (carrot squadron!)', click: () => send('command', 'fly') },
-        { label: '🪩 Disco night', click: () => send('command', 'game:dance') }
+        { label: '🪩 Disco night', click: () => send('command', 'game:dance') },
+        { label: '🤿 Go diving', click: () => send('command', 'dive') }
       ]
     },
     { type: 'separator' },
@@ -385,14 +386,14 @@ const WEB_SEARCH = { type: 'web_search_20260209', name: 'web_search', max_uses: 
 const TOOLS = [
   {
     name: 'start_game',
-    description: 'Start the 70s disco night on screen. Use it when your friend wants to dance, party or play something that is not the plane game (the plane mission against the flying carrots is fly_around).',
+    description: 'Start the 70s disco night or a scuba dive on screen. Use it when your friend wants to dance or party (dance), or to dive, swim or see the sea (dive). The plane mission against the flying carrots is fly_around.',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
         game: {
-          type: 'string', enum: ['dance'],
-          description: 'dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves'
+          type: 'string', enum: ['dance', 'dive'],
+          description: 'dance = 70s disco night: a mirror ball drops from the top of the screen, disco lights play everywhere and you do your best 70s moves. dive = the whole screen becomes the sea and you swim after their mouse in scuba gear, past coral, ruins and a shipwreck, looking for eight treasures'
         }
       },
       required: ['game'], additionalProperties: false
@@ -571,7 +572,7 @@ function runTools(content, actions) {
     else if (block.name === 'call_wife') { actions.push({ type: 'wife' }); out = 'She is hopping over right now with a kiss and a hug.'; }
     else if (block.name === 'call_twins') { actions.push({ type: 'twins' }); out = 'They are running over right now!'; }
     else if (block.name === 'eat_carrot') { actions.push({ type: 'eat' }); out = 'You are munching the carrot now.'; }
-    else if (block.name === 'start_game') { actions.push({ type: 'game', game: block.input.game }); out = 'The disco night starts in a moment.'; }
+    else if (block.name === 'start_game') { actions.push({ type: 'game', game: block.input.game }); out = block.input.game === 'dive' ? 'You put on your scuba gear and dive in a moment.' : 'The disco night starts in a moment.'; }
     else if (block.name === 'set_my_name') { setName(block.input.name || ''); out = `Saved. Their name is ${config.yourName}.`; }
     else if (block.name === 'remember') {
       const fact = String(block.input.fact || '').slice(0, 200);

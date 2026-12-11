@@ -275,7 +275,7 @@
   // ---------- Timmy ----------
   const dad = { lift: 0, star: 0, hunger: 30, carrotBites: null, coffee: 0, x: W * 0.62, jump: 0, vy: 0, dir: -1, kind: 'stand', target: null, speed: 60, frame: 0, ft: 0, eyes: 'open',
     blink: false, mouth: false, wag: 0, breath: false, emote: 0 };
-  let mode = 'awake'; // awake | sleep | nap | coffee | eating | flying | dance
+  let mode = 'awake'; // awake | sleep | nap | coffee | eating | flying | dance | dive
   let hungryAsked = 0;
   let updateWaiting = null; // an update found while Timmy slept: shown when he wakes up
   let manualSleepUntil = 0, stayUpUntil = 0, lateWarned = 0;
@@ -454,6 +454,7 @@
   function speakerTop(s = dad, steady = false) {
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
     if (s === dad && dad.inPlane && flight) return GROUND - flight.plane.alt - planeH() + 8; // over his head in the cockpit
+    if (s === dad && dive && dive.phase !== 'drain' && (dive.phase !== 'enter' || dive.foxScreen()[1] > 60)) return Math.max(70, dive.foxScreen()[1] - 96 * dive.u); // over the diver
     if (s === wife) return GROUND - ((feltReady() && felt.art['bunny-side'] ? FELT_BUN_H : BUN.h) - 6) - j;
     if (s !== dad) return GROUND - ((s.ride ? RIDE.h : feltReady() && felt.art['kit-sussie-side'] ? FELT_KID_H + 6 : KIT.h) - 6) - j;
     return GROUND - (dad.kind === 'sleep' ? 50 : feltDad() ? FELT_H - 10 : DAD.h - 8) - j - (dad.lift || 0);
@@ -463,7 +464,7 @@
   function fitWindow(dt) {
     heightT -= dt;
     let need = 300;
-    if (flight || disco) need = 10000; // the whole screen is his sky (or his dance hall)
+    if (flight || disco || dive) need = 10000; // the whole screen is his sky (or his dance hall, or the sea)
     for (const [, b] of bubbles) {
       if (b.speaker.flying) continue;
       const base = Math.round(H - speakerTop(b.speaker, true) + 14);
@@ -538,7 +539,7 @@
   function goToSleep(kind = 'night') {
     endGame(true);
     endVisit(true);
-    endFlight();
+    endFlight(); endDive();
     scene++;
     mode = kind === 'nap' ? 'nap' : 'sleep';
     dad.coffee = 0; dad.carrotBites = null;
@@ -579,7 +580,7 @@
     return !!(el && el.closest && el.closest('.bubble, #chat'));
   }
   function refreshIgnore() {
-    const want = !(keyOpen || drag || (flight && flight.phase === 'battle') || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
+    const want = !(keyOpen || drag || dive || (flight && flight.phase === 'battle') || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
     if (want !== ignoring) { ignoring = want; api.setIgnoreMouse(want); document.body.style.cursor = want ? '' : 'pointer'; }
   }
 
@@ -597,6 +598,7 @@
   let lastDadClick = 0;
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (dive) { dive.click(e.clientX, e.clientY); return; }
     if (flight && flight.phase === 'battle') { if (!flight.paused && !flight.panel) { flight.firing = true; flight.fireT = 0; } return; }
     const hit = hitAt(e.clientX, e.clientY);
     if (hit === 'dad' && !flight) drag = { sx: e.clientX, moved: false };
@@ -644,7 +646,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')]
+      ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -1025,7 +1027,7 @@
       ] });
     }
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    endGame(true); endVisit(true); closeMenus(); closeChat();
+    endGame(true); endVisit(true); closeMenus(); closeChat(); endDive();
     if (mode === 'eating' || mode === 'coffee') { dad.coffee = 0; dad.carrotBites = null; }
     scene++;
     mode = 'flying'; dad.target = null; dad.kind = 'stand';
@@ -1399,7 +1401,7 @@
     if (sv) { saveGame(null); say('dad', `Welcome back, Captain! Continuing Level ${sv.level} ✈️`, { life: 3 }); }
     startLevel(sv ? sv.level : 1);
     stopBattleMusic(0); startBattleMusic(f);
-    hud2().style.display = 'block'; pauseBtn().style.display = 'block';
+    hud2().style.display = 'block'; pauseBtn().textContent = '⏸ Pause'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }
   // ✈️ your own battle song (⚙️ Settings → 🎵 Music & family): loops while you fight, pauses with the game
@@ -1445,7 +1447,7 @@
     let b = document.getElementById('pauseBtn');
     if (!b) {
       b = document.createElement('button'); b.id = 'pauseBtn'; b.textContent = '⏸ Pause';
-      b.onclick = (e) => { e.stopPropagation(); togglePause(); };
+      b.onclick = (e) => { e.stopPropagation(); if (dive) surfaceDive(); else togglePause(); };
       document.body.appendChild(b);
     }
     return b;
@@ -1971,6 +1973,7 @@
       if (/miss (my )?(wife|her)|chili/i.test(text)) return startWifeVisit();
       if (/\bfly|wings/i.test(text)) return startFlying();
       if (/danc|disco|boogie|groov/i.test(text)) return startGame('dance');
+      if (/\bdiv(e|ing)\b|scuba|snorkel|underwater|\bswim/i.test(text)) return startDive();
       if (/carrot|hungry|food|eat|snack/i.test(text)) return eatCarrot(true);
       if (/play|game|bored/i.test(text)) return openPlayMenu();
       if (/motivat|lazy|procrastinat|give up|can't do/i.test(text)) return askFor('motivation');
@@ -1996,9 +1999,10 @@
     refreshIgnore();
   }
   function startGame(kind) {
+    if (kind === 'dive') return startDive();
     if (kind !== 'dance') return openPlayMenu(); // the disco is the only game started here
     if (mode === 'sleep' || mode === 'nap') { wakeUp('quiet'); }
-    endGame(true); closeChat(); endVisit(true); endFlight();
+    endGame(true); closeChat(); endVisit(true); endFlight(); endDive();
     scene++;
     if (mode === 'eating' || mode === 'coffee') mode = 'awake';
     dad.carrotBites = null; dad.coffee = 0;
@@ -2011,6 +2015,7 @@
     refreshIgnore();
   }
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dive) return surfaceDive();
     if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && flight && flight.phase === 'battle') return togglePause();
     if (e.key === 'Escape' && !game && !chatOpen && !keyOpen) closeMenus();
     if (e.key === 'Escape' && game) endGame();
@@ -2021,6 +2026,64 @@
     if (discoDance(dt) || game.t <= 0) endGame();
   }
 
+
+  // ---------- 🤿 the dive ----------
+  // The whole screen fills with sea; Timmy swims after the pointer in scuba gear (see dive.js). Esc brings him back up.
+  let dive = null, diveHome = 0, diveHudT = 0;
+  const FIND_ICONS = { pearl: '🦪', statue: '🦊', chest: '🧰', wreck: '⚓', coins: '🪙', turtle: '🐢', octopus: '🐙', seahorse: '🌊' };
+  function startDive() {
+    if (dive) return;
+    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
+    endGame(true); endVisit(true); endFlight(); closeMenus(); closeChat();
+    if (mode === 'eating' || mode === 'coffee') { dad.coffee = 0; dad.carrotBites = null; }
+    scene++;
+    mode = 'dive'; dad.target = null; dad.kind = 'stand'; dad.eyes = 'open'; diveHome = dad.x;
+    const line = (key, life = 3.5) => say('dad', pick(L.dive[key]), { life, force: true });
+    dive = Dive.create({
+      W: () => W, H: () => H,
+      art: (name) => (feltReady() ? felt.art[name] : null) || null,
+      audio: () => { if (!cfg.sound) return null; actx = actx || new AudioContext(); return actx; },
+      onFind: (name, n, total) => { say('dad', `${pick(L.dive.finds[name])} (${n}/${total})`, { life: 4, force: true }); if (n === total) later(() => { if (dive) { line('all', 5); dad.star = 1.4; } }, 4200); },
+      onLowAir: () => line('lowAir'), onEmpty: () => line('empty'), onShark: () => line('shark'), onZap: () => line('zap', 2.2)
+    });
+    say('dad', pick(L.dive.start), { life: 3 });
+    api.setHeight(10000);
+    hud2().style.display = 'block'; pauseBtn().textContent = '⏫ Surface'; pauseBtn().style.display = 'block';
+    api.focus(); refreshIgnore();
+  }
+  function surfaceDive() { if (dive && dive.phase === 'swim') { dive.surface(); say('dad', pick(L.dive.up), { life: 2.5, force: true }); } }
+  function endDive() { // interrupted, or back on the surface: everything as it was
+    if (!dive) return;
+    const dv = dive; dive = null; dv.stop();
+    hud2().style.display = 'none'; pauseBtn().style.display = 'none'; pauseBtn().textContent = '⏸ Pause';
+    dad.x = clamp(diveHome, 40, W - 40); dad.flying = false;
+    if (mode === 'dive') mode = 'awake';
+    api.blur(); refreshIgnore();
+    return dv;
+  }
+  function updateDive(dt) {
+    if (!dive) return;
+    dive.update(dt, mouse);
+    if (dive.phase !== 'drain') dad.x = clamp(dive.foxScreen()[0], 120, W - 120); // his speech bubble follows the diver
+    else dad.x = clamp(diveHome, 40, W - 40);
+    dad.flying = dive.phase !== 'drain' && (dive.phase !== 'enter' || dive.foxScreen()[1] > 60); // (bubbles: he is up in the picture, not on the dock)
+    diveHudT -= dt;
+    if (diveHudT <= 0) {
+      diveHudT = 0.25;
+      const air = Math.round(dive.air * 100), got = Dive.FINDS.map((k) => dive.finds[k] ? FIND_ICONS[k] : '·').join(' ');
+      hud2().innerHTML = feltUi
+        ? `Dive &nbsp; ${dive.depth()} m &nbsp; Air <span class="bar${air < 15 ? ' mg' : ''}"><i style="width:${air}%"></i></span>\n${got} &nbsp; ${dive.found}/${dive.total}\n<span class="tip">Move the mouse and Timmy follows · click for a fin kick · Esc to surface</span>`
+        : `DIVE  ${dive.depth()} M  AIR ${'▮'.repeat(Math.ceil(air / 10))}${'▯'.repeat(10 - Math.ceil(air / 10))}\n${got}  ${dive.found}/${dive.total}\n<span style="opacity:.8;font-size:10px">MOVE THE MOUSE TO SWIM · CLICK FOR A FIN KICK · ESC TO SURFACE</span>`;
+    }
+    if (dive.done) {
+      const n = dive.found, total = dive.total;
+      endDive();
+      dad.jump = 0; dad.vy = 200; sfx.jump();
+      for (let k = 0; k < 14; k++) particles.push({ kind: 'confetti', color: pick(['#bfeaff', '#e8f8ff', '#8fd3f0']), x: dad.x + rand(-20, 20), y: GROUND - DAD.h * 0.6, vx: rand(-150, 150), vy: rand(-220, -60), life: 0.9, t: 0 }); // shaking the water off
+      say('dad', pick(n === total ? L.dive.endAll : n ? L.dive.end : L.dive.endNone).replace('{n}', n).replace('{total}', total), { life: 5 });
+    }
+  }
+  function drawDive() { if (dive) dive.draw(ctx); }
 
   // ---------- 🪩 disco night ----------
   // The mirror ball drops from the top middle of the screen, lights play everywhere,
@@ -2207,6 +2270,7 @@
     else if (cmd === 'tasks') openMainMenu('tasks');
     else if (cmd === 'job') openChat('job');
     else if (cmd === 'fly') startFlying();
+    else if (cmd === 'dive') startDive();
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }
     else if (cmd === 'menu') openMainMenu();
@@ -2582,6 +2646,7 @@
       else if (p.kind === 'text') { ctx.font = 'bold 13px ui-monospace, Menlo, monospace'; ctx.strokeStyle = '#2b1b17'; ctx.lineWidth = 4; ctx.strokeText(p.text, p.x - 16, p.y); ctx.fillStyle = '#ffd23f'; ctx.fillText(p.text, p.x - 16, p.y); }
       ctx.globalAlpha = 1;
     }
+    drawDive(); // the sea covers everything while he dives
   }
 
   // ---------- loop ----------
@@ -2593,6 +2658,7 @@
     catch (err) {
       if (performance.now() - lastErrAt > 5000) { lastErrAt = performance.now(); try { api.logError(String(err && err.stack || err)); } catch {} }
       if (flight && !flight.panel && flight.phase === 'battle') { try { leaveBattle(); } catch {} } // get out of the game cleanly
+      if (dive) { try { endDive(); } catch {} }
     }
   }
   function frameBody(t) {
@@ -2605,6 +2671,7 @@
     updateWife(dt);
     updateFlight(dt);
     updateDisco(dt);
+    updateDive(dt);
     updateFurniture(dt);
     if (dad.kind === 'sleep') { zT -= dt; if (zT <= 0) { zT = 1.6; burst('z', dad.x + 30, GROUND - 55, 1); } }
     for (const p of particles) { p.t += dt; p.x += p.vx * dt * (p.kind === 'z' ? 0.5 : 1); p.y += p.vy * dt; if (p.kind === 'z') p.x += Math.sin(p.t * 3) * 0.4; if (p.kind === 'confetti') p.vy += 260 * dt; }
@@ -2627,5 +2694,5 @@
   window.__foxSt = () => st; // for automated tests
   window.__resetAudio = () => { actx = null; softOut = null; softNoise = null; }; // for automated tests: start each sound on a fresh audio context
   window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
-  window.__fox = { felt, loadFelt, burst, sfx, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
+  window.__fox = { felt, loadFelt, burst, sfx, startDive, surfaceDive, get dive() { return dive; }, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

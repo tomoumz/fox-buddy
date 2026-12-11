@@ -205,6 +205,28 @@ window.Lines = {
     dance: "DANCE PARTY! 🎶",
     playMenu: "Yesss! What do you want to play?"
   },
+  dive: {
+    start: ["Mask on, tank full. Last one in is a soggy carrot! 🤿", "Deep breath... and DIVE! 🤿🫧", "Flippers on! Follow me down! 🤿"],
+    finds: {
+      pearl: ["A pearl! Chili Pepper will love this. 🦪", "Look at that pearl shine! 🦪✨"],
+      statue: ["A golden fox?! Handsome fellow. Looks familiar... 🦊✨", "Someone built a statue of ME down here! 🦊"],
+      chest: ["TREASURE! We're rich in gold coins! 🪙", "A treasure chest! Told you it was down here! 🪙✨"],
+      wreck: ["A shipwreck! Wonder who sailed her... ⚓", "Whoa, a real sunken ship! ⚓"],
+      coins: ["Gold coins in the sand! 🪙", "Ooh, shiny! Pirate gold! 🪙"],
+      turtle: ["Hello, old friend! Mind if I swim along? 🐢", "A sea turtle! So graceful. 🐢💕"],
+      octopus: ["An octopus! Hey, no ink in my mask! 🐙", "Eight arms and still shy. Hi there! 🐙"],
+      seahorse: ["Seahorses! Tiny and proud. 💛", "Look, seahorses dancing in the kelp! 💛"]
+    },
+    all: ["That's EVERYTHING! Best dive buddies ever! 🏆🤿", "We found it all! What a dive! 🏆"],
+    lowAir: ["Air's getting low. A few more minutes! 🫧", "Tank check: nearly time to head up. 🫧"],
+    empty: ["Tank's empty. Up we go! ⏫", "Out of air. Time to surface! ⏫"],
+    shark: ["S-s-shark! Stay calm... no sudden moves... 🦈", "Nice sharky... good sharky... 🦈😬"],
+    zap: ["Zzzt! Ouch! ⚡", "Yow! Tingly! ⚡"],
+    up: ["Heading up! ⏫", "Back to the surface! ⏫🫧"],
+    end: ["What a dive! We found {n} of {total} treasures. 🤿", "Brrr, refreshing! {n} of {total} finds. Same reef tomorrow? 🐠"],
+    endAll: ["All {total} treasures found! I'm keeping the pearl. 🏆🦪", "A perfect dive: {total} out of {total}! 🏆"],
+    endNone: ["Just a quick dip. The treasure can wait! 🤿", "Short and splashy. Next time we explore! 🐠"]
+  },
   disco: {
     start: ["Hit the lights! It's DISCO NIGHT! 🪩", "Look up! Here comes the mirror ball! 🪩✨", "Grab your platform shoes, baby! 🕺"],
     hustle: ["Do the Hustle! 🕺", "Side to side, baby!", "Feel that bassline!"],
