@@ -895,6 +895,7 @@
   }
 
   window.addEventListener('mousemove', (e) => {
+    if (pad.on && Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y) > 30) { pad.on = false; padMark([]); } // the real mouse takes over again
     if (Math.abs(e.clientX - mouse.x) > 3 || Math.abs(e.clientY - mouse.y) > 3) mouse.stillSince = performance.now();
     mouse = { x: e.clientX, y: e.clientY, inside: true, stillSince: mouse.stillSince };
     if (drag) {
@@ -2368,6 +2369,89 @@
   }
 
 
+  // ---------- 🎮 a game controller (PS5 DualSense, or any controller with the standard layout) ----------
+  // Left stick (or the D-pad) steers: Timmy swims that way, the boat drives that way, the plane flies that way. It moves a
+  // pointer of its own a little ahead of him, so the games work exactly as they do with the mouse. Moving the real mouse
+  // hands control back to it.
+  //   Dive:  ✕ fin kick (in the boat: dive in) · □ or R1 photo · ○ back to the boat (in the boat: home) · Options pause
+  //   Plane: ✕ or R2 (hold) shoot · Options pause
+  //   Menus and score panels: D-pad / stick to choose · ✕ press · ○ close
+  //   Nothing going on: Options opens Timmy's Play menu
+  const pad = { on: false, prev: [], sel: 0, navT: 0, firing: false };
+  const PB = { X: 0, O: 1, SQ: 2, TRI: 3, L1: 4, R1: 5, L2: 6, R2: 7, CREATE: 8, OPTIONS: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+  function readPad() {
+    const all = navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected) : [];
+    return all.find((g) => g.mapping === 'standard') || all[0] || null;
+  }
+  const padButtons = () => {
+    const panel = document.getElementById('gamePanel');
+    const list = panel ? [...panel.querySelectorAll('button')] : [...document.querySelectorAll('.bubble button')];
+    return list.filter((b) => b.offsetParent !== null && !b.disabled);
+  };
+  function padMark(list) {
+    document.querySelectorAll('.padFocus').forEach((b) => b.classList.remove('padFocus'));
+    if (!list.length) return; pad.sel = clamp(pad.sel, 0, list.length - 1); list[pad.sel].classList.add('padFocus');
+  }
+  function updatePad(dt) {
+    const g = readPad();
+    if (!g) { if (pad.on) { pad.on = false; padMark([]); } return; }
+    const held = g.buttons.map((b) => !!(b && (b.pressed || b.value > 0.5))), was = pad.prev;
+    const down = (i) => held[i] && !was[i];
+    const dz = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82);
+    let sx = dz(g.axes[0] || 0), sy = dz(g.axes[1] || 0);
+    if (held[PB.LEFT]) sx = -1; if (held[PB.RIGHT]) sx = 1; if (held[PB.UP]) sy = -1; if (held[PB.DOWN]) sy = 1;
+    const active = sx || sy || held.some(Boolean);
+    pad.prev = held;
+    if (active && !pad.on) { pad.on = true; lastUserAct = performance.now(); }
+    if (!pad.on) return;
+    if (active) lastUserAct = performance.now();
+    // menus and panels first: choose with the stick or D-pad, press with ✕
+    const list = padButtons(), inBattle = flight && flight.phase === 'battle';
+    if (list.length && (!inBattle || flight.panel) && !dive) {
+      const key = list.map((b) => b.textContent).join('|');
+      if (key !== pad.listKey) { pad.listKey = key; const first = list.findIndex((b) => !b.closest('.tabs')); pad.sel = Math.max(0, first); } // a new menu or panel: start on its first choice, not on the tabs
+      pad.navT -= dt;
+      const step = Math.abs(sx) > 0.5 || Math.abs(sy) > 0.5 ? (Math.abs(sx) > Math.abs(sy) ? Math.sign(sx) : Math.sign(sy)) : 0;
+      if (step && pad.navT <= 0) { pad.sel = (pad.sel + step + list.length) % list.length; pad.navT = 0.22; sfx.tick && sfx.tick(); }
+      if (!step) pad.navT = 0;
+      padMark(list);
+      if (down(PB.X)) { const b = list[pad.sel]; pad.listKey = null; b.click(); }
+      else if (down(PB.O)) { if (flight && flight.panel) { if (flight.paused) togglePause(); } else closeMenus(); }
+      else if (down(PB.OPTIONS) && inBattle) togglePause();
+      return;
+    }
+    padMark([]); pad.listKey = null;
+    if (dive) {
+      const k = H / 900, ph = dive.phase;
+      if (ph === 'boat') {
+        const [bx, sy0] = dive.boatScreen();
+        mouse = { x: clamp(bx + sx * 420 * k, 0, W), y: sy0 - 40 * k, inside: true, stillSince: mouse.stillSince };
+        if (down(PB.X)) dive.click(mouse.x, mouse.y);
+      } else if (ph === 'swim') {
+        const [fx, fy] = dive.foxScreen(), r = 300 * k;
+        mouse = { x: clamp(fx + sx * r, 0, W), y: clamp(fy + sy * r, 0, H), inside: true, stillSince: mouse.stillSince };
+        if (down(PB.X)) { const l = Math.hypot(sx, sy); dive.click(l > 0.2 ? fx + sx / l * r : fx + (dive.fox.face || 1) * r, l > 0.2 ? fy + sy / l * r : fy); }
+        if (down(PB.SQ) || down(PB.R1)) dive.photo();
+      }
+      if (down(PB.O)) surfaceDive();
+      if (down(PB.OPTIONS)) pauseBtn().click();
+      return;
+    }
+    if (inBattle) {
+      const pl = flight.plane, r = 320 * (H / 900);
+      const px = pl.x, py = GROUND - pl.alt - planeMid();
+      mouse = { x: clamp(px + sx * r, 0, W), y: clamp(py + sy * r, 0, H), inside: true, stillSince: mouse.stillSince };
+      const shoot = held[PB.X] || held[PB.R2];
+      if (shoot && !pad.firing && !flight.paused && !flight.panel) { flight.firing = true; flight.fireT = 0; }
+      if (!shoot && pad.firing) flight.firing = false;
+      pad.firing = shoot;
+      if (down(PB.OPTIONS)) togglePause();
+      return;
+    }
+    if (down(PB.OPTIONS) && !flight && !game && !disco) { pad.sel = 0; openPlayMenu(); }
+  }
+  window.addEventListener('gamepadconnected', () => { lastUserAct = performance.now(); });
+
   // ---------- 🤿 the dive ----------
   // The whole screen fills with sea; Timmy swims after the pointer in scuba gear (see dive.js). Esc brings him back up.
   let dive = null, diveHome = 0, diveHudT = 0;
@@ -3061,6 +3145,7 @@
   function frameBody(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     syncLook();
+    updatePad(dt);
     think(dt);
     updateGame(dt);
     move(dad, dt); updateVisit(dt); kits.forEach((k) => move(k, dt));

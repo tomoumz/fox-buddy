@@ -1,6 +1,6 @@
 {
-  "version": "1.29.0",
-  "file": "fox-buddy-1.29.0.tar.gz",
-  "sha256": "6eb6524bdf1798d62826d90dffbbd192a62276b0f6839cadf48c8c7819425ffc",
-  "notes": "Timmy swims back and climbs into the boat again, and gold bags count when brought to the boat"
+  "version": "1.29.1",
+  "file": "fox-buddy-1.29.1.tar.gz",
+  "sha256": "c307f56f89ca4519f37dfe965291bdd4a4633f0c59304bc936a932312d438333",
+  "notes": "PS5 controller: steer with the left stick, X to kick / dive in / shoot, R2 to shoot, Square or R1 for photos, O to go back, Options to pause or open the Play menu"
 }

@@ -905,6 +905,7 @@
     };
     function star(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8, rr = i % 2 ? r * 0.36 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
     // the outside world works in window pixels; inside, everything is in the sea's own pixels (see sc above)
+    d.boatScreen = () => [(boat.x - d.cam) * sc(), SURF * sc()]; // for the game controller: where the boat and the water's surface are, in window pixels
     { const up = d.update, dr = d.draw, cl = d.click, fs = d.foxScreen;
       d.update = (dt, m) => up(dt, m ? Object.assign({}, m, { x: m.x / sc(), y: m.y / sc() }) : m);
       d.draw = (ctx) => { const k = sc(); ctx.save(); ctx.scale(k, k); try { dr(ctx); } finally { ctx.restore(); } };
