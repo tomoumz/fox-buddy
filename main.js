@@ -897,10 +897,17 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null, diveStars: state.diveStars || {}, diveLog: state.diveLog || [] }));
+ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null, diveStars: state.diveStars || {}, diveLog: state.diveLog || [], flightAcorns: state.flightAcorns || {}, quests: state.quests || null }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest', 'diveStars', 'diveLog']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest', 'diveStars', 'diveLog', 'flightAcorns', 'quests']) if (k in patch) allowed[k] = patch[k];
+  if ('flightAcorns' in allowed) { const v = allowed.flightAcorns, ok = {}; if (v && typeof v === 'object') for (const k of Object.keys(v).slice(0, 200)) if (/^\d{1,3}$/.test(k) && Number.isInteger(v[k]) && v[k] >= 0 && v[k] <= 7) ok[k] = v[k]; allowed.flightAcorns = ok; }
+  if ('quests' in allowed) { // today's three quests, the streak and the medals
+    const v = allowed.quests, day = /^\d{4}-\d{2}-\d{2}$/, int = (n, max) => (Number.isInteger(n) && n >= 0 ? Math.min(n, max) : 0);
+    if (v && typeof v === 'object' && day.test(v.day) && Array.isArray(v.list))
+      allowed.quests = { day: v.day, list: v.list.slice(0, 3).filter((q) => q && /^[a-z0-9]{2,12}$/.test(q.id)).map((q) => ({ id: q.id, n: int(q.n, 999) })), done: !!v.done, streak: int(v.streak, 9999), lastDone: day.test(v.lastDone) ? v.lastDone : '', medals: int(v.medals, 99999) };
+    else delete allowed.quests;
+  }
   if ('diveStars' in allowed) { const v = allowed.diveStars, ok = {}; if (v && typeof v === 'object') for (const m of ['photo', 'rings', 'clean', 'sonar', 'heist']) if (Number.isInteger(v[m]) && v[m] >= 0 && v[m] <= 3) ok[m] = v[m]; allowed.diveStars = ok; }
   if ('diveLog' in allowed) allowed.diveLog = Array.isArray(allowed.diveLog) ? allowed.diveLog.filter((x) => typeof x === 'string' && /^[a-z]{2,12}$/.test(x)).slice(0, 40) : [];
   for (const k of ['diveBest', 'heistBest']) if (k in allowed && !(typeof allowed[k] === 'number' && allowed[k] > 0 && allowed[k] < 3600)) delete allowed[k];

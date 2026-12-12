@@ -66,6 +66,12 @@ window.Lines = {
     "Ooh, a visitor! What do you need?"
   ],
 
+  quests: {
+    head: ["Today's quests, {you}! 📜", "Here's what we could do today! 📜"],
+    headDone: ["All done for today! Come back tomorrow for new ones! 🏅"],
+    one: ["Quest done: {q}! 📜✅", "Tick! {q}! ✅"],
+    all: ["ALL three quests done! That's a {n}-day streak and medal number {m}! 🏅🔥", "We did every quest today! {n} days in a row! 🏅"]
+  },
   plane: {
     appear: ["Ooh! Is that... MY plane?! ✈️", "Wait for it... ✈️"],
     suit: ["Captain Timmy, reporting for duty! ✈️", "Goggles: on. Scarf: fabulous. Let's fly! ✈️"],
@@ -96,6 +102,9 @@ window.Lines = {
     fail: ["Oops, we'll get it this time! 💪", "Shake it off, Captain! Again! ✈️", "That's okay! Second try's the charm!"],
     escortHunt: ["Some of them are going for the balloon! 🎈", "Watch the balloon, {you}!"],
     escortHit: ["Not the balloon! 😱", "Careful! Their balloon! 🎈", "Hey! Leave my family alone! 😠"],
+    acornHint: ["Ooh, something shiny! ✨", "Did you see that sparkle? 🌰", "A secret! Go get it! ✨"],
+    acorn: ["A secret golden acorn! 🌰✨", "You found one! 🌰", "Shiny! Into my pocket it goes 🌰"],
+    acornAll: ["All three acorns in this level! You're amazing! 🌰🌰🌰", "Every secret found here! 🌰✨"],
     escortSafe: ["They're safe! Bye girls, bye my love! 💕🎈", "Family safe and sound! 🎈💕"],
     bombers: ["Bombers! Big and slow, but tough! 🛑", "Here come the bombers! Hit them hard!"],
     through: ["One got through! 😬", "Oh no, a bomber slipped past!"],

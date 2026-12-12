@@ -959,7 +959,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()]
+      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -1323,6 +1323,82 @@
     if (visit.phase === 'leave' && (visit.t > 8 || kits.every((k) => k.x < -60 || k.x > W + 60))) { kits.length = 0; visit = null; shut(0); shut(1); endParty(false); }
   }
 
+
+  // ---------- 📜 Daily quests (Patty Pursuit's daily and weekly quests): three small goals a day across
+  // Timmy's games, a streak for doing all three, and a medal for every full day ----------
+  const QUESTS = {
+    splat30: { ev: 'splat', n: 30, game: 'plane', text: 'Splat 30 carrots' },
+    splat60: { ev: 'splat', n: 60, game: 'plane', text: 'Splat 60 carrots' },
+    golden2: { ev: 'golden', n: 2, game: 'plane', text: 'Catch 2 golden carrots' },
+    acorn1: { ev: 'acorn', n: 1, game: 'plane', text: 'Find a secret golden acorn 🌰' },
+    combo: { ev: 'combo', n: 1, game: 'plane', text: 'Reach a x3 combo' },
+    mission2: { ev: 'mission', n: 2, game: 'plane', text: 'Finish 2 plane missions' },
+    nohit: { ev: 'nohit', n: 1, game: 'plane', text: 'Finish a mission without a hit' },
+    stars3: { ev: 'stars3', n: 1, game: 'plane', text: 'Get 3 stars on a mission' },
+    photo3: { ev: 'photo', n: 3, game: 'dive', text: 'Photograph 3 sea animals' },
+    litter5: { ev: 'litter', n: 5, game: 'dive', text: 'Pick up 5 bits of litter' },
+    ring6: { ev: 'ring', n: 6, game: 'dive', text: 'Swim through 6 bubble rings' },
+    dive1: { ev: 'dive', n: 1, game: 'dive', text: 'Finish a dive mission' },
+    disco: { ev: 'disco', n: 1, game: 'fun', text: 'Throw a disco night 🪩' },
+    feed: { ev: 'feed', n: 1, game: 'fun', text: 'Feed Timmy a carrot 🥕' }
+  };
+  const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function questDay() { // today's three: one from each game, picked from the date so they hold all day
+    const q = st.quests && typeof st.quests === 'object' ? st.quests : {};
+    const today = dayKey();
+    if (q.day === today && Array.isArray(q.list) && q.list.length === 3) return q;
+    let seed = [...today].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    const pickOf = (game) => { const ids = Object.keys(QUESTS).filter((k) => QUESTS[k].game === game); return ids[Math.floor(rnd() * ids.length)]; };
+    const yesterday = dayKey(new Date(Date.now() - 864e5));
+    const nq = { day: today, list: ['plane', 'dive', 'fun'].map((g) => ({ id: pickOf(g), n: 0 })), done: false,
+      streak: q.lastDone === yesterday || q.lastDone === today ? (q.streak || 0) : 0, lastDone: q.lastDone || '', medals: q.medals || 0 };
+    st.quests = nq; saveQuests(); return nq;
+  }
+  function saveQuests() { try { api.setState({ quests: st.quests }); } catch {} }
+  function questEvent(ev, k = 1) {
+    const q = questDay(); let changed = false;
+    for (const it of q.list) {
+      const Q = QUESTS[it.id]; if (!Q || Q.ev !== ev || it.n >= Q.n) continue;
+      it.n = Math.min(Q.n, it.n + k); changed = true;
+      if (it.n >= Q.n) { // one quest done
+        setTimeout(() => { burst('text', dad.x, GROUND - DAD.h - 60, 1, `📜 QUEST DONE! ${Q.text}`); sfx.coin(); if (!flight) say('dad', pick(L.quests.one).replace('{q}', Q.text), { life: 3 }); }, 400);
+      }
+    }
+    if (changed && !q.done && q.list.every((it) => it.n >= QUESTS[it.id].n)) { // all three: a medal and the streak goes up
+      q.done = true; q.medals = (q.medals || 0) + 1;
+      if (q.lastDone !== q.day) { q.streak = (q.streak || 0) + 1; q.lastDone = q.day; }
+      setTimeout(() => {
+        sfx.fanfare(); dad.star = 2;
+        for (let i = 0; i < 30; i++) particles.push({ kind: 'confetti', color: pick(['#ffd23f', '#e8453c', '#3c8de8', '#7bc86c', '#fff3b0']), x: dad.x + rand(-60, 60), y: GROUND - DAD.h - 40, vx: rand(-200, 200), vy: rand(-320, -80), life: 1.6, t: 0 });
+        burst('text', dad.x, GROUND - DAD.h - 100, 1, `🏅 ALL QUESTS DONE!  🔥 ${q.streak}-day streak`);
+        say('dad', pick(L.quests.all).replace('{n}', q.streak).replace('{m}', q.medals), { life: 5 });
+      }, 1600);
+    }
+    if (changed) saveQuests();
+  }
+  function showQuests() {
+    const q = questDay();
+    const rows = q.list.map((it) => { const Q = QUESTS[it.id], ok = it.n >= Q.n; return `${ok ? '✅' : '⬜'} ${Q.text}${Q.n > 1 && !ok ? ` (${it.n}/${Q.n})` : ''}`; });
+    const head = q.done ? pick(L.quests.headDone) : pick(L.quests.head);
+    say('dad', head, { menu: true, life: 30, custom: (el) => {
+      const box = document.createElement('div'); box.style.cssText = 'display:flex;gap:12px;align-items:center;margin:8px 0 4px';
+      if (felt.art['ui-scroll']) { const im = document.createElement('img'); im.src = felt.art['ui-scroll'].src; im.style.cssText = 'height:74px;flex:none'; box.appendChild(im); }
+      const list = document.createElement('div'); list.style.cssText = 'flex:1;line-height:1.55;font-weight:600';
+      for (const r of rows) { const d = document.createElement('div'); d.textContent = r; list.appendChild(d); }
+      const foot = document.createElement('div'); foot.style.cssText = 'margin-top:4px;opacity:0.8;font-size:0.92em';
+      foot.textContent = `🔥 Streak: ${q.streak || 0} day${q.streak === 1 ? '' : 's'}  ·  🏅 Medals: ${q.medals || 0}`; list.appendChild(foot);
+      box.appendChild(list);
+      if (felt.art['ui-medal']) { const im = document.createElement('img'); im.src = felt.art['ui-medal'].src; im.style.cssText = `height:74px;flex:none;opacity:${q.done ? 1 : 0.3}`; box.appendChild(im); }
+      el.appendChild(box);
+      const row = document.createElement('div'); row.className = 'btns';
+      for (const [label, fn] of [['✈️ Fly', () => { shut('dad'); startFlying(); }], ['🤿 Dive', () => { shut('dad'); startDive(); }], ['Close', () => shut('dad')]]) {
+        const btn = document.createElement('button'); btn.textContent = label; btn.onclick = (e) => { e.stopPropagation(); fn(); }; row.appendChild(btn);
+      }
+      el.appendChild(row);
+    } });
+  }
+
   // ---------- ✈️ Captain Timmy: plane, clouds and the carrot squadron ----------
   // A plane appears, Timmy suits up (aviator outfit), jumps in, takes off and cruises through clouds.
   // Then the game: a thick sky covers the desktop, and level after level of flying carrots attack.
@@ -1432,6 +1508,11 @@
     f.toys = []; f.toySpawned = 0; f.toyTotal = m === 'rescue' ? 6 + Math.min(4, Math.floor(L / 3)) : 0; f.saved = 0; f.toyT = 2.5;
     f.stormT = 0; f.rainT = 0; f.swarmT = 0;
     f.escLost = 0; f.toyChecked = false;
+    // 🌰 three secret golden acorns hide in every level (Patty Pursuit's hidden spatulas): each one shows up once,
+    // somewhere awkward (up by the top edge, down in the clouds, or weaving fast), with a sparkle and a chime
+    f.lvT = 0; f.acorns = [];
+    const spots = ['high', 'low', 'weave'].sort(() => Math.random() - 0.5);
+    f.acornPlan = [rand(5, 8), rand(14, 19), rand(24, 30)].map((t, i) => ({ t, i, kind: spots[i], done: false }));
     f.esc = m === 'escort' ? { x: W * 0.3, y: H * 0.55, n: 5, max: 5, ph: 0, leaving: false, hitT: 0 } : null;
     f.banner = { text: `${M.icon} LEVEL ${L}: ${M.name}`, sub: M.goal, t: 3.4 };
     say('dad', pick(L_MISSION.brief[m]), { life: 4 });
@@ -1465,8 +1546,63 @@
   const totalStars = () => Object.values(st.flightStars || {}).reduce((a, b) => a + (+b || 0), 0);
   // ----- what each mission does while you fight -----
   const TOYS = ['teddy', 'duck', 'ball', 'blocks'], TOY_EMOJI = { teddy: '🧸', duck: '🦆', ball: '⚽', blocks: '🧱' };
+  // 🌰 which secret acorns each level has given up so far: a bit per acorn
+  const acornMask = (L) => ((st.flightAcorns || {})[L] || 0) & 7;
+  const acornCount = (L) => [1, 2, 4].filter((b) => acornMask(L) & b).length;
+  const totalAcorns = () => Object.keys(st.flightAcorns || {}).reduce((a, k) => a + acornCount(+k), 0);
+  function updateAcorns(dt) {
+    const f = flight, pl = f.plane;
+    if (f.retryT > 0 || f.nextLevelT > 0 || !f.acornPlan) return;
+    f.lvT += dt;
+    const minPy = GROUND - (H - planeH() - 20) - planeMid(), maxPy = GROUND - 20 - planeMid();
+    for (const a of f.acornPlan) {
+      if (a.done || f.lvT < a.t) continue;
+      a.done = true;
+      const y = a.kind === 'high' ? Math.max(46, minPy - 12) : a.kind === 'low' ? maxPy + 14 : rand(H * 0.35, H * 0.55);
+      f.acorns.push({ i: a.i, kind: a.kind, x: W + 50, y0: y, y, vx: -rand(175, 215), ph: 0, seen: !!(acornMask(f.level) & (1 << a.i)), hint: 1.2 });
+      if (!(acornMask(f.level) & (1 << a.i))) { // a little sparkle tune, so you know to look
+        [1568, 2093, 2637].forEach((fq, k) => chime(fq, 0.35, { vol: 0.05, when: k * 0.08 }));
+        if (!bubbles.get('dad')) say('dad', pick(L_MISSION.acornHint), { life: 1.8 });
+      }
+    }
+    const py = planeCenterY();
+    for (const a of f.acorns) {
+      a.ph += dt; a.x += a.vx * dt; if (a.hint > 0) a.hint -= dt;
+      a.y = a.kind === 'weave' ? a.y0 + Math.sin(a.ph * 3.2) * 120 : a.y0 + Math.sin(a.ph * 2) * 8;
+      if (Math.hypot(a.x - pl.x, a.y - py) < 80) {
+        a.dead = true;
+        if (a.seen) { f.score += 10 * f.level; sfx.coin(); burst('text', a.x, a.y - 40, 1, '🌰 found this one already'); continue; }
+        const all = Object.assign({}, st.flightAcorns || {}); all[f.level] = acornMask(f.level) | (1 << a.i);
+        st.flightAcorns = all; try { api.setState({ flightAcorns: all }); } catch {}
+        f.score += 75 * f.level; sfx.powerup(); dad.star = 1.2;
+        burst('text', a.x, a.y - 44, 1, `🌰 SECRET ACORN! ${acornCount(f.level)}/3`);
+        for (let k = 0; k < 14; k++) particles.push({ kind: 'confetti', color: pick(['#ffd23f', '#fff3b0', '#e8a33c']), x: a.x, y: a.y, vx: rand(-120, 120), vy: rand(-160, 40), life: 0.9, t: 0 });
+        say('dad', acornCount(f.level) === 3 ? pick(L_MISSION.acornAll) : pick(L_MISSION.acorn), { life: 2.2 });
+        questEvent('acorn');
+      } else if (a.x < -70) a.dead = true;
+    }
+    f.acorns = f.acorns.filter((a) => !a.dead);
+  }
+  function drawAcorns(f) {
+    const im = felt.art['sky-acorn'], now = performance.now() / 1000;
+    for (const a of f.acorns || []) {
+      ctx.save(); ctx.globalAlpha = a.seen ? 0.45 : 1;
+      if (!a.seen) { // a soft golden glow, and rays for the first moment (Patty Pursuit's bright rays on secret walls)
+        const r = 46 + Math.sin(now * 6) * 5, g = ctx.createRadialGradient(a.x, a.y, 4, a.x, a.y, r);
+        g.addColorStop(0, 'rgba(255,230,140,0.75)'); g.addColorStop(1, 'rgba(255,210,90,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, Math.PI * 2); ctx.fill();
+        if (a.hint > 0) { ctx.strokeStyle = `rgba(255,240,170,${Math.min(1, a.hint) * 0.8})`; ctx.lineWidth = 3;
+          for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4 + now; ctx.beginPath(); ctx.moveTo(a.x + Math.cos(an) * 40, a.y + Math.sin(an) * 40); ctx.lineTo(a.x + Math.cos(an) * 70, a.y + Math.sin(an) * 70); ctx.stroke(); } }
+      }
+      ctx.translate(a.x, a.y); ctx.rotate(Math.sin(a.ph * 4) * 0.18);
+      if (im) { const h = 58, w = h * im.width / im.height; ctx.drawImage(im, -w / 2, -h / 2, w, h); }
+      else { ctx.font = '40px "Apple Color Emoji", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🌰', 0, 0); }
+      ctx.restore();
+    }
+  }
   function updateMission(dt, LS) {
     const f = flight, pl = f.plane;
+    updateAcorns(dt);
     if (f.carrots.some((c) => c.big)) f.bossT += dt;
     const e = f.esc;
     if (e && !e.gone) { // 🎈 the family drifts along on its balloons; once the boss comes they float up and away to safety
@@ -1653,13 +1789,14 @@
   }
   function splat(c) {
     const f = flight, big = c.big;
-    if (!big && !c.golden) f.splat++;
+    if (!big && !c.golden) { f.splat++; questEvent('splat'); }
+    if (c.golden) questEvent('golden');
     if (!big && !c.golden && !c.mini) f.lvSplat++;
     let pts = (big ? 100 : c.golden ? 50 : c.bomber ? 30 : c.armored ? 20 : c.mini ? 5 : 10) * f.level;
     if (!big && !c.golden) { // a combo: splats close together count double, triple... up to five times
       f.chain = f.comboT > 0 ? f.chain + 1 : 1; f.comboT = 1.6;
       const mult = Math.min(5, 1 + Math.floor((f.chain - 1) / 4));
-      if (mult > 1) { pts *= mult; if ((f.chain - 1) % 4 === 0) { burst('text', c.x + 30, c.y - 40, 1, `COMBO x${mult}!`); tone(880 + mult * 110, 0.1, { type: 'sine', vol: 0.04 }); } }
+      if (mult > 1) { pts *= mult; if ((f.chain - 1) % 4 === 0) { if (mult >= 3) questEvent('combo'); burst('text', c.x + 30, c.y - 40, 1, `COMBO x${mult}!`); tone(880 + mult * 110, 0.1, { type: 'sine', vol: 0.04 }); } }
     }
     if (c.golden && Math.random() < 0.4) { // 🌟 power-up: a shield bubble that takes the next hit
       f.shield = 1; sfx.powerup(); dad.star = 1.2;
@@ -1942,9 +2079,10 @@
       const bonusLife = f.lives < 5;
       if (bonusLife) f.lives++;
       const { n, got } = missionStars(f), M = MISSIONS[f.mission];
+      questEvent('mission'); if (got[1]) questEvent('nohit'); if (n === 3) questEvent('stars3');
       f.score += n * 50 * f.level;
       const why = [got[1] ? '' : 'no hits', got[2] ? '' : M.star.toLowerCase()].filter(Boolean);
-      f.banner = { text: `${'⭐'.repeat(n)}${'☆'.repeat(3 - n)}  MISSION COMPLETE!`, sub: (bonusLife ? '❤️ +1   ' : '') + `+${n * 50 * f.level} star bonus` + (why.length ? `   ·   next time: ${why.join(', ')}` : ''), t: 3.6 };
+      f.banner = { text: `${'⭐'.repeat(n)}${'☆'.repeat(3 - n)}  MISSION COMPLETE!`, sub: (bonusLife ? '❤️ +1   ' : '') + `+${n * 50 * f.level} star bonus   ·   🌰 ${acornCount(f.level)}/3` + (why.length ? `   ·   next time: ${why.join(', ')}` : ''), t: 3.6 };
       dad.star = 1.4; sfx.win(); if (n === 3) sfx.fanfare();
       say('dad', n === 3 ? pick(L_MISSION.allStars) : pick(L_MISSION.stars).replace('{n}', n), { life: 3 });
       f.nextLevelT = 3.8;
@@ -2108,7 +2246,8 @@
   }
   function showScoresBubble() {
     const top = Array.isArray(st.flightScores) ? st.flightScores : [];
-    say('dad', top.length ? 'My best flights with you ✈️🏆' : 'No flight scores yet! Let\'s fly a mission ✈️', { menu: true, life: 30, custom: (el) => {
+    const nA = totalAcorns(), acornLine = nA ? ` 🌰 ${nA} secret acorn${nA === 1 ? '' : 's'} found.` : ' 🌰 Every level hides 3 secret acorns!';
+    say('dad', (top.length ? 'My best flights with you ✈️🏆' : 'No flight scores yet! Let\'s fly a mission ✈️') + acornLine, { menu: true, life: 30, custom: (el) => {
       if (top.length) {
         const d = document.createElement('div'); d.className = 'bubbleScores';
         d.innerHTML = scoreTable(top.slice(0, 5), top[0], false).replace('class=""', 'class="best"'); // your best score in gold
@@ -2299,7 +2438,7 @@
     const shakeX = pl.shake > 0 ? Math.round(Math.sin(performance.now() / 20) * 4) : 0;
     const ghost = f.inv > 0 && Math.floor(f.inv * 10) % 2; // blinks while invincible after a hit
     if (pl.alt < 5) shadow(pl.x, planeW() * 0.62, 0);
-    if (f.phase === 'battle') drawMission(f);
+    if (f.phase === 'battle') { drawMission(f); drawAcorns(f); }
     // a barrel roll: the plane spins round its own length
     const rollK = f.phase === 'battle' && f.roll > 0 ? Math.cos((1 - f.roll / 0.55) * Math.PI * 2) : 1, pcy = planeCenterY();
     if (rollK !== 1) { ctx.save(); ctx.translate(0, pcy); ctx.scale(1, Math.sign(rollK) * Math.max(0.08, Math.abs(rollK))); ctx.translate(0, -pcy); }
@@ -2530,6 +2669,7 @@
   function eatCarrot(fromYou) {
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     if (mode !== 'awake') { if (fromYou) say('dad', "Ooh, a carrot! I'll eat it right after this. 🥕"); return; }
+    if (fromYou) questEvent('feed');
     scene++;
     mode = 'eating'; dad.target = null; dad.kind = 'sit'; dad.carrotBites = 0;
     say('dad', fromYou ? pick(L.carrotGift) : pick(L.carrotSelf), { life: 4 });
@@ -2628,6 +2768,7 @@
   function startGame(kind) {
     if (kind === 'dive') return startDive();
     if (kind !== 'dance') return openPlayMenu(); // the disco is the only game started here
+    questEvent('disco');
     if (mode === 'sleep' || mode === 'nap') { wakeUp('quiet'); }
     endGame(true); closeChat(); endVisit(true); endFlight(); endDive();
     scene++;
@@ -2770,7 +2911,8 @@
     if (ev === 'start') say('dad', `${DIVE_M[key].icon} ${DIVE_M[key].name}! ${pick(L.dive.mission.brief[key])}`, { life: 4.5, force: true });
     else if (ev === 'snap') say('dad', `📸 ${ANIMAL_NAMES[key] || key}! ${M.perfect ? ln('perfect') : ln('snap')}`, { life: 2.6, force: true });
     else if (ev === 'miss') say('dad', ln('miss'), { life: 2, force: true });
-    else if (ev === 'ring') { if (M.idx === 1) say('dad', ln('ring'), { life: 2.2, force: true }); }
+    if (ev === 'snap') questEvent('photo'); else if (ev === 'ring') questEvent('ring'); else if (ev === 'litter') questEvent('litter'); else if (ev === 'done') questEvent('dive');
+    if (ev === 'ring') { if (M.idx === 1) say('dad', ln('ring'), { life: 2.2, force: true }); }
     else if (ev === 'litter') { if (M.chain >= 2) say('dad', ln('streak').replace('{n}', M.chain), { life: 1.8, force: true }); else if (M.n === 1) say('dad', ln('litter'), { life: 2.5, force: true }); }
     else if (ev === 'tangled' || ev === 'freed') say('dad', ln(ev), { life: 3.2, force: true });
     else if (ev === 'treasure') say('dad', pick(L.dive.mission.treasure[key]) + (M.n < M.total ? ' ' + ln('nextTreasure') : ''), { life: 4, force: true });
@@ -3518,6 +3660,7 @@
   window.__foxCarry = () => carry;
   window.__foxBattle = () => ({ playing: !!battle.src, loaded: !!battle.buf, secs: battle.buf ? +battle.buf.duration.toFixed(1) : 0, at: battle.src ? +((actx.currentTime - battle.startAt) % battle.buf.duration).toFixed(1) : +battle.offset.toFixed(1) });
   window.__foxSt = () => st; // for automated tests
+  window.__foxQuest = { questEvent, showQuests, questDay, QUESTS };
   window.__resetAudio = () => { actx = null; softOut = null; softNoise = null; }; // for automated tests: start each sound on a fresh audio context
   window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
   window.__fox = { felt, loadFelt, burst, sfx, startDive, surfaceDive, get dive() { return dive; }, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
