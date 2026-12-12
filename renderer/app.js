@@ -2613,6 +2613,7 @@
   }
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && dive) return surfaceDive();
+    if (dive && !chatOpen && !keyOpen && (e.key === 'm' || e.key === 'M' || e.key === 'Tab')) { e.preventDefault(); return diveMissionSwitch(e.shiftKey ? -1 : 1); }
     if ((e.key === ' ' || e.code === 'Space') && dive && !chatOpen && !keyOpen) { e.preventDefault(); return dive.photo(); }
     if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && flight && flight.phase === 'battle') return togglePause();
     if ((e.key === ' ' || e.code === 'Space') && flight && flight.phase === 'battle' && !chatOpen && !keyOpen) { e.preventDefault(); return barrelRoll(); }
@@ -2684,6 +2685,7 @@
         const [bx, sy0] = dive.boatScreen();
         mouse = { x: clamp(bx + sx * 420 * k, 0, W), y: sy0 - 40 * k, inside: true, stillSince: mouse.stillSince };
         if (down(PB.X)) dive.click(mouse.x, mouse.y);
+        if (down(PB.R1)) diveMissionSwitch(1); if (down(PB.L1)) diveMissionSwitch(-1);
       } else if (ph === 'swim') {
         const [fx, fy] = dive.foxScreen(), r = 300 * k;
         mouse = { x: clamp(fx + sx * r, 0, W), y: clamp(fy + sy * r, 0, H), inside: true, stillSince: mouse.stillSince };
@@ -2716,6 +2718,43 @@
   const FIND_ICONS = { pearl: '🦪', statue: '🦊', chest: '🧰', wreck: '⚓', coins: '🪙', turtle: '🐢', octopus: '🐙', seahorse: '🌊' };
   const ANIMAL_NAMES = { turtle: 'the turtle', shark: 'the shark', manta: 'a manta ray', octopus: 'the octopus', seahorse: 'a seahorse', puffer: 'a puffer fish', jelly: 'a jellyfish', crab: 'a crab', clownfish: 'clownfish', tang: 'a blue tang', angel: 'an angelfish' };
   let diveWait = 0;
+  const DIVE_M = { // the dive missions (dive.js runs them)
+    photo: { icon: '📸', name: 'Photo safari', goal: 'Photograph the three animals on the list', star: 'every shot a close-up' },
+    rings: { icon: '🌀', name: 'Ride the current', goal: 'Swim through the 8 hoops in order: the current carries you', star: 'keep the flow (each hoop within 4.5 s)' },
+    clean: { icon: '🌊', name: 'Sea clean-up', goal: 'Pick up the litter and free the little turtle from the net', star: 'no jellyfish zaps' },
+    sonar: { icon: '🔊', name: 'Sonar hunt', goal: "Find the family's three lost treasures: follow the pings", star: 'each one found within 40 s' },
+    heist: { icon: '🦈', name: 'Shark heist', goal: "Sneak 3 bags of gold out of the shark's chest and back to the boat", star: 'not a scratch' }
+  };
+  const TREASURE_NAMES = { locket: "Chili Pepper's locket", toyboat: "Sussie's toy boat", bow: "Mimi's hair bow" };
+  const diveStars = () => st.diveStars || (st.diveStars = {});
+  const starStr = (n) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
+  function diveFirstMission() { const order = Dive.MISSIONS; return order.find((k) => (diveStars()[k] || 0) < 3) || order[0]; }
+  function diveMissionSwitch(step) { // on the boat: try another mission
+    if (!dive || dive.phase !== 'boat') return;
+    const order = Dive.MISSIONS, i = order.indexOf(dive.mis.key), k = order[(i + step + order.length) % order.length];
+    dive.setMission(k); diveHudT = 0; sfx.boing && sfx.boing();
+    say('dad', `${DIVE_M[k].icon} ${DIVE_M[k].name}! ${pick(L.dive.mission.brief[k])}`, { life: 4, force: true });
+  }
+  function onDiveMission(ev, key, M) {
+    const ln = (k) => pick(L.dive.mission[k]);
+    if (ev === 'start') say('dad', `${DIVE_M[key].icon} ${DIVE_M[key].name}! ${pick(L.dive.mission.brief[key])}`, { life: 4.5, force: true });
+    else if (ev === 'snap') say('dad', `📸 ${ANIMAL_NAMES[key] || key}! ${M.perfect ? ln('perfect') : ln('snap')}`, { life: 2.6, force: true });
+    else if (ev === 'miss') say('dad', ln('miss'), { life: 2, force: true });
+    else if (ev === 'ring') { if (M.idx === 1) say('dad', ln('ring'), { life: 2.2, force: true }); }
+    else if (ev === 'litter') { if (M.chain >= 2) say('dad', ln('streak').replace('{n}', M.chain), { life: 1.8, force: true }); else if (M.n === 1) say('dad', ln('litter'), { life: 2.5, force: true }); }
+    else if (ev === 'tangled' || ev === 'freed') say('dad', ln(ev), { life: 3.2, force: true });
+    else if (ev === 'treasure') say('dad', pick(L.dive.mission.treasure[key]) + (M.n < M.total ? ' ' + ln('nextTreasure') : ''), { life: 4, force: true });
+    else if (ev === 'done') {
+      const n = M.stars, best = diveStars()[key] || 0; dad.star = 1.4;
+      if (n > best) { diveStars()[key] = n; try { api.setState({ diveStars: diveStars() }); } catch {} }
+      const all = Dive.MISSIONS.every((k) => (diveStars()[k] || 0) >= 3);
+      const fast = M.t <= Dive.MPAR[key], miss = [fast ? '' : `under ${Dive.MPAR[key]} s`, n - 1 - (fast ? 1 : 0) > 0 ? '' : DIVE_M[key].star].filter(Boolean);
+      const heist = key === 'heist' && st.heistBest ? ` 🏆 ${M.t.toFixed(1)} s (best ${st.heistBest.toFixed(1)} s)` : '';
+      say('dad', `${starStr(n)} ${ln('done')}${heist}` + (miss.length ? ` Next time: ${miss.join(' and ')}.` : '') + (all ? ' ' + ln('allStars') : ''), { life: 6.5, force: true });
+      const order = Dive.MISSIONS, next = order[(order.indexOf(key) + 1) % order.length];
+      later(() => { if (dive && dive.mis.key === key && dive.mis.state === 'done') dive.setMission(next); }, 6500);
+    }
+  }
   function startDive() {
     if (dive || diveWait) return;
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
@@ -2747,7 +2786,8 @@
       onLowAir: () => line('lowAir'), onEmpty: () => line('empty'), onShark: () => line('shark'), onZap: () => line('zap', 2.2),
       onBoat: () => line('boat', 5), onJump: () => line('jump', 2.5),
       onAboard: (was) => { if (was < 0.97) line('aboard', 3.5); },
-      onPhoto: (fresh) => say('dad', fresh.length ? `📸 Got ${fresh.map((k) => ANIMAL_NAMES[k] || k).join(' and ')}!` : pick(L.dive.photoNone), { life: fresh.length ? 3 : 2, force: true }),
+      onPhoto: (fresh) => { const log = st.diveLog || (st.diveLog = []), news = fresh.filter((k) => !log.includes(k)); if (news.length) { log.push(...news); try { api.setState({ diveLog: log }); } catch {} } if (dive && dive.mis.key === 'photo' && dive.mis.state === 'on') return; say('dad', fresh.length ? `📸 Got ${fresh.map((k) => ANIMAL_NAMES[k] || k).join(' and ')}!${news.length ? ` 📖 ${pick(L.dive.mission.journal).replace('{n}', log.length).replace('{total}', 11)}` : ''}` : pick(L.dive.photoNone), { life: fresh.length ? 3 : 2, force: true }); },
+      onMission: (ev, key, M) => onDiveMission(ev, key, M),
       onRide: () => line('ride', 4),
       onChase: (bags, total) => say('dad', pick(bags ? L.dive.grabAgain : L.dive.grab).replace('{n}', bags + 1).replace('{total}', total), { life: 3.2, force: true }),
       onSpotted: () => line('spotted', 3),
@@ -2757,8 +2797,9 @@
       onBag: (n, total) => say('dad', pick(L.dive.bag).replace('{n}', n).replace('{total}', total).replace('{left}', total - n), { life: 4, force: true }),
       onHide: () => line('hide', 2.5),
       onWin: (secs, tries) => { dad.star = 1.4; const best = st.heistBest; const rec = !best || secs < best; if (rec) { st.heistBest = Math.round(secs * 10) / 10; try { api.setState({ heistBest: st.heistBest }); } catch {} }
-        later(() => { if (dive) say('dad', pick(rec && best ? L.dive.record : L.dive.win).replace('{s}', secs.toFixed(1)).replace('{b}', best ? best.toFixed(1) : ''), { life: 6, force: true }); }, 700); }
+}
     });
+    dive.setMission(diveFirstMission());
     hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }
@@ -2776,6 +2817,18 @@
     api.blur(); refreshIgnore();
     return dv;
   }
+  function diveGoal() {
+    const M = dive.mis, info = DIVE_M[M.key]; if (!info) return '';
+    const order = Dive.MISSIONS, best = diveStars()[M.key] || 0, num = `Mission ${order.indexOf(M.key) + 1}/${order.length}`;
+    if (M.state === 'ready') return `${info.icon} ${num}: ${info.name} ${starStr(best)} &nbsp; ${info.goal}. ⭐ finish ⭐ under ${Dive.MPAR[M.key]} s ⭐ ${info.star}`;
+    if (M.state === 'done') return `${starStr(M.stars)} MISSION COMPLETE! &nbsp; ${info.name} in ${M.t.toFixed(1)} s`;
+    const clock = `⏱ ${M.t.toFixed(0)} s`;
+    if (M.key === 'photo') return `${info.icon} ${M.list.map((q) => `${q.got ? '✅' : '⬜'} ${ANIMAL_NAMES[q.name] || q.name}${q.perfect ? ' ✨' : ''}`).join(' &nbsp; ')} &nbsp; ${clock}`;
+    if (M.key === 'rings') return `${info.icon} Hoop ${M.idx + 1 > M.total ? M.total : M.idx + 1} of ${M.total} &nbsp; ${M.go ? clock : 'Swim through hoop 1 to start the clock'}${M.broke ? ' &nbsp; (lost the flow)' : M.go ? ' &nbsp; 🌊 in the flow!' : ''}`;
+    if (M.key === 'clean') return `${info.icon} Litter ${M.items.filter((q) => q.got).length}/${M.items.length} &nbsp; 🐢 ${M.friend && M.friend.free ? 'free! ✅' : 'tangled in a net!'} &nbsp; ${clock}${M.hurt ? ' &nbsp; ⚡' : ''}`;
+    if (M.key === 'sonar') { const q = M.items[M.idx], w = M.warm, word = w > 0.85 ? '🔥 really close!' : w > 0.65 ? '🌡️ warm' : w > 0.4 ? '🌤️ cool' : '❄️ cold'; return `${info.icon} ${TREASURE_NAMES[q && q.name] || ''} (${M.n + 1 > M.total ? M.total : M.n + 1}/${M.total}) &nbsp; ${word} ${M.trend > 0 ? '⬆ warmer' : M.trend < 0 ? '⬇ colder' : ''} &nbsp; ${clock}`; }
+    return '';
+  }
   function updateDive(dt) {
     if (!dive) return;
     dive.update(dt, mouse);
@@ -2788,12 +2841,12 @@
       if (pauseBtn().textContent !== label) pauseBtn().textContent = label;
       const air = Math.round(dive.air * 100), ch = dive.chal;
       const best = st.heistBest, hearts = '❤️'.repeat(ch.hearts) + '🤍'.repeat(Math.max(0, 3 - ch.hearts)), bags = '💰'.repeat(ch.bags) + '▫️'.repeat(Math.max(0, ch.total - ch.bags));
-      const goal = ch.state === 'won' ? `🏆 All ${ch.total} bags of gold are ours! ${ch.time.toFixed(1)} s${best ? ` &nbsp; Best ${best.toFixed(1)} s` : ''}`
+      const goal = dive.mis.key !== 'heist' || dive.mis.state !== 'on' ? diveGoal() : ch.state === 'won' ? `🏆 All ${ch.total} bags of gold are ours! ${ch.time.toFixed(1)} s${best ? ` &nbsp; Best ${best.toFixed(1)} s` : ''}`
         : ch.state === 'chase' && ch.carry ? `💰 Bag ${ch.bags + 1} of ${ch.total}: get it to the boat! &nbsp; ${hearts} &nbsp; ${ch.clock.toFixed(0)} s &nbsp; shark ${Math.round(ch.gap / 50)} m`
         : ch.state === 'chase' ? `🦈 He spotted you! Hide in the kelp or swim away! &nbsp; ${hearts}`
         : ch.started ? `${bags} &nbsp; ${hearts} &nbsp; ${ch.clock.toFixed(0)} s &nbsp; Back to the chest for bag ${ch.bags + 1}. He's guarding it now!`
         : `🏆 The shark's gold: sneak ${ch.total} bags out of his chest by the wreck and swim each one back to the boat${best ? ` &nbsp; (best ${best.toFixed(1)} s)` : ''}`;
-      const tip = ch.state === 'chase' ? 'When he flashes !! he lunges in a straight line: swerve! · click to kick · hide in the kelp by the sea floor'
+      const tip = dive.phase === 'boat' ? 'Move the mouse to drive · click to dive in and start · M: another mission · Esc: go home' : dive.mis.key === 'clean' && dive.mis.state === 'on' ? 'Swim into litter to pick it up · click (fin kick) by the net to tear it · Space takes a photo' : dive.mis.key === 'sonar' && dive.mis.state === 'on' ? 'Faster, higher pings = closer · bubbles rise from the sand where it is · Esc: back to the boat' : dive.mis.key === 'photo' && dive.mis.state === 'on' ? 'Space (or right-click) takes a photo · get close for a perfect shot · the pointer shows the nearest one' : ch.state === 'chase' ? 'When he flashes !! he lunges in a straight line: swerve! · click to kick · hide in the kelp by the sea floor'
         : under ? 'Move the mouse to swim · click for a fin kick · Space takes a photo · Esc: back to the boat'
         : dive.phase === 'boat' ? 'Move the mouse to drive · the buoys keep boats off the reef round the wreck · click to dive in · Esc: go home' : '';
       const plain = goal.replace(/&nbsp;/g, ' ');

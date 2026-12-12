@@ -1,6 +1,6 @@
 {
-  "version": "1.30.0",
-  "file": "fox-buddy-1.30.0.tar.gz",
-  "sha256": "65488d3d862c5a5d8567526cf4e8adb41728eafd72cf5848213060787c06c3fd",
-  "notes": "Plane missions: 5 mission types (assault, family balloon escort, bomber intercept, toy rescue, seed storm), 3 stars per mission, combos, barrel roll, shield power-up, angry bosses"
+  "version": "1.31.0",
+  "file": "fox-buddy-1.31.0.tar.gz",
+  "sha256": "7a9cee545a6b3a99b1ec761fe33f8179de7ffd24cb1afe1a6e18966e0d187c02",
+  "notes": "Dive missions: photo safari, ride the current through bubble hoops, sea clean-up with a tangled turtle, sonar hunt for the family's lost treasures, and the shark heist; 3 stars each, a sea journal, and M to switch missions on the boat"
 }

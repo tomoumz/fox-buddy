@@ -897,10 +897,12 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null }));
+ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null, diveStars: state.diveStars || {}, diveLog: state.diveLog || [] }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest', 'diveStars', 'diveLog']) if (k in patch) allowed[k] = patch[k];
+  if ('diveStars' in allowed) { const v = allowed.diveStars, ok = {}; if (v && typeof v === 'object') for (const m of ['photo', 'rings', 'clean', 'sonar', 'heist']) if (Number.isInteger(v[m]) && v[m] >= 0 && v[m] <= 3) ok[m] = v[m]; allowed.diveStars = ok; }
+  if ('diveLog' in allowed) allowed.diveLog = Array.isArray(allowed.diveLog) ? allowed.diveLog.filter((x) => typeof x === 'string' && /^[a-z]{2,12}$/.test(x)).slice(0, 40) : [];
   for (const k of ['diveBest', 'heistBest']) if (k in allowed && !(typeof allowed[k] === 'number' && allowed[k] > 0 && allowed[k] < 3600)) delete allowed[k];
   if (Array.isArray(allowed.flightScores)) allowed.flightScores = allowed.flightScores.slice(0, 10); // plane game: top 10 scores with dates
   state = { ...state, ...allowed }; saveJSON(statePath(), state);

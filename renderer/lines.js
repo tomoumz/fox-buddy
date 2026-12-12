@@ -256,6 +256,33 @@ window.Lines = {
       octopus: ["An octopus! Hey, no ink in my mask! 🐙", "Eight arms and still shy. Hi there! 🐙"],
       seahorse: ["Seahorses! Tiny and proud. 💛", "Look, seahorses dancing in the kelp! 💛"]
     },
+    mission: {
+      brief: {
+        photo: ["Camera ready! Three animals on today's list. 📸", "Smile, fishies! I need three good pictures. 📸"],
+        rings: ["Follow the glowing hoops! The current will carry me. 🌀", "Eight hoops, one big swoosh. Wheee! 🌀"],
+        clean: ["Litter in our sea? Not on my watch! And I think someone's stuck in a net... 🌊", "Clean-up time! Let's make the reef sparkle. 🌊"],
+        sonar: ["The family lost three treasures down here. Listen for the pings! 🔊", "Sonar on! Faster pings mean I'm getting close. 🔊"],
+        heist: ["The shark's gold! Three bags, one grumpy shark. 🦈💰", "Heist time. Quiet fins, everyone... 🦈"]
+      },
+      snap: ["Got it! 📸", "Click! That's one for the album."],
+      miss: ["Hmm, nobody from my list in that one. 📸", "Close! Get them in the frame. 📸"],
+      perfect: ["PERFECT close-up! ✨", "Ooh, frame-worthy! ✨"],
+      ring: ["Feel that current! Wheee! 🌀", "Whoosh! Into the flow! 🌀"],
+      litter: ["Gotcha, litter! Into the bag. 🛍️", "One less piece of rubbish! ♻️"],
+      streak: ["Clean streak x{n}! ♻️", "x{n}! Speedy cleaner! ♻️"],
+      tangled: ["Oh no, a little turtle caught in a net! Kick it loose! 🐢", "Hold on, little buddy! I'll kick that net apart! 🐢"],
+      tear: ["Rrrip!", "Almost!"],
+      freed: ["You're free! Off you swim, little one! 💚🐢", "Free as a fish! Well, a turtle. 💚"],
+      nextTreasure: ["Next ping coming up... 🔊", "One more is out there! 🔊"],
+      treasure: {
+        locket: ["Chili Pepper's locket! She'll be so happy. 💛", "Found it! My sweetheart's locket! 💛"],
+        toyboat: ["Sussie's toy boat! Back to the bath with you. ⛵", "Sussie will do a happy dance! ⛵"],
+        bow: ["Mimi's favourite bow! Still pink and perfect. 🎀", "Mimi's bow! She looked everywhere for this. 🎀"]
+      },
+      done: ["Mission complete!", "We did it!", "Nailed it!"],
+      allStars: ["EVERY STAR IN THE SEA! 🏆", "All fifteen stars! Ocean legend! 🏆"],
+      journal: ["New in my sea journal! ({n}/{total})", "Sea journal: {n} of {total} animals!"]
+    },
     lowAir: ["Air's getting low. A few more minutes! 🫧", "Tank check: nearly time to head up. 🫧"],
     empty: ["Tank's empty. Back to the boat for a fresh one! ⏫", "Out of air. Up to the boat! ⏫"],
     shark: ["S-s-shark! Stay calm... no sudden moves... 🦈", "Nice sharky... good sharky... 🦈😬"],

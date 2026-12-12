@@ -22,6 +22,13 @@
   // the challenge: how fast the shark gets, how close is caught, and how long the kelp hides him
   const BOAT_W = 480, BOAT_WL = 0.8, BOAT_RIM = 50; // the felt boat: width, its waterline (share of its height), the near rim's height above the water
   const SHARK_V0 = 290, SHARK_V1 = 430, SHARK_RAMP = 10, SHARK_LEASH = 560, SHARK_ANGRY = 0.12, LUNGE_V = 3.1, BAGS = 3, HEARTS = 3, NO_BOAT = 1300, SPOT_R = 320, CARRY_SLOW = 0.8, CATCH_R = 92, HIDE_T = 2.2;
+  // the missions, one after another (the research: Dave the Diver's photo jobs, Abzu's currents, Endless Ocean's caring for the sea, Subnautica's sonar, and the shark heist)
+  const MISSIONS = ['photo', 'rings', 'clean', 'sonar', 'heist'];
+  const MPAR = { photo: 100, rings: 32, clean: 120, sonar: 150, heist: 90 }; // seconds for the second star
+  const SAFARI = ['manta', 'puffer', 'octopus', 'seahorse', 'crab', 'turtle', 'jelly', 'tang', 'angel', 'clownfish', 'shark'];
+  const LITTER = ['bottle', 'bag', 'boot'], TREASURES = ['locket', 'toyboat', 'bow'];
+  const MEMOJI = { bottle: '🧴', can: '🥫', bag: '🛍️', boot: '🥾', locket: '💛', toyboat: '⛵', bow: '🎀', net: '🕸️' };
+  const RINGS = 8, RING_CHAIN = 4.5, SONAR_FAST = 40, NET_KICKS = 4;
   const ANIMALS = ['turtle', 'shark', 'manta', 'octopus', 'seahorse', 'puffer', 'jelly', 'crab', 'clownfish', 'tang', 'angel'];
   // where the regulator sits in each pose's picture (share of its width and height): the bubbles start there
   const MOUTH = { swim: [0.93, 0.57], glide: [0.93, 0.66], wave: [0.67, 0.25], wow: [0.63, 0.3] };
@@ -315,14 +322,162 @@
       const cx = fox.x + fox.face * 190 * u, fresh = [];
       for (const f of fish) { if (f.layer < 1 || !ANIMALS.includes(f.name) || d.photos[f.name]) continue; const sx = f.layer === 2 ? f.x : (f.x - d.cam) * 0.58 + W * 0.5 * 0.42 + d.cam; if (Math.abs(sx - cx) < 330 * u && Math.abs(f.y - fox.y) < 240 * u) { d.photos[f.name] = true; fresh.push(f.name); } }
       if (env.onPhoto) env.onPhoto(fresh);
+      misPhoto(cx);
     }
     d.photo = photo;
+
+    // ------------------------------------------------------------ missions: one at a time, each with three stars to earn
+    const M = { key: null, state: 'idle', t: 0 }; d.mis = M;
+    const martCache = {};
+    function mart(name) { // a mission picture: the felt one if there is one, or a drawn emoji
+      if (martCache[name]) return martCache[name];
+      let im = env.art && env.art('dive-' + name);
+      if (!im) { im = document.createElement('canvas'); im.width = im.height = 128; const g = im.getContext('2d'); g.font = '100px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(MEMOJI[name] || '?', 64, 70); im.emoji = true; }
+      return (martCache[name] = im);
+    }
+    const fishOf = (name) => fish.find((q) => q.name === name && q.layer === 2) || fish.find((q) => q.name === name);
+    const spotFar = (minFromFox, avoid = []) => { // somewhere on the sea floor, well away from him and from the others
+      for (let k = 0; k < 60; k++) { const x = lerp(0.06, 0.94, Math.random()) * WW; if (Math.abs(x - fox.x) < minFromFox * u || Math.abs(x - boat.x) < 260 * u || avoid.some((a) => Math.abs(a - x) < 420 * u)) continue; return x; }
+      return clamp(fox.x + (fox.x < WW / 2 ? 1 : -1) * minFromFox * u, 0.06 * WW, 0.94 * WW);
+    };
+    function misSet(key) { // choose the mission; it starts the moment he is in the water
+      Object.assign(M, { key, state: 'ready', t: 0, go: false, hurt: 0, n: 0, total: 0, list: [], items: [], rings: [], idx: 0, chain: 0, chainT: 99, broke: false, slow: false, search: 0, ping: 0.6, pings: [], last: null, trend: 0, warm: 0, friend: null, after: 0, stars: 0 });
+      if (d.phase === 'swim') misStart();
+    }
+    d.setMission = misSet;
+    function misStart() {
+      const key = M.key; M.state = 'on'; M.t = 0;
+      if (key === 'photo') {
+        const pool = SAFARI.slice().sort(() => Math.random() - 0.5), want = pool.filter((n) => n !== 'shark' || Math.random() < 0.5).slice(0, 3);
+        M.list = want.map((name) => ({ name, got: false, perfect: false })); M.total = 3; M.go = true;
+      } else if (key === 'rings') {
+        let dir = fox.x < WW / 2 ? 1 : -1, x = fox.x;
+        for (let i = 0; i < RINGS; i++) {
+          x += dir * lerp(400, 480, Math.random()) * u;
+          if (x > WW - 260 * u || x < 260 * u) { dir = -dir; x += dir * 2 * 440 * u; }
+          const y = Math.min(yOf(lerp(0.14, 0.62, 0.5 + 0.5 * Math.sin(i * 1.7 + Math.random()))), floorY(x) - 190 * u);
+          M.rings.push({ x, y, got: 0 });
+        }
+        M.total = RINGS;
+      } else if (key === 'clean') {
+        const xs = [];
+        for (let i = 0; i < 6; i++) { const x = spotFar(300, xs); xs.push(x); const low = i % 2 === 0; M.items.push({ name: LITTER[i % LITTER.length], x, y0: low ? floorY(x) - 34 * u : Math.min(yOf(lerp(0.25, 0.55, Math.random())), floorY(x) - 160 * u), low, ph: Math.random() * TAU, got: 0, rot: rand(-0.6, 0.6) }); }
+        const fx = spotFar(700, xs); M.friend = { x: fx, y: floorY(fx) - 110 * u, kicks: 0, free: 0, vx: 0, ph: 0 };
+        M.total = M.items.length + 1;
+      } else if (key === 'sonar') {
+        M.total = TREASURES.length; misHide(0);
+      } else if (key === 'heist') {
+        const ch = d.chal; Object.assign(ch, { state: 'find', bags: 0, hearts: HEARTS, started: false, clock: 0, carry: false, time: null, tries: 0 }); M.total = BAGS; M.go = true;
+      }
+      if (env.onMission) env.onMission('start', key, M);
+    }
+    function misHide(i) { // the next lost treasure, buried in the sand somewhere
+      const avoid = M.items.map((q) => q.x), x = spotFar(1100, avoid);
+      M.items.push({ name: TREASURES[i], x, y0: floorY(x) - 26 * u, seen: 0, got: 0 }); M.idx = i; M.search = 0; M.last = null; M.ping = 0.4;
+    }
+    function misScore() { // ...and how it went
+      const key = M.key, done = 1, fast = M.t <= MPAR[key] ? 1 : 0;
+      const special = key === 'photo' ? M.list.every((q) => q.perfect) : key === 'rings' ? !M.broke : key === 'clean' ? M.hurt === 0 : key === 'sonar' ? !M.slow : M.hurt === 0;
+      return done + fast + (special ? 1 : 0);
+    }
+    function misDone() {
+      M.state = 'done'; M.stars = misScore(); M.after = 0;
+      for (let i = 0; i < 40; i++) { const a = rand(0, TAU), v = rand(60, 260) * u; sparks.push({ x: fox.x, y: fox.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60 * u, t: 0, life: rand(0.9, 1.8), r: rand(2, 4.5) * u, gold: true }); }
+      fox.pose = 'wow'; fox.poseT = 1.8; if (sound) sound.fanfare();
+      if (env.onMission) env.onMission('done', M.key, M);
+    }
+    d.misHurt = () => { if (M.state === 'on') M.hurt++; };
+    function misPhoto(cx) { // a photo: does it catch one of the animals on the list?
+      if (M.key !== 'photo' || M.state !== 'on') return;
+      let hit = 0;
+      for (const q of M.list) {
+        if (q.got) continue;
+        for (const f of fish) {
+          if (f.name !== q.name || f.layer < 1) continue;
+          const sx = f.layer === 2 ? f.x : (f.x - d.cam) * 0.58 + W * 0.5 * 0.42 + d.cam;
+          if (Math.abs(sx - cx) < 330 * u && Math.abs(f.y - fox.y) < 240 * u) { q.got = true; hit++; q.perfect = Math.abs(sx - cx) < 175 * u && Math.abs(f.y - fox.y) < 140 * u; M.n++; sparkle(sx, f.y, 18, true); if (env.onMission) env.onMission('snap', q.name, q); break; }
+        }
+      }
+      if (M.list.every((q) => q.got)) misDone();
+      else if (!hit && env.onMission) env.onMission('miss', 'photo', M);
+    }
+    function misKick() { // a fin kick near the tangled friend tears the net
+      const fr = M.friend; if (M.key !== 'clean' || M.state !== 'on' || !fr || fr.free) return;
+      if (Math.hypot(fr.x - fox.x, fr.y - fox.y) > 280 * u) return;
+      fr.kicks++; if (sound) sound.snap();
+      for (let i = 0; i < 10; i++) sparks.push({ x: fr.x + rand(-40, 40) * u, y: fr.y + rand(-30, 30) * u, vx: rand(-140, 140) * u, vy: rand(-140, 60) * u, t: 0, life: rand(0.5, 1), r: rand(1.5, 3) * u, gold: false });
+      if (fr.kicks >= NET_KICKS) { fr.free = 0.001; M.n++; if (sound) sound.chime(); fox.pose = 'wow'; fox.poseT = 1.2; if (env.onMission) env.onMission('freed', 'clean', M); if (M.items.every((q) => q.got)) misDone(); }
+      else if (env.onMission) env.onMission('tear', 'clean', fr);
+    }
+    function misUpdate(dt, swimming) {
+      if (M.state === 'ready' && swimming) misStart();
+      if (M.state === 'done') { M.after += dt; return; }
+      if (M.state !== 'on') return;
+      if (swimming && M.go) M.t += dt;
+      M.chainT += dt;
+      const near = (x, y, r) => Math.hypot(x - fox.x, y - fox.y) < r * u;
+      if (M.key === 'rings') {
+        const r = M.rings[M.idx];
+        if (swimming && r && near(r.x, r.y, 125)) {
+          r.got = 0.001; M.idx++; M.n++; if (!M.go) { M.go = true; M.chainT = 0; } else { if (M.chainT > RING_CHAIN) M.broke = true; M.chainT = 0; }
+          const nx = M.rings[M.idx], dx = nx ? nx.x - fox.x : fox.face, dy = nx ? nx.y - fox.y : 0, l = Math.hypot(dx, dy) || 1;
+          fox.vx += dx / l * 520 * u; fox.vy += dy / l * 520 * u; fox.dash = 0.6;
+          sparkle(r.x, r.y, 16, true); for (let i = 0; i < 14; i++) bubble(r.x + rand(-30, 30) * u, r.y + rand(-80, 80) * u, rand(2, 6) * u, dx / l * rand(60, 200) * u, rand(-40, 20) * u);
+          if (sound) { sound.ping(523.3 * Math.pow(2, M.idx / 8)); sound.whoosh(); }
+          if (M.idx >= M.rings.length) return misDone();
+          if (env.onMission) env.onMission('ring', 'rings', M);
+        }
+        const a = M.rings[M.idx - 1], b = M.rings[M.idx]; // the current between the last hoop and the next one carries him along
+        if (swimming && a && b) {
+          const sx = b.x - a.x, sy = b.y - a.y, L2 = sx * sx + sy * sy || 1, k = clamp(((fox.x - a.x) * sx + (fox.y - a.y) * sy) / L2, 0, 1), px = a.x + sx * k, py = a.y + sy * k;
+          if (Math.hypot(fox.x - px, fox.y - py) < 110 * u) { const l = Math.sqrt(L2); fox.vx += sx / l * 520 * u * dt; fox.vy += sy / l * 520 * u * dt; if (Math.random() < dt * 14) bubble(fox.x - sx / l * 70 * u, fox.y + rand(-20, 20) * u, rand(1.5, 3.5) * u, -sx / l * 60 * u, -sy / l * 60 * u); }
+        }
+      } else if (M.key === 'clean') {
+        for (const q of M.items) {
+          q.ph += dt; q.y = q.low ? q.y0 : q.y0 + Math.sin(q.ph * 0.7) * 22 * u;
+          if (q.got) { q.got = Math.min(1, q.got + dt * 2.5); continue; }
+          if (swimming && near(q.x, q.y, 115)) {
+            q.got = 0.001; M.n++; M.chain = M.chainT < 4 ? M.chain + 1 : 1; M.chainT = 0; if (!M.go) M.go = true;
+            sparkle(q.x, q.y, 12, false); if (sound) sound.ping(659.3 + 90 * Math.min(M.chain, 5));
+            if (env.onMission) env.onMission('litter', q.name, M);
+            if (M.items.every((i) => i.got) && M.friend.free) return misDone();
+          }
+        }
+        const fr = M.friend; fr.ph += dt; if (!M.go && swimming) M.go = true;
+        if (fr.free) { fr.free += dt; fr.x += 150 * u * dt; fr.y -= 60 * u * dt * Math.max(0, 1 - fr.free / 3); }
+        else if (swimming && near(fr.x, fr.y, 320) && !fr.seen) { fr.seen = true; if (env.onMission) env.onMission('tangled', 'clean', fr); }
+      } else if (M.key === 'sonar') {
+        const q = M.items[M.idx]; if (!q) return;
+        if (swimming) { M.go = true; M.search += dt; if (M.search > SONAR_FAST && !q.got) M.slow = true; }
+        const dist = Math.hypot(q.x - fox.x, q.y0 - fox.y), k = clamp(dist / (2600 * u), 0, 1);
+        M.warm = 1 - k;
+        M.ping -= dt;
+        if (swimming && !q.got && M.ping <= 0) {
+          M.ping = lerp(0.32, 2.1, k); if (sound) sound.ping(lerp(1760, 520, k));
+          M.pings.push({ t: 0, warm: 1 - k });
+          if (M.last != null) M.trend = dist < M.last - 30 * u ? 1 : dist > M.last + 30 * u ? -1 : M.trend; M.last = dist;
+        }
+        for (let i = M.pings.length - 1; i >= 0; i--) { M.pings[i].t += dt; if (M.pings[i].t > 1.2) M.pings.splice(i, 1); }
+        if (!q.seen && swimming && dist < 170 * u) { q.seen = 0.001; for (let i = 0; i < 22; i++) sparks.push({ x: q.x + rand(-40, 40) * u, y: q.y0 + rand(-10, 10) * u, vx: rand(-90, 90) * u, vy: rand(-160, -40) * u, t: 0, life: rand(0.6, 1.3), r: rand(2, 4) * u, gold: false }); if (sound) sound.whoosh(); }
+        if (q.seen) q.seen = Math.min(1, q.seen + dt * 2);
+        if (!q.got && q.seen && swimming && dist < 95 * u) {
+          q.got = 0.001; M.n++; sparkle(q.x, q.y0, 26, true); if (sound) sound.chime(); fox.pose = 'wow'; fox.poseT = 1.2;
+          if (env.onMission) env.onMission('treasure', q.name, M);
+          if (M.n >= M.total) return misDone();
+          misHide(M.idx + 1);
+        }
+        for (const it of M.items) if (it.got) it.got = Math.min(1, it.got + dt * 1.5);
+      } else if (M.key === 'heist') {
+        if (d.chal.state === 'won') misDone();
+      }
+    }
 
     d.click = (mx, my) => { // a kick of the fins: a dash towards the pointer
       if (d.phase === 'boat') return jumpIn();
       if (d.phase !== 'swim') return;
       if (d.riding) { d.riding.rideCool = 2.5; d.riding = null; }
-      if ((fox.kickCool || 0) > 0) return; fox.kickCool = 0.85; // the fins need a moment between kicks: no spamming past the shark
+      if ((fox.kickCool || 0) > 0) return;
+      misKick(); fox.kickCool = 0.85; // the fins need a moment between kicks: no spamming past the shark
       const dx = mx + d.cam - fox.x, dy = my - fox.y, l = Math.hypot(dx, dy) || 1;
       const kp = 420 * u * (d.chal.carry ? 0.85 : 1); fox.vx += dx / l * kp; fox.vy += dy / l * kp; fox.dash = 0.75; fox.hover = Math.min(fox.hover, 0.4); fox.idle = 0;
       for (let i = 0; i < 12; i++) bubble(fox.x - fox.face * rand(60, 120) * u, fox.y + rand(-20, 30) * u, rand(2, 6) * u, -fox.face * rand(20, 90) * u, rand(-30, 10) * u);
@@ -390,6 +545,7 @@
         if (k >= 1) { setPhase('boat'); const was = d.air; d.air = 1; d.lowAir = false; d.emptied = false; d.wantBoat = false; if (env.onAboard) env.onAboard(was); }
       }
       if (swimming) { d.air = Math.max(0, d.air - dt / AIR_SECONDS); if (d.air < 0.15 && !d.lowAir) { d.lowAir = true; if (env.onLowAir) env.onLowAir(); } if (d.air <= 0 && !d.emptied) { d.emptied = true; d.wantBoat = true; d.riding = null; if (env.onEmpty) env.onEmpty(); } }
+      misUpdate(dt, swimming);
 
       // --- Timmy swims after the pointer (or back to the boat, or holds on to the turtle)
       if (swimming && d.riding) {
@@ -493,7 +649,7 @@
             ch.gap = Math.max(0, fd - CATCH_R * u) / u;
             if (sound && Math.floor((ch.t - dt) * (fd < 400 * u ? 2.6 : 1.5)) !== Math.floor(ch.t * (fd < 400 * u ? 2.6 : 1.5))) sound.thump(fd < 400 * u ? 0.12 : 0.07);
             if (swim && !lost && ch.mode !== 'tired' && fd < CATCH_R * u) { // bitten: he drops the gold (it sinks back into the chest) and loses a heart
-              const had = ch.carry; ch.carry = false; ch.hearts--; f.cool = 3.2; ch.mode = 'tired'; ch.mT = 0; fox.zap = 0.8; fox.vx -= fdx / fd * 420 * u; fox.vy -= fdy / fd * 420 * u; d.air = Math.max(0.02, d.air - 0.08);
+              const had = ch.carry; ch.carry = false; ch.hearts--; d.misHurt(); f.cool = 3.2; ch.mode = 'tired'; ch.mT = 0; fox.zap = 0.8; fox.vx -= fdx / fd * 420 * u; fox.vy -= fdy / fd * 420 * u; d.air = Math.max(0.02, d.air - 0.08);
               if (sound) sound.zap();
               if (had) for (let i = 0; i < 18; i++) sparks.push({ x: fox.x, y: fox.y + 30 * u, vx: rand(-120, 120) * u, vy: rand(-60, 160) * u, t: 0, life: rand(0.8, 1.6), r: rand(2.5, 4.5) * u, gold: true, coin: true });
               if (ch.hearts <= 0) { const got = ch.bags; ch.state = 'find'; ch.bags = 0; ch.hearts = HEARTS; ch.started = false; ch.clock = 0; f.chase = 0; f.cool = 4; chestOpen = 0; guard(false); if (env.onOut) env.onOut(got); }
@@ -514,7 +670,7 @@
           f.y = f.y0 + Math.sin(f.ph * 0.5) * f.amp + f.cy;
         } else if (f.kind === 'jelly') {
           f.ph += dt; f.bump = Math.max(0, f.bump - dt);
-          if (swim && fd < 84 * u && f.bump <= 0) { f.bump = 2.5; f.vx = (fdx > 0 ? 1 : -1) * 120 * u; fox.zap = 0.7; fox.vx -= fdx / fd * 260 * u; fox.vy -= fdy / fd * 260 * u; if (sound) sound.zap(); if (env.onZap) env.onZap(); for (let i = 0; i < 10; i++) { const a = rand(0, TAU); sparks.push({ x: fox.x, y: fox.y, vx: Math.cos(a) * 160 * u, vy: Math.sin(a) * 160 * u, t: 0, life: 0.5, r: 2.5 * u, gold: false }); } }
+          if (swim && fd < 84 * u && f.bump <= 0) { f.bump = 2.5; f.vx = (fdx > 0 ? 1 : -1) * 120 * u; fox.zap = 0.7; d.misHurt(); fox.vx -= fdx / fd * 260 * u; fox.vy -= fdy / fd * 260 * u; if (sound) sound.zap(); if (env.onZap) env.onZap(); for (let i = 0; i < 10; i++) { const a = rand(0, TAU); sparks.push({ x: fox.x, y: fox.y, vx: Math.cos(a) * 160 * u, vy: Math.sin(a) * 160 * u, t: 0, life: 0.5, r: 2.5 * u, gold: false }); } }
           f.x += f.vx * dt; f.vx *= 1 - Math.min(1, 1.5 * dt);
           f.y = f.y0 + Math.sin(f.ph * 0.45) * 70 * u;
         } else if (f.kind === 'octo') {
@@ -534,7 +690,7 @@
         for (const n of ['pearl', 'statue', 'wreck']) { const [sx, sy, r] = spots[n]; if (!d.finds[n] && Math.hypot(sx - fox.x, sy() - fox.y) < r * u) { find(n, sx, sy()); if (n === 'chest') { chestOpen = 0.001; for (let i = 0; i < 30; i++) sparks.push({ x: sx + rand(-40, 40) * u, y: sy() - 20 * u, vx: rand(-90, 90) * u, vy: rand(-320, -120) * u, t: 0, life: rand(1, 2), r: rand(3, 5.5) * u, gold: true, coin: true }); } if (n === 'pearl') pearlGone = 0.001; } }
         const sh = shark(), ch = d.chal, [cx, cy, cr] = spots.chest;
         const wake = () => { ch.state = 'chase'; ch.t = 0; ch.hide = 0; ch.mode = (sh.cool || 0) > 0 ? 'tired' : 'hunt'; ch.mT = 0; ch.next = rand(1.2, 2.2); d.riding = null; sh.chase = 1; sh.dir = sh.x < fox.x ? 1 : -1; if (Math.abs(sh.x - fox.x) > 650 * u) { sh.x = fox.x + (sh.x > fox.x ? 1 : -1) * 560 * u; sh.cy = 0; } };
-        if (sh && !ch.carry && ch.state !== 'won' && Math.hypot(cx - fox.x, cy() - fox.y) < cr * u) { // a bag of gold out of the chest, and the shark is coming
+        if (sh && M.key === 'heist' && M.state === 'on' && !ch.carry && ch.state !== 'won' && Math.hypot(cx - fox.x, cy() - fox.y) < cr * u) { // a bag of gold out of the chest, and the shark is coming
           ch.carry = true; ch.tries++; chestOpen = Math.max(chestOpen, 0.001);
           if (!ch.started) { ch.started = true; ch.clock = 0; guard(true); }
           if (ch.state !== 'chase') wake();
@@ -868,6 +1024,7 @@
       { const bx = boat.x - cam; if (d.under() && bx > -40 && bx < W + 40) { ctx.strokeStyle = 'rgba(240,230,200,0.55)'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.moveTo(bx - 60 * u, level + 14 * u); ctx.quadraticCurveTo(bx - 90 * u + Math.sin(t) * 14 * u, (level + floorY(boat.x)) / 2, bx - 70 * u, floorY(boat.x - 70 * u) - 4 * u); ctx.stroke(); } } // the anchor rope
       for (const s of ink) { ctx.globalAlpha = 0.5 * (1 - s.t / s.life); ctx.fillStyle = '#1b1430'; ctx.beginPath(); ctx.arc(s.x - cam, s.y, s.r, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
       layerFish(2);
+      drawMission(ctx, cam, t);
 
       // --- Timmy
       if (d.phase === 'swim') {
@@ -897,12 +1054,106 @@
       const edge = (x0, dir) => { const eg = ctx.createLinearGradient(x0, 0, x0 + dir * 260 * u, 0); eg.addColorStop(0, 'rgba(4,18,44,0.85)'); eg.addColorStop(1, 'rgba(4,18,44,0)'); ctx.fillStyle = eg; ctx.fillRect(Math.min(x0, x0 + dir * 260 * u), 0, 260 * u, H); };
       if (cam < 200 * u) edge(-cam, 1); if (cam > WW - W - 200 * u) edge(WW - cam, -1); // the ends of the sea
       if (d.chal.state === 'chase') { const near = clamp(1 - d.chal.gap / 500, 0, 1), a = (0.18 + 0.32 * near) * (0.6 + 0.4 * Math.sin(t * (6 + 6 * near))); const rg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72); rg.addColorStop(0, 'rgba(200,20,20,0)'); rg.addColorStop(1, `rgba(200,20,20,${a})`); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); }
+      drawMisOverlay(ctx, cam, t);
       // --- the surface, seen from below
       g = ctx.createLinearGradient(0, level, 0, level + 46 * u); g.addColorStop(0, 'rgba(225,250,255,0.75)'); g.addColorStop(1, 'rgba(225,250,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, level, W, 46 * u);
       ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2.5 * u; ctx.beginPath(); for (let x = 0; x <= W + 20; x += 20) { const y = level + 3 * u + wave(x, t); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
       ctx.imageSmoothingEnabled = smooth;
       ctx.restore();
     };
+    // --- the missions, drawn in the sea
+    function drawMission(ctx, cam, t) {
+      if (!M.key || M.state === 'idle' || M.state === 'ready' || !d.under()) return;
+      const vis = (x, m = 200) => x - cam > -m * u && x - cam < W + m * u;
+      if (M.key === 'rings') {
+        const a = M.rings[M.idx - 1], b = M.rings[M.idx];
+        if (a && b && M.state === 'on') { // the current: specks of light streaming from hoop to hoop
+          const sx = b.x - a.x, sy = b.y - a.y;
+          ctx.fillStyle = '#e9fbff';
+          for (let i = 0; i < 26; i++) { const k = ((i / 26) + t * 0.35) % 1, w = Math.sin(k * Math.PI); ctx.globalAlpha = 0.55 * w; ctx.beginPath(); ctx.arc(a.x + sx * k - cam + Math.sin(i * 2.1 + t * 3) * 16 * u, a.y + sy * k + Math.cos(i * 1.7 + t * 2.4) * 16 * u, (2 + (i % 3)) * u, 0, TAU); ctx.fill(); }
+          ctx.globalAlpha = 1;
+        }
+        M.rings.forEach((r, i) => {
+          if (!vis(r.x)) return;
+          const next = i === M.idx && M.state === 'on', later = i > M.idx, x = r.x - cam;
+          if (r.got && env.art && env.art('dive-ring')) { r.got = Math.min(1, r.got + 0.02); if (r.got >= 1) return; ctx.globalAlpha = 1 - r.got; put(ctx, env.art('dive-ring'), x, r.y, 310 * u * (1 + r.got * 0.8), { sx: 0.62 * (1 + r.got * 0.4) }); ctx.globalAlpha = 1; return; }
+          if (r.got) { r.got = Math.min(1, r.got + 0.02); if (r.got >= 1) return; ctx.globalAlpha = 1 - r.got; ctx.strokeStyle = '#ffe680'; ctx.lineWidth = 8 * u; ctx.beginPath(); ctx.ellipse(x, r.y, 56 * u * (1 + r.got), 145 * u * (1 + r.got), 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; return; }
+          const pulse = next ? 1 + 0.06 * Math.sin(t * 6) : 1, ringArt = env.art && env.art(next ? 'dive-ring-gold' : 'dive-ring');
+          if (ringArt) { // the felt-look bubble hoop, a little squashed so it reads as a hoop seen from the side
+            if (next) { const g = ctx.createRadialGradient(x, r.y, 10 * u, x, r.y, 200 * u); g.addColorStop(0, 'rgba(255,236,150,0.28)'); g.addColorStop(1, 'rgba(255,236,150,0)'); ctx.fillStyle = g; ctx.fillRect(x - 200 * u, r.y - 200 * u, 400 * u, 400 * u); }
+            ctx.globalAlpha = later ? 0.5 : 1; put(ctx, ringArt, x, r.y, 310 * u * pulse, { sx: 0.62, rot: Math.sin(t * 0.8 + i) * 0.05 });
+            ctx.fillStyle = next ? '#fff6d0' : '#e6f6ff'; ctx.font = `bold ${Math.round(36 * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x, r.y - 172 * u);
+            ctx.globalAlpha = 1; return;
+          }
+          if (next) { const g = ctx.createRadialGradient(x, r.y, 10 * u, x, r.y, 200 * u); g.addColorStop(0, 'rgba(255,236,150,0.35)'); g.addColorStop(1, 'rgba(255,236,150,0)'); ctx.fillStyle = g; ctx.fillRect(x - 200 * u, r.y - 200 * u, 400 * u, 400 * u); }
+          ctx.globalAlpha = later ? 0.45 : 1;
+          ctx.strokeStyle = next ? '#c98a1c' : '#5a8fae'; ctx.lineWidth = 20 * u; ctx.beginPath(); ctx.ellipse(x, r.y, 56 * u * pulse, 145 * u * pulse, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = next ? '#ffe680' : '#bfe6f5'; ctx.lineWidth = 10 * u; ctx.setLineDash([14 * u, 11 * u]); ctx.lineDashOffset = -t * 30 * u; ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = next ? '#fff6d0' : '#e6f6ff'; ctx.font = `bold ${Math.round(36 * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x, r.y - 168 * u);
+          ctx.globalAlpha = 1;
+        });
+      } else if (M.key === 'clean') {
+        for (const q of M.items) {
+          if (q.got >= 1 || !vis(q.x)) continue;
+          const k = q.got ? 1 - q.got : 1, x = q.got ? lerp(q.x, fox.x, q.got) : q.x, y = q.got ? lerp(q.y, fox.y, q.got) : q.y;
+          ctx.globalAlpha = k; put(ctx, mart(q.name), x - cam, y, 105 * u * (q.got ? 0.6 + 0.4 * k : 1), { rot: q.rot + Math.sin(q.ph) * 0.12 }); ctx.globalAlpha = 1;
+          if (!q.got && M.state === 'on') { ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 4 + q.ph); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5 * u; ctx.beginPath(); ctx.arc(x - cam, y, 76 * u, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+        }
+        const fr = M.friend;
+        if (fr && vis(fr.x)) {
+          const x = fr.x - cam, y = fr.y + Math.sin(fr.ph * (fr.free ? 2 : 9)) * (fr.free ? 6 : 2) * u, h = size('turtle') * 0.9;
+          put(ctx, pic('turtle'), x, y, h, { flip: facing('turtle') > 0 ? false : true, rot: fr.free ? -0.15 : Math.sin(fr.ph * 9) * 0.06 });
+          if (!fr.free) {
+            const left = 1 - fr.kicks / NET_KICKS, net = env.art && env.art('dive-net');
+            if (net) { ctx.globalAlpha = 0.4 + 0.6 * left; put(ctx, net, x, y, h * 1.25); ctx.globalAlpha = 1; }
+            else { ctx.save(); ctx.globalAlpha = 0.35 + 0.55 * left; ctx.strokeStyle = '#efe3c2'; ctx.lineWidth = 2.2 * u; const R0 = h * 0.62; ctx.beginPath(); ctx.arc(x, y, R0, 0, TAU); ctx.clip(); for (let i = -6; i <= 6; i++) { if ((i + 7) % NET_KICKS < fr.kicks) continue; ctx.beginPath(); ctx.moveTo(x + i * R0 / 4 - R0, y - R0); ctx.lineTo(x + i * R0 / 4 + R0, y + R0); ctx.moveTo(x + i * R0 / 4 + R0, y - R0); ctx.lineTo(x + i * R0 / 4 - R0, y + R0); ctx.stroke(); } ctx.restore(); }
+            if (M.state === 'on' && Math.hypot(fr.x - fox.x, fr.y - fox.y) < 260 * u) { ctx.fillStyle = '#fff6d0'; ctx.font = `bold ${Math.round(32 * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('kick! ' + '●'.repeat(fr.kicks) + '○'.repeat(NET_KICKS - fr.kicks), x, y - h * 0.75); }
+          } else if (fr.free < 2.5) { ctx.font = `${Math.round(30 * u)}px sans-serif`; ctx.textAlign = 'center'; ctx.globalAlpha = 1 - fr.free / 2.5; ctx.fillText('💚', x, y - h * 0.6 - fr.free * 30 * u); ctx.globalAlpha = 1; }
+        }
+      } else if (M.key === 'sonar') {
+        for (const q of M.items) {
+          if (!vis(q.x)) continue;
+          const x = q.x - cam;
+          if (q.got) { if (q.got >= 1) continue; ctx.globalAlpha = 1 - q.got; put(ctx, mart(q.name), lerp(x, fox.x - cam, q.got), lerp(q.y0, fox.y, q.got) - q.got * 40 * u, 100 * u); ctx.globalAlpha = 1; continue; }
+          if (!q.seen) { if (Math.sin(t * 2.3 + q.x) > 0.96) bubble(q.x + rand(-6, 6) * u, q.y0 - 4 * u, rand(1.5, 3) * u, 0, -20 * u); continue; } // only a few bubbles give it away
+          const g = ctx.createRadialGradient(x, q.y0, 4 * u, x, q.y0, 90 * u); g.addColorStop(0, `rgba(255,240,170,${0.5 * q.seen})`); g.addColorStop(1, 'rgba(255,240,170,0)'); ctx.fillStyle = g; ctx.fillRect(x - 90 * u, q.y0 - 90 * u, 180 * u, 180 * u);
+          ctx.globalAlpha = q.seen; put(ctx, mart(q.name), x, q.y0 + (1 - q.seen) * 30 * u, 100 * u, { rot: -0.25 }); ctx.globalAlpha = 1;
+          ctx.fillStyle = '#ffffff'; star(ctx, x + 24 * u, q.y0 - 22 * u, (6 + 4 * Math.sin(t * 8)) * u);
+        }
+      } else if (M.key === 'photo' && M.state === 'on') { // a viewfinder round the animals still on the list
+        for (const q of M.list) {
+          if (q.got) continue; const f = fishOf(q.name); if (!f || f.layer < 2 || !vis(f.x, 0)) continue;
+          const x = f.x - cam, y = f.y, r = Math.max(60 * u, size(f.name) * 0.42 * (f.s || 1)), c = 18 * u;
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3 * u; ctx.beginPath();
+          for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(x + sx * r, y + sy * r - sy * c); ctx.lineTo(x + sx * r, y + sy * r); ctx.lineTo(x + sx * r - sx * c, y + sy * r); }
+          ctx.stroke();
+        }
+      }
+    }
+    function misTarget() { // where the next thing to do is (for the pointer at the edge of the screen)
+      if (M.state !== 'on') return null;
+      if (M.key === 'rings') { const r = M.rings[M.idx]; return r ? { x: r.x, y: r.y, icon: '⭕' } : null; }
+      if (M.key === 'photo') { let best = null; for (const q of M.list) { if (q.got) continue; const f = fishOf(q.name); if (!f || f.layer < 2) continue; const dd = Math.abs(f.x - fox.x); if (!best || dd < best.dd) best = { x: f.x, y: f.y, dd, name: q.name }; } return best && { x: best.x, y: best.y, pic: best.name }; }
+      if (M.key === 'clean') { let best = null; for (const q of M.items) { if (q.got) continue; const dd = Math.abs(q.x - fox.x); if (!best || dd < best.dd) best = { x: q.x, y: q.y, dd, mart: q.name }; } const fr = M.friend; if (fr && !fr.free && (!best || Math.abs(fr.x - fox.x) < best.dd)) best = { x: fr.x, y: fr.y, pic: 'turtle' }; return best; }
+      if (M.key === 'heist') { const ch = d.chal; if (ch.state === 'won') return null; return ch.carry ? { x: boat.x, y: SURF + 80 * u, icon: '🚤' } : { x: spots.chest[0], y: spots.chest[1](), icon: '💰' }; }
+      return null;
+    }
+    function drawMisOverlay(ctx, cam, t) {
+      if (!M.key || d.phase !== 'swim') return;
+      if (M.key === 'sonar') for (const p of M.pings) { const k = p.t / 1.2, col = p.warm > 0.66 ? '255,140,60' : p.warm > 0.33 ? '255,220,120' : '140,210,255'; ctx.globalAlpha = (1 - k) * 0.8; ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = (5 - 3 * k) * u; ctx.beginPath(); ctx.arc(fox.x - cam, fox.y + fox.bob, (40 + 260 * k) * u, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+      const tg = misTarget(); if (!tg) return;
+      const sx = tg.x - cam, sy = tg.y, m = 70 * u;
+      if (sx > m && sx < W - m && sy > SURF && sy < H - m * 0.5) return;
+      const cx = W / 2, cy = (SURF + H) / 2, dx = sx - cx, dy = sy - cy, k = Math.min((W / 2 - m) / Math.max(1, Math.abs(dx)), ((H - SURF) / 2 - m * 0.8) / Math.max(1, Math.abs(dy))), px = cx + dx * k, py = cy + dy * k, ang = Math.atan2(dy, dx);
+      const bob = Math.sin(t * 5) * 6 * u, R0 = 50 * u;
+      ctx.save(); ctx.translate(px + Math.cos(ang) * bob, py + Math.sin(ang) * bob);
+      ctx.fillStyle = 'rgba(255,246,214,0.92)'; ctx.strokeStyle = '#c98a1c'; ctx.lineWidth = 3 * u;
+      ctx.beginPath(); ctx.moveTo(Math.cos(ang) * (R0 + 20 * u), Math.sin(ang) * (R0 + 20 * u)); ctx.lineTo(Math.cos(ang + 0.5) * R0, Math.sin(ang + 0.5) * R0); ctx.lineTo(Math.cos(ang - 0.5) * R0, Math.sin(ang - 0.5) * R0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, R0, 0, TAU); ctx.fill(); ctx.stroke();
+      if (tg.pic || tg.mart) put(ctx, tg.pic ? pic(tg.pic) : mart(tg.mart), 0, 0, R0 * 1.25, { flip: tg.pic && facing(tg.pic) < 0 });
+      else { ctx.font = `${Math.round(R0 * 1.1)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tg.icon, 0, 2 * u); }
+      ctx.restore();
+    }
     function star(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8, rr = i % 2 ? r * 0.36 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
     // the outside world works in window pixels; inside, everything is in the sea's own pixels (see sc above)
     d.boatScreen = () => [(boat.x - d.cam) * sc(), SURF * sc()]; // for the game controller: where the boat and the water's surface are, in window pixels
@@ -915,5 +1166,5 @@
     return d;
   }
 
-  window.Dive = { create, FINDS, AIR_SECONDS };
+  window.Dive = { create, FINDS, AIR_SECONDS, MISSIONS, MPAR };
 })();
