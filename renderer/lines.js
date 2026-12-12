@@ -84,6 +84,29 @@ window.Lines = {
     back: ["Back to my normal fox self! 🦊 That was EPIC, {you}!", "*poof* Outfit off. What a flight! 🦊"],
     click: ["Wave to me! 👋", "Captain on board! ✈️", "Fox Air, how can I help? 😎"]
   },
+  // ✈️ the plane missions: what Timmy says about each job
+  mission: {
+    brief: {
+      assault: ["Mission: clear the skies of carrots! 🥕", "A whole carrot squadron! Let's show them, {you}!"],
+      escort: ["Chili Pepper and the girls are out on a balloon ride! Keep the carrots off them! 🎈", "Family on board! Protect those balloons, {you}! 🎈"],
+      intercept: ["Carrot bombers heading for our garden! Stop them before they get past! 🛑", "Bombers incoming! Don't let more than three through! 🛑"],
+      rescue: ["The twins' toys floated away! Fly into them to catch them! 🧸", "Toy rescue! Teddy, duck and friends, here we come! 🧸"],
+      storm: ["A seed storm is coming! Roll out of the way: right-click or Space! 🌪️", "Hold on to your ears, it's a storm! Barrel roll to dodge! 🌪️"]
+    },
+    fail: ["Oops, we'll get it this time! 💪", "Shake it off, Captain! Again! ✈️", "That's okay! Second try's the charm!"],
+    escortHunt: ["Some of them are going for the balloons! 🎈", "Watch the balloons, {you}!"],
+    escortHit: ["Not the balloons! 😱", "Pop! Careful! 🎈", "Hey! Leave my family alone! 😠"],
+    escortSafe: ["They're safe! Bye girls, bye my love! 💕🎈", "Family safe and sound! 🎈💕"],
+    bombers: ["Bombers! Big and slow, but tough! 🛑", "Here come the bombers! Hit them hard!"],
+    through: ["One got through! 😬", "Oh no, a bomber slipped past!"],
+    toy: ["Got it! 🧸", "Caught one! The girls will be so happy!", "Toy saved! 🦆"],
+    storm: ["Here it comes! Roll, roll, roll! 🌪️", "Seeds everywhere! Dodge! 🌪️"],
+    stormDone: ["We made it through the storm! 🌤️", "Phew! Storm's over! 🌤️"],
+    rage: ["Uh oh, he's FURIOUS now! 😤", "He's angry! Watch out! 😤"],
+    shield: ["Shield up! 🛡️", "Bubble shield! Nothing can touch us! 🛡️"],
+    stars: ["{n} stars! ⭐", "That's {n} stars, Captain! ⭐"],
+    allStars: ["THREE STARS! Perfect mission! ⭐⭐⭐", "A perfect run! ⭐⭐⭐ You're an ace, {you}!"]
+  },
   fly: {
     start: ["Wait... I have WINGS?! 🪽 Let's fly!", "Time to see the world! 🪽✨", "Up, up and awaaay! 🪽"],
     view: ["Wheee! Look at that view! 🌤️", "I can see your whole screen from up here!", "Hi up there, menu bar! 👋", "Clouds taste like cotton candy. Probably. ☁️",

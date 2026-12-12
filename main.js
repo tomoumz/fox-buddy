@@ -897,10 +897,10 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], diveBest: state.diveBest || null, heistBest: state.heistBest || null }));
+ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'diveBest', 'heistBest']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest']) if (k in patch) allowed[k] = patch[k];
   for (const k of ['diveBest', 'heistBest']) if (k in allowed && !(typeof allowed[k] === 'number' && allowed[k] > 0 && allowed[k] < 3600)) delete allowed[k];
   if (Array.isArray(allowed.flightScores)) allowed.flightScores = allowed.flightScores.slice(0, 10); // plane game: top 10 scores with dates
   state = { ...state, ...allowed }; saveJSON(statePath(), state);
@@ -1164,7 +1164,7 @@ function feltPack() {
   const pack = { walk: [], carrots: {}, plane: null, sky: null, art: {} };
   const url = (f) => (f.endsWith('.jpg') ? 'data:image/jpeg;base64,' : 'data:image/png;base64,') + fs.readFileSync(path.join(feltDir(), f)).toString('base64');
   try {
-    for (const f of fs.readdirSync(feltDir()).filter((f) => FELT_FILE.test(f)).sort().slice(0, 120)) {
+    for (const f of fs.readdirSync(feltDir()).filter((f) => FELT_FILE.test(f)).sort().slice(0, 200)) {
       if (f.startsWith('walk-')) pack.walk.push(url(f));
       else if (f.startsWith('carrot-')) pack.carrots[f.slice(7, -4)] = url(f);
       else if (f === 'plane.png') pack.plane = url(f);

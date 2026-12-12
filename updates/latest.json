@@ -1,6 +1,6 @@
 {
-  "version": "1.29.1",
-  "file": "fox-buddy-1.29.1.tar.gz",
-  "sha256": "c307f56f89ca4519f37dfe965291bdd4a4633f0c59304bc936a932312d438333",
-  "notes": "PS5 controller: steer with the left stick, X to kick / dive in / shoot, R2 to shoot, Square or R1 for photos, O to go back, Options to pause or open the Play menu"
+  "version": "1.30.0",
+  "file": "fox-buddy-1.30.0.tar.gz",
+  "sha256": "65488d3d862c5a5d8567526cf4e8adb41728eafd72cf5848213060787c06c3fd",
+  "notes": "Plane missions: 5 mission types (assault, family balloon escort, bomber intercept, toy rescue, seed storm), 3 stars per mission, combos, barrel roll, shield power-up, angry bosses"
 }

@@ -931,7 +931,7 @@
     }
     refreshIgnore();
   });
-  window.addEventListener('contextmenu', (e) => { e.preventDefault(); if (dive) return dive.photo(); api.contextMenu(); });
+  window.addEventListener('contextmenu', (e) => { e.preventDefault(); if (dive) return dive.photo(); if (flight && flight.phase === 'battle') return barrelRoll(); api.contextMenu(); });
 
   function pokeDad() {
     if (mode === 'sleep') {
@@ -1328,6 +1328,7 @@
   // Then the game: a thick sky covers the desktop, and level after level of flying carrots attack.
   // You steer with the mouse and click to shoot; 3 hearts; pause, save & continue later; top scores by date.
   let flight = null;
+  const L_MISSION = L.mission;
   const hud2 = () => document.getElementById('hud');
   function startFlying(choice) {
     if (flight) return;
@@ -1377,11 +1378,32 @@
 
   // ----- levels: each one harder than the last -----
   const WAVE_KINDS = ['line', 'vee', 'zigzag', 'swarm', 'dive'];
+  // Every level is a different job, the way the big flying games keep it fresh (Ace Combat's escort, intercept and
+  // defend missions; Sky Force's rescues and its three medals; Luftrausers' side goals): a goal of its own,
+  // a boss at the end, and three stars to earn: finish it, take no hits, and the mission's own special.
+  const MISSIONS = {
+    assault: { icon: '🥕', name: 'Carrot Assault', goal: 'Splat the squadron, then beat the boss!', star: 'Splat 90% of the carrots' },
+    escort: { icon: '🎈', name: 'Family Balloon Ride', goal: 'Keep Chili Pepper and the twins safe!', star: 'Lose no balloons' },
+    intercept: { icon: '🛑', name: 'Intercept!', goal: 'Stop the carrot bombers before they reach the garden!', star: 'Let no bomber through' },
+    rescue: { icon: '🧸', name: 'Toy Rescue', goal: 'Fly into the floating toys to catch them!', star: 'Catch every toy' },
+    storm: { icon: '🌪️', name: 'Seed Storm', goal: 'Survive the storm! Right-click or Space to barrel roll', star: 'Beat the boss in 30 seconds' }
+  };
+  const MISSION_ORDER = ['assault', 'escort', 'intercept', 'rescue', 'storm'];
+  const missionOf = (L) => MISSION_ORDER[(L - 1) % MISSION_ORDER.length];
+  const BOMBERS_ALLOWED = 3;
   function buildLevel(L) {
-    const kinds = WAVE_KINDS.slice(0, Math.min(WAVE_KINDS.length, 2 + L));
-    const n = Math.min(6, 2 + L); // number of waves before the boss
+    const kinds = WAVE_KINDS.slice(0, Math.min(WAVE_KINDS.length, 2 + L)), m = missionOf(L);
     const waves = [];
-    for (let i = 0; i < n; i++) waves.push({ kind: i < 3 ? WAVE_KINDS[i % 3] : pick(kinds), n: Math.min(16, 5 + L + i) });
+    if (m === 'intercept') {
+      const n = Math.min(5, 3 + Math.floor(L / 4));
+      for (let i = 0; i < n; i++) waves.push(i % 2 === 0 ? { kind: 'bomber', n: Math.min(7, 3 + Math.floor(L / 3) + (i >> 1)) } : { kind: pick(kinds), n: Math.min(10, 3 + L) });
+    } else if (m === 'storm') {
+      waves.push({ kind: pick(['line', 'vee']), n: Math.min(12, 5 + L) }, { kind: 'storm', dur: 20 + 2 * Math.min(5, Math.floor(L / 2)) });
+    } else {
+      const n = Math.min(6, 2 + Math.min(L, 4)); // number of waves before the boss
+      const few = m === 'rescue' ? 0.6 : 1;      // in a rescue you're busy catching toys
+      for (let i = 0; i < n; i++) waves.push({ kind: i < 3 ? WAVE_KINDS[i % 3] : pick(kinds), n: Math.max(3, Math.round(Math.min(16, 5 + L + i) * few)) });
+    }
     waves.push({ kind: 'boss', n: 1 });
     return waves;
   }
@@ -1402,21 +1424,189 @@
     else f.goldMiss++;
   }
   function startLevel(L) {
-    const f = flight;
-    f.level = L; f.waves = buildLevel(L); f.wave = 0; f.waveT = 2.2; f.carrots = []; f.seeds = [];
+    const f = flight, m = missionOf(L), M = MISSIONS[m];
+    f.level = L; f.mission = m; f.waves = buildLevel(L); f.wave = 0; f.waveT = 3.2; f.carrots = []; f.seeds = [];
     f.passed = 0; f.waveLive = false;
-    f.banner = { text: `LEVEL ${L}`, sub: L === 1 ? 'Get ready, Captain!' : pick(['Faster carrots!', 'They brought helmets!', 'Watch out for seeds!', 'Even bigger boss!']), t: 2.4 };
+    // what this mission keeps count of (and its three stars)
+    f.lvHit = 0; f.lvSpawned = 0; f.lvSplat = 0; f.escaped = 0; f.bossT = 0; f.retryT = 0; f.chain = 0; f.comboT = 0;
+    f.toys = []; f.toySpawned = 0; f.toyTotal = m === 'rescue' ? 6 + Math.min(4, Math.floor(L / 3)) : 0; f.saved = 0; f.toyT = 2.5;
+    f.stormT = 0; f.rainT = 0; f.swarmT = 0;
+    f.escLost = 0; f.toyChecked = false;
+    f.esc = m === 'escort' ? { x: W * 0.3, y: H * 0.55, n: 5, max: 5, ph: 0, leaving: false, hitT: 0 } : null;
+    f.banner = { text: `${M.icon} LEVEL ${L}: ${M.name}`, sub: M.goal, t: 3.4 };
+    say('dad', pick(L_MISSION.brief[m]), { life: 4 });
     sfx.fanfare();
+  }
+  // the mission went wrong: a heart, and the same mission again from the start
+  function failMission(why) {
+    const f = flight;
+    if (f.retryT > 0 || f.nextLevelT > 0) return;
+    f.carrots = []; f.seeds = []; f.toys = []; f.stormT = 0; if (f.esc) f.esc.leaving = true;
+    f.lives--; sfx.hurt(); f.lvFails = (f.lvFails || 0) + 1;
+    if (f.lives <= 0) return finishGame('over');
+    f.banner = { text: 'MISSION FAILED', sub: why + '  ·  ❤️ -1  ·  Let\'s try again!', t: 3 };
+    say('dad', pick(L_MISSION.fail), { life: 3 });
+    f.retryT = 3.2;
+  }
+  // the boss is down: count the stars and keep the best for this level
+  function missionStars(f) {
+    const m = f.mission;
+    const special = m === 'assault' ? f.lvSplat >= Math.ceil(f.lvSpawned * 0.9)
+      : m === 'escort' ? f.escLost === 0
+      : m === 'intercept' ? f.escaped === 0
+      : m === 'rescue' ? f.saved >= f.toyTotal
+      : f.bossT <= 30;
+    const got = [true, f.lvHit === 0, special];
+    const n = got.filter(Boolean).length;
+    const all = Object.assign({}, st.flightStars || {});
+    if (!(all[f.level] >= n)) { all[f.level] = n; st.flightStars = all; api.setState({ flightStars: all }); }
+    return { n, got };
+  }
+  const totalStars = () => Object.values(st.flightStars || {}).reduce((a, b) => a + (+b || 0), 0);
+  // ----- what each mission does while you fight -----
+  const TOYS = ['teddy', 'duck', 'ball', 'blocks'], TOY_EMOJI = { teddy: '🧸', duck: '🦆', ball: '⚽', blocks: '🧱' };
+  function updateMission(dt, LS) {
+    const f = flight, pl = f.plane;
+    if (f.carrots.some((c) => c.big)) f.bossT += dt;
+    const e = f.esc;
+    if (e && !e.gone) { // 🎈 the family drifts along on its balloons; once the boss comes they float up and away to safety
+      e.ph += dt; if (e.hitT > 0) e.hitT -= dt;
+      if (e.leaving) { e.y -= 80 * dt; e.x -= 20 * dt; if (e.y < -60) e.gone = true; }
+      else { e.x = W * 0.3 + Math.sin(e.ph * 0.25) * W * 0.07; e.y = H * 0.56 + Math.sin(e.ph * 0.7) * 22; }
+    }
+    if (f.mission === 'rescue') { // 🧸 toys float up from below on a balloon each: fly into them
+      if (f.wave > 0 && f.toySpawned < f.toyTotal && !(f.retryT > 0) && !f.carrots.some((c) => c.big)) {
+        f.toyT -= dt;
+        if (f.toyT <= 0) { f.toyT = rand(2.2, 3.4); f.toySpawned++; f.toys.push({ x: rand(W * 0.32, W - 140), y: H + 60, vy: -rand(55, 85), ph: rand(0, 6), kind: pick(TOYS), col: pick(['red', 'blue', 'purple']) }); }
+      }
+      const py = planeCenterY();
+      for (const t of f.toys) {
+        t.ph += dt; t.y += t.vy * dt; t.x += Math.sin(t.ph * 1.3) * 18 * dt;
+        if (Math.hypot(t.x - pl.x, t.y - 20 - py) < 95) {
+          t.dead = true; f.saved++; f.score += 25 * f.level; sfx.coin(); dad.star = 0.8;
+          burst('text', t.x, t.y - 40, 1, `${TOY_EMOJI[t.kind]} SAVED! ${f.saved}/${f.toyTotal}`);
+          if (Math.random() < 0.5 && !bubbles.get('dad')) say('dad', pick(L_MISSION.toy), { life: 1.6 });
+        } else if (t.y < -110) { t.dead = true; burst('text', clamp(t.x, 80, W - 80), 50, 1, 'Missed one!'); }
+      }
+      f.toys = f.toys.filter((t) => !t.dead);
+      if (!f.toyChecked && f.toyTotal && f.toySpawned >= f.toyTotal && !f.toys.length) {
+        f.toyChecked = true;
+        if (f.saved < Math.ceil(f.toyTotal / 2)) return failMission(`Only ${f.saved} of ${f.toyTotal} toys caught (you need ${Math.ceil(f.toyTotal / 2)})`);
+      }
+    }
+    if (f.stormT > 0) { // 🌪️ seeds pour in from the right, with little gangs of carrots
+      f.stormT -= dt; f.rainT -= dt; f.swarmT -= dt;
+      if (f.rainT <= 0) { f.rainT = 1 / (2 + 0.25 * Math.min(f.level, 10)); const cl = pick(stormClouds(f)); f.seeds.push({ x: cl.x - 60, y: cl.y + rand(-20, 60), vx: -LS.seedSpeed * rand(0.75, 1.05), vy: rand(-60, 60) }); }
+      if (f.swarmT <= 0) {
+        f.swarmT = rand(3.5, 5); f.lvSpawned += 4;
+        const y0 = rand(120, H - 260);
+        for (let k = 0; k < 4; k++) f.carrots.push({ x: W + 60 + k * 70, y: y0 + k * 30, y0: y0 + k * 30, vx: -(LS.speed + 40), ph: rand(0, 6), amp: LS.amp * 0.4, hp: 1, max: 1, big: false, frame: 0, ft: 0, shootT: 99 });
+      }
+      if (f.stormT <= 0) { f.stormT = 0; say('dad', pick(L_MISSION.stormDone), { life: 2.5 }); burst('text', W / 2, H * 0.3, 1, 'STORM SURVIVED! 🌤️'); }
+    }
+  }
+  const toysPending = (f) => f.mission === 'rescue' && f.wave >= f.waves.length - 1 && (f.toySpawned < f.toyTotal || f.toys.length > 0);
+  function escortTouch(x, y) { // a carrot or a seed in among the balloons (or the basket)
+    const e = flight.esc;
+    return !!e && !e.leaving && !e.gone && e.n > 0 && Math.abs(x - e.x) < 100 && y > e.y - 330 && y < e.y + 20;
+  }
+  const stormClouds = (f) => [0.2, 0.47, 0.74].map((fy, i) => ({ x: W - 110 - (i % 2) * 60, y: H * fy - 60 }));
+  function escortHit() {
+    const f = flight, e = f.esc;
+    e.n--; f.escLost++; e.hitT = 0.5;
+    tone(1100, 0.08, { type: 'square', vol: 0.04, slide: 300 }); burst('text', e.x, e.y - 340, 1, 'POP! 🎈');
+    if (e.n <= 0) return failMission('All the balloons popped (the family floated down safely)');
+    if (!bubbles.get('dad') || Math.random() < 0.4) say('dad', pick(L_MISSION.escortHit), { life: 1.8 });
+  }
+  function missionLine(f) {
+    const m = f.mission, e = f.esc;
+    let t = m === 'assault' ? `🥕 Splatted ${f.lvSplat}/${f.lvSpawned}`
+      : m === 'escort' ? (e && e.n <= 0 ? '🎈 All the balloons popped!' : e && !e.leaving ? `🎈 Balloons ${'🎈'.repeat(Math.max(0, e.n))}${'·'.repeat(Math.max(0, e.max - e.n))}` : '🎈 Family safe!')
+      : m === 'intercept' ? `🛑 Bombers through ${f.escaped}/${BOMBERS_ALLOWED}`
+      : m === 'rescue' ? `🧸 Toys caught ${f.saved}/${f.toyTotal}`
+      : f.stormT > 0 ? `🌪️ Storm ${Math.ceil(f.stormT)}s` : f.carrots.some((c) => c.big) ? `⏱️ Boss ${Math.floor(f.bossT)}s / 30s` : '🌪️ Storm';
+    const mult = f.comboT > 0 ? Math.min(5, 1 + Math.floor((f.chain - 1) / 4)) : 1;
+    if (mult > 1) t += `   🔥 Combo x${mult}`;
+    if (f.shield) t += '   🛡️ Shield';
+    return t;
+  }
+  function drawMission(f) {
+    const fa = felt.art, img = (im, cx, by, h) => { const w = h * im.width / im.height; ctx.drawImage(im, cx - w / 2, by - h, w, h); };
+    const emoji = (t, x, y, size) => { ctx.font = `${size}px "Apple Color Emoji", sans-serif`; ctx.textAlign = 'center'; ctx.fillText(t, x, y); ctx.textAlign = 'start'; };
+    const balloon = (col, x, y, h) => { // one balloon, its bottom at (x, y)
+      const fb = fa['prop-balloon-' + col];
+      if (fb) img(fb, x, y + h * 0.12, h * 1.15);
+      else { ctx.fillStyle = { red: '#e8453c', blue: '#3c8de8', purple: '#9a5ad8' }[col]; ctx.beginPath(); ctx.ellipse(x, y - h / 2, h * 0.38, h / 2, 0, 0, Math.PI * 2); ctx.fill(); }
+    };
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    const e = f.esc;
+    if (e && !e.gone) {
+      const sx = e.hitT > 0 ? Math.sin(e.hitT * 60) * 5 : 0, bx = e.x + sx, by = e.y;
+      const fam = fa['sky-family'];
+      // the balloons, each on a string down to one of the basket's ropes
+      const SPOTS = [[-72, -268, 'red'], [-22, -292, 'blue'], [30, -298, 'purple'], [78, -268, 'red'], [26, -256, 'blue']];
+      const ROPES = fam ? [-57, -35, 44, 63] : [-50, -20, 20, 50], ropeY = fam ? by + 20 - 231 + 4 : by - 30;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < e.n; i++) { const [ox, oy] = SPOTS[i], rx = bx + ROPES[[0, 1, 2, 3, 2][i]]; ctx.beginPath(); ctx.moveTo(bx + ox, by + oy); ctx.quadraticCurveTo((bx + ox + rx) / 2 + Math.sin(e.ph * 2 + i) * 4, (by + oy + ropeY) / 2, rx, ropeY); ctx.stroke(); }
+      for (let i = e.n - 1; i >= 0; i--) { const [ox, oy, col] = SPOTS[i]; balloon(col, bx + ox + Math.sin(e.ph * 1.6 + i) * 3, by + oy, 66); }
+      if (fam) img(fam, bx, by + 20, 231); // Chili Pepper and the twins waving from their felt basket
+      else { // (no felt picture: the family peeks out of a drawn basket)
+      const bun = fa['bunny-34'] || fa['bunny-side'], mimi = fa['kit-mimi-34'] || fa['kit-mimi-side'], sus = fa['kit-sussie-34'] || fa['kit-sussie-side'];
+      if (bun) img(bun, bx, by + 4, 128); else emoji('🐰', bx, by - 26, 52);
+      if (mimi) img(mimi, bx - 40, by + 6, 92); else emoji('🦊', bx - 38, by - 22, 38);
+      if (sus) img(sus, bx + 40, by + 6, 92); else emoji('🦊', bx + 38, by - 22, 38);
+      ctx.fillStyle = '#8a5a2b'; ctx.strokeStyle = '#5e3a17'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - 70, by - 30, 140, 46, 12) : ctx.rect(bx - 70, by - 30, 140, 46); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,220,170,0.35)'; ctx.lineWidth = 2;
+      for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(bx - 64, by - 30 + k * 11.5); ctx.lineTo(bx + 64, by - 30 + k * 11.5); ctx.stroke(); }
+      }
+    }
+    if (f.stormT > 0) { // 🌪️ cross storm clouds slide in at the right and throw the seeds
+      const st = fa['sky-storm'], k = Math.min(1, (f.stormDur - f.stormT) / 1.2, f.stormT / 1.2), now = performance.now() / 1000;
+      for (const [i, cl] of stormClouds(f).entries()) {
+        const x = cl.x + (1 - k) * 320, y = cl.y + Math.sin(now * 1.3 + i * 2) * 10;
+        if (st) img(st, x, y + 95, 190);
+        else { ctx.fillStyle = '#4a5466'; for (const [dx, dy, r] of [[-40, 0, 38], [0, -18, 46], [42, 0, 36]]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill(); } }
+      }
+    }
+    for (const t of f.toys || []) {
+      const tx = t.x, ty = t.y;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(tx, ty - 34); ctx.lineTo(tx + Math.sin(t.ph * 2) * 3, ty - 62); ctx.stroke();
+      balloon(t.col, tx + Math.sin(t.ph * 2) * 3, ty - 60, 56);
+      const ti = fa['prop-' + t.kind];
+      if (ti) img(ti, tx, ty + 14, 50); else emoji(TOY_EMOJI[t.kind], tx, ty + 10, 38);
+    }
+    ctx.restore(); ctx.imageSmoothingEnabled = false;
+  }
+  function barrelRoll() { // a quick spin: nothing can touch you while you roll
+    const f = flight;
+    if (!f || f.phase !== 'battle' || f.paused || f.panel || f.roll > 0 || f.rollCd > 0) return;
+    f.roll = 0.55; f.rollCd = 1.25;
+    tone(330, 0.22, { type: 'sine', vol: 0.04, slide: 880 });
   }
   function spawnWave(i) {
     const f = flight, w = f.waves[i], LS = levelStats(f.level);
     const midY = H * 0.45;
     if (w.kind === 'boss') {
       const look = nextBossLook(); // the felt boss wears something different every time
-      f.carrots.push({ x: W + 160, y: midY, vx: -120, ph: 0, hp: LS.bossHp, max: LS.bossHp, big: true, look, frame: 0, ft: 0, hold: W - 230, shootT: 2 });
+      f.carrots.push({ x: W + 160, y: midY, vx: -120, ph: 0, hp: LS.bossHp, max: LS.bossHp, big: true, look, frame: 0, ft: 0, hold: W - 230, shootT: 2, ringT: 2.5 });
       say('dad', BOSS_NAMES[look] ? `😱 It's ${BOSS_NAMES[look]}! Get him!` : L.plane.boss, { life: 3 }); sfx.hurt();
+      f.bossT = 0;
+      if (f.esc) { f.esc.leaving = true; later(() => say('dad', pick(L_MISSION.escortSafe), { life: 3 }), 3400); } // the family floats off to safety
       return;
     }
+    if (w.kind === 'storm') { f.stormT = w.dur; f.stormDur = w.dur; f.rainT = 1; f.swarmT = 3; say('dad', pick(L_MISSION.storm), { life: 3 }); return; }
+    if (w.kind === 'bomber') {
+      for (let k = 0; k < w.n; k++) {
+        const y = 90 + (k + 0.5) / w.n * (H - 340) + rand(-25, 25), hp = 3 + Math.floor(f.level / 3);
+        f.carrots.push({ x: W + 80 + k * 150, y, y0: y, vx: -(LS.speed * 0.42 + rand(0, 25)), ph: rand(0, 6), amp: 14, hp, max: hp, armored: true, bomber: true,
+          big: false, frame: 0, ft: 0, shootT: rand(1.2, 2.6) });
+      }
+      f.lvSpawned += w.n;
+      say('dad', pick(L_MISSION.bombers), { life: 2.6 });
+      return;
+    }
+    f.lvSpawned += w.n;
     for (let k = 0; k < w.n; k++) {
       let x = W + 60 + k * 70, y = rand(80, H - 200), amp = LS.amp * 0.5, vx = -(LS.speed + rand(0, 40));
       if (w.kind === 'line') { y = 100 + (k / Math.max(1, w.n - 1)) * (H - 330); x = W + 60 + (k % 2) * 60; }
@@ -1425,16 +1615,27 @@
       if (w.kind === 'swarm') { x = W + rand(40, 500); y = rand(70, H - 160); amp = LS.amp * 0.6; vx *= rand(0.8, 1.2); }
       const armored = Math.random() < LS.armored;
       f.carrots.push({ x, y, y0: y, vx, ph: rand(0, 6), amp, hp: armored ? 2 : 1, max: armored ? 2 : 1, armored, shooter: Math.random() < LS.shooter,
-        dive: w.kind === 'dive', big: false, frame: 0, ft: 0, shootT: rand(1, 3) });
+        dive: w.kind === 'dive', hunt: !!f.esc && !f.esc.leaving && Math.random() < 0.45, big: false, frame: 0, ft: 0, shootT: rand(1, 3) });
     }
     if (i === 0 && f.level === 1) say('dad', L.plane.alert, { life: 5 });
+    else if (f.esc && i === 0) say('dad', pick(L_MISSION.escortHunt), { life: 3 });
     else say('dad', pick(L.plane.moreWaves), { life: 2.2 });
   }
   function splat(c) {
     const f = flight, big = c.big;
     if (!big && !c.golden) f.splat++;
-    const pts = (big ? 100 : c.golden ? 50 : c.armored ? 20 : c.mini ? 5 : 10) * f.level;
-    if (c.golden) { // 🌟 power-up: machine gun for 10 seconds
+    if (!big && !c.golden && !c.mini) f.lvSplat++;
+    let pts = (big ? 100 : c.golden ? 50 : c.bomber ? 30 : c.armored ? 20 : c.mini ? 5 : 10) * f.level;
+    if (!big && !c.golden) { // a combo: splats close together count double, triple... up to five times
+      f.chain = f.comboT > 0 ? f.chain + 1 : 1; f.comboT = 1.6;
+      const mult = Math.min(5, 1 + Math.floor((f.chain - 1) / 4));
+      if (mult > 1) { pts *= mult; if ((f.chain - 1) % 4 === 0) { burst('text', c.x + 30, c.y - 40, 1, `COMBO x${mult}!`); tone(880 + mult * 110, 0.1, { type: 'sine', vol: 0.04 }); } }
+    }
+    if (c.golden && Math.random() < 0.4) { // 🌟 power-up: a shield bubble that takes the next hit
+      f.shield = 1; sfx.powerup(); dad.star = 1.2;
+      f.banner = { text: '🛡️ SHIELD!', sub: 'The next hit bounces off!', t: 1.6 };
+      say('dad', pick(L_MISSION.shield), { life: 2 });
+    } else if (c.golden) { // 🌟 power-up: machine gun for 10 seconds
       f.mg = 10; sfx.powerup(); dad.star = 1.2;
       f.banner = { text: '🔫 MACHINE GUN!', sub: '10 seconds of rapid fire!', t: 1.6 };
       say('dad', pick(['MACHINE GUN!! 🔥', 'Golden carrot! Rapid fire, go go go! 🔥', 'Ooh, POWER-UP! 🌟']), { life: 2 });
@@ -1446,7 +1647,9 @@
   }
   function hurtPlane() {
     const f = flight, pl = f.plane;
-    if (f.inv > 0) return;
+    if (f.inv > 0 || f.roll > 0) return;
+    if (f.shield) { f.shield = 0; f.inv = 1.2; pl.shake = 0.3; tone(520, 0.18, { type: 'sine', vol: 0.05, slide: 1200 }); burst('text', pl.x, planeCenterY() - 40, 1, 'SHIELD! 🛡️'); return; }
+    f.lvHit++;
     f.lives--; f.inv = 1.8; pl.shake = 0.5; sfx.hurt();
     burst('text', pl.x, planeCenterY() - 40, 1, f.lives > 0 ? 'OUCH! ❤️-1' : 'OH NO!');
     if (f.lives <= 0) finishGame('over');
@@ -1598,6 +1801,11 @@
     const talt = mouse.inside ? clamp(GROUND - mouse.y - planeMid(), 20, H - planeH() - 20) : pl.alt;
     steerTo(tx, talt, 720, dt, 6); // quick to follow your pointer, and it settles on it
     pl.dir = 1;
+    if (f.roll > 0) f.roll -= dt;
+    if (f.rollCd > 0) f.rollCd -= dt;
+    if (f.comboT > 0) f.comboT -= dt;
+    updateMission(dt, LS);
+    if (!flight || flight.panel) return;
     // shooting
     f.fireT -= dt;
     if (f.mg > 0) f.mg -= dt;
@@ -1611,7 +1819,7 @@
     f.bullets = f.bullets.filter((b) => b.x < W + 20 && b.y > -20 && b.y < H + 20 && !b.dead);
     // a shiny golden carrot zooms past at random: in about two waves out of three, of any level (see rollGold),
     // some seconds into the wave, and not while the machine gun from the last one is still firing
-    if (!f.banner && !(f.nextLevelT > 0) && f.goldDue > 0 && !(f.mg > 0)) {
+    if (!f.banner && !(f.nextLevelT > 0) && !(f.retryT > 0) && f.goldDue > 0 && !(f.mg > 0)) {
       f.goldT -= dt;
       if (f.goldT <= 0 && !f.carrots.some((c) => c.golden)) {
         f.goldDue = 0;
@@ -1623,6 +1831,7 @@
     // enemy seeds
     for (const sd of f.seeds) {
       sd.x += sd.vx * dt; sd.y += sd.vy * dt;
+      if (escortTouch(sd.x, sd.y)) { sd.dead = true; escortHit(); if (!flight || flight.panel || f.retryT > 0) return; continue; }
       if (Math.abs(sd.x - pl.x) < (feltPlaneOn() ? 100 : 80) && Math.abs(sd.y - planeCenterY()) < 30) { sd.dead = true; hurtPlane(); if (!flight || flight.panel) return; }
     }
     f.seeds = f.seeds.filter((sd) => !sd.dead && sd.x > -20 && sd.x < W + 20 && sd.y > -20 && sd.y < H + 20);
@@ -1630,16 +1839,35 @@
     const py = planeCenterY();
     for (const c of f.carrots) {
       c.ft += dt * 14; c.frame = Math.floor(c.ft) % 2; c.ph += dt;
-      if (c.big) { if (c.x > c.hold) c.x += c.vx * dt; c.y = H * 0.42 + Math.sin(c.ph * (0.9 + f.level * 0.08)) * (H * 0.24); }
+      if (c.big) { if (c.x > c.hold) c.x += c.vx * dt; c.sw = (c.sw || 0) + dt * (0.9 + f.level * 0.08) * (c.rage ? 1.6 : 1); c.y = H * 0.42 + Math.sin(c.sw) * (H * 0.24); }
+      else if (c.bomber) { c.x += c.vx * dt; c.y = c.y0 + Math.sin(c.ph * 1.2) * c.amp; }
+      else if (c.hunt && f.esc && !f.esc.leaving) { c.x += c.vx * 0.8 * dt; c.y += clamp(f.esc.y - 230 - c.y, -1, 1) * 80 * dt; } // going for the balloons
       else if (c.mini) { c.x += c.vx * dt; c.vy += 320 * dt; c.y += c.vy * dt; if (c.y > H + 40) c.dead = true; } // thrown by the boss, in an arc
       else if (c.dive) { c.x += c.vx * dt; c.y += clamp(py - c.y, -1, 1) * 90 * dt; }   // they home in on the plane
       else { c.x += c.vx * dt; c.y = c.y0 + Math.sin(c.ph * 3) * c.amp; }
       if (c.golden && Math.random() < dt * 25) particles.push({ kind: 'confetti', color: pick(['#ffd23f', '#fff3b0', '#ffffff']), x: c.x + 30, y: c.y + rand(-8, 8), vx: rand(20, 60), vy: rand(-30, 30), life: 0.6, t: 0 });
       // shooting back
+      if (c.big && !c.rage && f.level >= 2 && c.hp <= c.max / 2) { // half way down he gets angry: faster, and a fan of seeds
+        c.rage = true; c.ringT = 1.2; f.banner = { text: '😤 HE\'S FURIOUS!', sub: 'Watch out for his seed fan!', t: 1.6 };
+        say('dad', pick(L_MISSION.rage), { life: 2 }); tone(160, 0.4, { type: 'sawtooth', vol: 0.04, slide: 90 });
+      }
+      if (c.rage && c.x < W - 40) {
+        c.ringT -= dt;
+        if (c.ringT <= 0) {
+          c.ringT = Math.max(2.2, 3.6 - 0.12 * f.level);
+          const sp = LS.seedSpeed * 0.62;
+          for (let k = 0; k < 7; k++) { const a = Math.PI * (0.68 + k * 0.64 / 6); f.seeds.push({ x: c.x - 40, y: c.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }); }
+          tone(420, 0.12, { type: 'square', vol: 0.02, slide: 200 });
+        }
+      }
+      if (c.bomber && c.x < W - 40) { // bombers drop seeds below them as they go
+        c.shootT -= dt;
+        if (c.shootT <= 0) { c.shootT = rand(1.8, 3); f.seeds.push({ x: c.x, y: c.y + 34, vx: c.vx * 0.5, vy: 170 }); }
+      }
       if (c.big && c.x < W - 40) {
         c.throwT = (c.throwT ?? 1.5) - dt;
         if (c.throwT <= 0) {
-          c.throwT = Math.max(0.9, 2.6 - 0.15 * f.level);
+          c.throwT = Math.max(0.9, 2.6 - 0.15 * f.level) * (c.rage ? 0.75 : 1);
           const n = Math.min(4, 1 + Math.floor(f.level / 2));
           for (let k = 0; k < n; k++) f.carrots.push({ x: c.x - 70, y: c.y - 10, vx: -(260 + 25 * f.level) * rand(0.85, 1.15), vy: rand(-260, 40) - k * 40, ph: 0, hp: 1, max: 1, mini: true, big: false, frame: 0, ft: 0, shootT: 99 });
           sfx.throwIt();
@@ -1666,22 +1894,34 @@
         if (!c.big) { c.dead = true; splat(c); }
         hurtPlane(); if (!flight || flight.panel) return;
       }
+      if (!c.dead && !c.big && !c.golden && escortTouch(c.x, c.y)) { c.dead = true; poof(c.x, c.y); escortHit(); if (!flight || flight.panel || f.retryT > 0) return; }
       if (c.hit > 0) c.hit -= dt;
-      if (c.x < -120 || (c.mini && c.x > W + 80)) c.dead = true;
+      if (c.x < -120 || (c.mini && c.x > W + 80)) {
+        c.dead = true;
+        if (c.bomber) { // it got past you
+          f.escaped++; sfx.hurt(); burst('text', 90, c.y, 1, `BOMBER THROUGH! ${f.escaped}/${BOMBERS_ALLOWED}`);
+          if (f.escaped > BOMBERS_ALLOWED) { failMission('Too many bombers got through'); return; }
+          say('dad', pick(L_MISSION.through), { life: 2 });
+        }
+      }
     }
     const bossDown = f.carrots.some((c) => c.big && c.dead && c.hp <= 0);
     f.carrots = f.carrots.filter((c) => !c.dead);
-    if (bossDown) { // level cleared: a heart back, then the next level
+    if (bossDown) { // level cleared: the stars, a heart back, then the next level
       f.seeds = [];
       const bonusLife = f.lives < 5;
       if (bonusLife) f.lives++;
-      f.banner = { text: `LEVEL ${f.level} CLEAR!`, sub: bonusLife ? '❤️ +1' : 'Amazing flying!', t: 2.6 };
-      dad.star = 1.4; sfx.win();
-      say('dad', pick(L.plane.levelClear), { life: 2.5 });
-      f.nextLevelT = 2.8;
+      const { n, got } = missionStars(f), M = MISSIONS[f.mission];
+      f.score += n * 50 * f.level;
+      const why = [got[1] ? '' : 'no hits', got[2] ? '' : M.star.toLowerCase()].filter(Boolean);
+      f.banner = { text: `${'⭐'.repeat(n)}${'☆'.repeat(3 - n)}  MISSION COMPLETE!`, sub: (bonusLife ? '❤️ +1   ' : '') + `+${n * 50 * f.level} star bonus` + (why.length ? `   ·   next time: ${why.join(', ')}` : ''), t: 3.6 };
+      dad.star = 1.4; sfx.win(); if (n === 3) sfx.fanfare();
+      say('dad', n === 3 ? pick(L_MISSION.allStars) : pick(L_MISSION.stars).replace('{n}', n), { life: 3 });
+      f.nextLevelT = 3.8;
     }
     if (f.nextLevelT > 0) { f.nextLevelT -= dt; if (f.nextLevelT <= 0) { f.nextLevelT = 0; startLevel(f.level + 1); } } // back to exactly 0: a leftover below zero kept the golden carrot away from level 2 on
-    else if (!f.carrots.some((c) => !c.golden && !c.mini) && !f.banner) {
+    else if (f.retryT > 0) { f.retryT -= dt; if (f.retryT <= 0) { f.retryT = 0; startLevel(f.level); } }
+    else if (!f.carrots.some((c) => !c.golden && !c.mini) && !f.banner && !(f.stormT > 0) && !toysPending(f)) {
       if (f.waveLive) { f.waveLive = false; f.passed++; } // that wave is passed
       f.waveT -= dt;
       if (f.waveT <= 0 && f.wave < f.waves.length) { spawnWave(f.wave++); f.waveLive = true; f.waveT = 1.6; rollGold(f); }
@@ -1693,16 +1933,18 @@
   function updateHud() {
     const f = flight, boss = f.carrots.find((c) => c.big);
     if (feltUi) { // the felt look: rounded letters and real bars
-      hud2().innerHTML = `Level ${f.level}   Score ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   Wave ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
+      hud2().innerHTML = `Level ${f.level} · ${(MISSIONS[f.mission] || MISSIONS.assault).name}   Score ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   Wave ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
+        `\n${missionLine(f)}` +
         (boss ? `\n${BOSS_NAMES[boss.look] || 'Boss'} <span class="bar"><i style="width:${Math.max(0, Math.round(boss.hp / boss.max * 100))}%"></i></span>` : '') +
         (f.mg > 0 ? `\n🔫 Machine gun <span class="bar mg"><i style="width:${Math.round(Math.min(10, f.mg) * 10)}%"></i></span> ${Math.ceil(f.mg)}s` : '') +
-        `\n<span class="tip">Move the mouse to steer · click or hold to shoot · Esc or P to pause</span>`;
+        `\n<span class="tip">Move the mouse to steer · click or hold to shoot · right-click or Space to barrel roll · Esc or P to pause</span>`;
       return;
     }
-    hud2().innerHTML = `LEVEL ${f.level}   SCORE ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   WAVE ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
+    hud2().innerHTML = `LEVEL ${f.level} · ${(MISSIONS[f.mission] || MISSIONS.assault).name.toUpperCase()}   SCORE ${String(Math.max(0, f.score)).padStart(6, '0')}   ${'❤️'.repeat(Math.max(0, f.lives))}   WAVE ${Math.min(f.wave, f.waves.length)}/${f.waves.length}` +
+      `\n${missionLine(f)}` +
       (boss ? `\nBOSS ${'█'.repeat(Math.ceil(boss.hp / boss.max * 20))}${'░'.repeat(20 - Math.ceil(boss.hp / boss.max * 20))}` : '') +
       (f.mg > 0 ? `\n<span style="color:#ff5a3c">🔫 MACHINE GUN ${'▮'.repeat(Math.ceil(f.mg))}${'▯'.repeat(10 - Math.ceil(f.mg))} ${Math.ceil(f.mg)}s</span>` : '') +
-      `\n<span style="font-size:9px;letter-spacing:1px">MOVE THE MOUSE TO STEER · CLICK OR HOLD TO SHOOT · ESC OR P TO PAUSE</span>`;
+      `\n<span style="font-size:9px;letter-spacing:1px">MOVE THE MOUSE TO STEER · CLICK OR HOLD TO SHOOT · RIGHT-CLICK OR SPACE TO ROLL · ESC OR P TO PAUSE</span>`;
   }
 
   // ----- game flow: start, pause, save, game over, scoreboard -----
@@ -1710,7 +1952,7 @@
     const f = flight;
     setPhase('battle');
     if (!f.cover.length) spawnCover();
-    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(2, 4); f.goldDue = 0; f.goldMiss = 0;
+    f.bullets = []; f.seeds = []; f.carrots = []; f.firing = false; f.inv = 0; f.nextLevelT = 0; f.lineT = 8; f.mg = 0; f.goldT = rand(2, 4); f.goldDue = 0; f.goldMiss = 0; f.shield = 0; f.roll = 0; f.rollCd = 0;
     const sv = fresh ? null : f.resume;
     f.score = sv ? sv.score : 0; f.lives = sv ? sv.lives : 3; f.splat = 0;
     f.resume = null;
@@ -1783,7 +2025,8 @@
     if (f.panel && !f.paused) return; // the scoreboard is up
     if (f.paused) { f.paused = false; hidePanel(); resumeBattleMusic(); return; }
     f.paused = true; f.firing = false; pauseBattleMusic();
-    showPanel(`<h2>⏸ PAUSED</h2><p>Level ${f.level} · ${Math.max(0, f.score)} points · ${'❤️'.repeat(f.lives)}</p>`, [
+    const M = MISSIONS[f.mission] || MISSIONS.assault;
+    showPanel(`<h2>⏸ PAUSED</h2><p>Level ${f.level}: ${M.icon} ${M.name} · ${Math.max(0, f.score)} points · ${'❤️'.repeat(f.lives)}</p><p>${M.goal}<br>⭐ Finish it · ⭐ Take no hits · ⭐ ${M.star}</p>`, [
       ['▶️ Resume', () => { f.paused = false; hidePanel(); resumeBattleMusic(); }],
       ['💾 Save & play later', () => {
         saveGame({ level: f.level, score: Math.max(0, f.score), lives: f.lives, date: new Date().toISOString() });
@@ -1814,13 +2057,13 @@
   }
   function finishGame(why) {
     const f = flight; if (!f) return;
-    f.firing = false; f.carrots = []; f.seeds = []; f.bullets = []; f.banner = null;
+    f.firing = false; f.carrots = []; f.seeds = []; f.bullets = []; f.banner = null; f.toys = []; f.esc = null; f.stormT = 0; f.retryT = 0;
     stopBattleMusic(2.5);
     const score = Math.max(0, f.score);
     const { top, entry, isRecord } = recordScore(score, f.level);
     if (isRecord) { sfx.fanfare(); dad.star = 1.4; for (let k = 0; k < 30; k++) particles.push({ kind: 'confetti', color: pick(BALLOON_COLORS), x: W / 2 + rand(-200, 200), y: H * 0.3, vx: rand(-200, 200), vy: rand(-200, 0), life: 2, t: 0 }); }
     const title = why === 'over' ? '💥 GAME OVER' : '🏁 MISSION OVER';
-    showPanel(`<h2>${title}</h2><p class="big">${String(score).padStart(6, '0')}</p><p>Level ${f.level} · ${f.splat} carrots splatted</p>${isRecord ? '<p class="newrec">🏆 NEW RECORD! 🏆</p>' : ''}<h3>BEST FLIGHTS</h3>${scoreTable(top, entry, isRecord)}`, [
+    showPanel(`<h2>${title}</h2><p class="big">${String(score).padStart(6, '0')}</p><p>Level ${f.level} · ${f.splat} carrots splatted · ⭐ ${totalStars()} stars in all</p>${isRecord ? '<p class="newrec">🏆 NEW RECORD! 🏆</p>' : ''}<h3>BEST FLIGHTS</h3>${scoreTable(top, entry, isRecord)}`, [
       ['✈️ Play again', () => { hidePanel(); startBattle(true); }],
       ['🏠 Fly home', () => { hidePanel(); leaveBattle(); }]
     ], isRecord ? 'record' : '');
@@ -1828,7 +2071,7 @@
   }
   function leaveBattle() { // back to the cruise home: the sky cover fades, the desktop comes back
     const f = flight; if (!f) return;
-    f.firing = false; f.carrots = []; f.seeds = []; f.bullets = []; f.banner = null; f.paused = false;
+    f.firing = false; f.carrots = []; f.seeds = []; f.bullets = []; f.banner = null; f.paused = false; f.toys = []; f.esc = null; f.stormT = 0; f.retryT = 0;
     stopBattleMusic(1.5); hidePanel(); hud2().style.display = 'none'; pauseBtn().style.display = 'none';
     setPhase('return');
     api.blur(); refreshIgnore();
@@ -1986,10 +2229,10 @@
     if (!feltCarrots()) return false;
     const fc = felt.carrots;
     if (!c.felt) c.felt = c.armored ? pick(FELT_SGT) : pick(c.mini ? ['plain1', 'plain2', 'plain3'] : FELT_PLAIN);
-    const img = c.golden ? fc.gold : c.big ? bossImg(c) : (c.armored && c.hp < c.max && fc['sgt-angry']) || fc[c.felt] || fc.plain1 || fc.plain2;
+    const img = c.golden ? fc.gold : c.big ? bossImg(c) : (c.bomber && fc.bomber) || (c.armored && c.hp < c.max && fc['sgt-angry']) || fc[c.felt] || fc.plain1 || fc.plain2;
     if (!img) return false; // (a pack without that picture: the pixel one is drawn)
     const now = performance.now() / 1000, ph = c.ph || 0;
-    const len = c.golden ? 104 : c.big ? 300 : 92 * (c.mini ? 0.62 : 1) * img.height / 360, wd = len * img.width / img.height;
+    const len = c.golden ? 104 : c.big ? 300 : c.bomber && fc.bomber ? 128 : 92 * (c.mini ? 0.62 : c.bomber ? 1.5 : 1) * img.height / 360, wd = len * img.width / img.height;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.translate(c.x, c.y);
     if (c.golden) { // a warm glow and three twinkling stars circling it
@@ -2003,7 +2246,7 @@
       }
     }
     if (c.hit > 0) ctx.globalAlpha = 0.55;
-    ctx.rotate(c.mini ? -ph * 7 : c.big ? -0.05 + Math.sin(ph * 2) * 0.04 : (c.golden ? -0.3 : -0.16) + Math.sin(ph * 5) * 0.07);
+    ctx.rotate(c.bomber && fc.bomber ? Math.sin(ph * 3) * 0.05 : c.mini ? -ph * 7 : c.big ? -0.05 + Math.sin(ph * 2) * 0.04 : (c.golden ? -0.3 : -0.16) + Math.sin(ph * 5) * 0.07);
     ctx.drawImage(img, -wd / 2, -len / 2, wd, len);
     ctx.restore(); ctx.imageSmoothingEnabled = false;
     return true;
@@ -2013,8 +2256,9 @@
   function carrotBox(c) {
     if (!feltCarrots() || (c.golden && !felt.carrots.gold))
       return { bx: c.big ? 70 : c.mini ? 18 : 26, by: c.big ? 55 : c.mini ? 14 : 20, px: c.big ? 120 : c.mini ? 60 : 70, py: c.big ? 60 : c.mini ? 28 : 35, oy: 0 };
-    const pw = feltPlaneOn() ? 92 : 56, ph = feltPlaneOn() ? 24 : 20, sc = c.big ? 3.2 : 1;
+    const pw = feltPlaneOn() ? 92 : 56, ph = feltPlaneOn() ? 24 : 20, sc = c.big ? 3.2 : c.bomber ? 1.5 : 1;
     if (c.mini) return { bx: 20, by: 22, px: pw + 10, py: ph + 14, oy: 0 };
+    if (c.bomber && felt.carrots.bomber) return { bx: 64, by: 50, px: pw + 50, py: ph + 42, oy: 0 }; // the felt bomber: a wide carrot with a sack of seeds
     const bi = c.big && bossImg(c), wide = bi ? 300 * bi.width / bi.height * 0.42 : 0; // a boss in a wide costume (big arms, a hat, tentacles) is hit all over it
     return { bx: Math.max(16 * sc + 8, wide), by: 46 * sc, px: pw + 11 * sc, py: ph + 22 * sc, oy: 17 * sc };
   }
@@ -2025,12 +2269,24 @@
     const shakeX = pl.shake > 0 ? Math.round(Math.sin(performance.now() / 20) * 4) : 0;
     const ghost = f.inv > 0 && Math.floor(f.inv * 10) % 2; // blinks while invincible after a hit
     if (pl.alt < 5) shadow(pl.x, planeW() * 0.62, 0);
+    if (f.phase === 'battle') drawMission(f);
+    // a barrel roll: the plane spins round its own length
+    const rollK = f.phase === 'battle' && f.roll > 0 ? Math.cos((1 - f.roll / 0.55) * Math.PI * 2) : 1, pcy = planeCenterY();
+    if (rollK !== 1) { ctx.save(); ctx.translate(0, pcy); ctx.scale(1, Math.sign(rollK) * Math.max(0.08, Math.abs(rollK))); ctx.translate(0, -pcy); }
     if (feltPlaneOn()) drawFeltPlane(pl, shakeX, ghost ? 0.35 : 1);
     else if (!ghost)
       blit(planeOff, planeG, drawPlane, { frame: pl.frame, spin: pl.spin, gear: pl.gear, pilot: pl.pilot, happy: f.phase === 'cruise' }, pl.x + shakeX, PLANE.w, PLANE.h, pl.alt, pl.dir);
+    if (rollK !== 1) ctx.restore();
+    if (f.phase === 'battle' && f.shield) { // the shield: a soft bubble round the plane
+      const r = planeW() * 0.56, now = performance.now() / 1000;
+      ctx.save(); ctx.globalAlpha = 0.5 + 0.15 * Math.sin(now * 5);
+      const g = ctx.createRadialGradient(pl.x, pcy, r * 0.6, pl.x, pcy, r);
+      g.addColorStop(0, 'rgba(140,210,255,0)'); g.addColorStop(0.85, 'rgba(140,210,255,0.35)'); g.addColorStop(1, 'rgba(230,248,255,0.9)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(pl.x, pcy, r, r * 0.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
     for (const c of f.carrots) {
       if (feltCarrot(c)) continue;
-      const sc = c.big ? 3.2 : c.mini ? 0.62 : 1, w = CAR.w * sc, h = CAR.h * sc;
+      const sc = c.big ? 3.2 : c.mini ? 0.62 : c.bomber ? 1.5 : 1, w = CAR.w * sc, h = CAR.h * sc;
       if (c.hit > 0) ctx.globalAlpha = 0.5;
       blit(carOff, carG, drawEnemyCarrot, c, c.x, w, h, GROUND - (c.y + h / 2), 1);
       ctx.globalAlpha = 1;
@@ -2359,6 +2615,7 @@
     if (e.key === 'Escape' && dive) return surfaceDive();
     if ((e.key === ' ' || e.code === 'Space') && dive && !chatOpen && !keyOpen) { e.preventDefault(); return dive.photo(); }
     if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && flight && flight.phase === 'battle') return togglePause();
+    if ((e.key === ' ' || e.code === 'Space') && flight && flight.phase === 'battle' && !chatOpen && !keyOpen) { e.preventDefault(); return barrelRoll(); }
     if (e.key === 'Escape' && !game && !chatOpen && !keyOpen) closeMenus();
     if (e.key === 'Escape' && game) endGame();
   });
@@ -2445,6 +2702,7 @@
       if (shoot && !pad.firing && !flight.paused && !flight.panel) { flight.firing = true; flight.fireT = 0; }
       if (!shoot && pad.firing) flight.firing = false;
       pad.firing = shoot;
+      if (down(PB.O) || down(PB.L1)) barrelRoll();
       if (down(PB.OPTIONS)) togglePause();
       return;
     }
@@ -3173,6 +3431,7 @@
 
   // preview hook (used only for screenshots in a browser)
   window.__foxFlight = () => flight;
+  window.__foxLevel = (n) => { if (flight && flight.phase === 'battle') startLevel(n); };
   window.__foxCarry = () => carry;
   window.__foxBattle = () => ({ playing: !!battle.src, loaded: !!battle.buf, secs: battle.buf ? +battle.buf.duration.toFixed(1) : 0, at: battle.src ? +((actx.currentTime - battle.startAt) % battle.buf.duration).toFixed(1) : +battle.offset.toFixed(1) });
   window.__foxSt = () => st; // for automated tests
