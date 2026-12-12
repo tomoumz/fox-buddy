@@ -1509,21 +1509,29 @@
   function escortTouch(x, y) { // a carrot or a seed in among the balloons (or the basket)
     const e = flight.esc;
     const k = escortScale();
-    return !!e && !e.leaving && !e.gone && e.n > 0 && Math.abs(x - e.x) < 100 * k && y > e.y - 330 * k && y < e.y + 20 * k;
+    const half = felt.art['sky-hotair'] ? 125 : 100;
+    return !!e && !e.leaving && !e.gone && e.n > 0 && Math.abs(x - e.x) < half * k && y > e.y + (felt.art['sky-hotair'] ? -escortTop() : -330) * k && y < e.y + 20 * k;
   }
-  const escortScale = () => clamp(planeH() * 1.1 / 231, 0.4, 1); // the family's basket is about as tall as the plane (it was twice its size)
+  // The basket is sized from Timmy: standing, he is about 0.83 of the plane's height. One frame unit below is
+  // 1/231 of the old family picture's height, so the basket (360 px of that 571 px picture) is a bit wider than he is tall.
+  // The hot air balloon in frame units: 250 wide, its burner ring 80 above the basket's rim
+  const hotAirGeo = () => { const im = felt.art['sky-hotair'], w = 250, rim = 20 - 231 + 348 * 231 / 571;
+    return { w, h: im ? w * im.height / im.width : 0, rim, ring: rim - 80 }; };
+  const escortTop = () => { const g = hotAirGeo(); return felt.art['sky-hotair'] ? -(g.ring - g.h) : 330; }; // how far above e.y it reaches
+  const escortScale = () => clamp(planeH() * 0.83 * 0.85 * 571 / (360 * 231), 0.3, 1.2);
   const stormClouds = (f) => [0.2, 0.47, 0.74].map((fy, i) => ({ x: W - 110 - (i % 2) * 60, y: H * fy - 60 }));
   function escortHit() {
     const f = flight, e = f.esc;
     e.n--; f.escLost++; e.hitT = 0.5;
-    tone(1100, 0.08, { type: 'square', vol: 0.04, slide: 300 }); burst('text', e.x, e.y - 340, 1, 'POP! 🎈');
-    if (e.n <= 0) return failMission('All the balloons popped (the family floated down safely)');
+    tone(1100, 0.08, { type: 'square', vol: 0.04, slide: 300 }); const hotOn = !!felt.art['sky-hotair'];
+    burst('text', e.x, e.y - (hotOn ? escortTop() * 0.7 : 340) * escortScale(), 1, hotOn ? 'RIP! 🧶' : 'POP! 🎈');
+    if (e.n <= 0) return failMission(hotOn ? 'The balloon ran out of air (the family landed safely)' : 'All the balloons popped (the family floated down safely)');
     if (!bubbles.get('dad') || Math.random() < 0.4) say('dad', pick(L_MISSION.escortHit), { life: 1.8 });
   }
   function missionLine(f) {
     const m = f.mission, e = f.esc;
     let t = m === 'assault' ? `🥕 Splatted ${f.lvSplat}/${f.lvSpawned}`
-      : m === 'escort' ? (e && e.n <= 0 ? '🎈 All the balloons popped!' : e && !e.leaving ? `🎈 Balloons ${'🎈'.repeat(Math.max(0, e.n))}${'·'.repeat(Math.max(0, e.max - e.n))}` : '🎈 Family safe!')
+      : m === 'escort' ? (e && e.n <= 0 ? (felt.art['sky-hotair'] ? '🎈 The balloon came down!' : '🎈 All the balloons popped!') : e && !e.leaving ? (felt.art['sky-hotair'] ? `🎈 Balloon ${'●'.repeat(Math.max(0, e.n))}${'○'.repeat(Math.max(0, e.max - e.n))}` : `🎈 Balloons ${'🎈'.repeat(Math.max(0, e.n))}${'·'.repeat(Math.max(0, e.max - e.n))}`) : '🎈 Family safe!')
       : m === 'intercept' ? `🛑 Bombers through ${f.escaped}/${BOMBERS_ALLOWED}`
       : m === 'rescue' ? `🧸 Toys caught ${f.saved}/${f.toyTotal}`
       : f.stormT > 0 ? `🌪️ Storm ${Math.ceil(f.stormT)}s` : f.carrots.some((c) => c.big) ? `⏱️ Boss ${Math.floor(f.bossT)}s / 30s` : '🌪️ Storm';
@@ -1550,14 +1558,32 @@
       const SPOTS = [[-72, -268, 'red'], [-22, -292, 'blue'], [30, -298, 'purple'], [78, -268, 'red'], [26, -256, 'blue']];
       const ROPES = fam ? [-57, -35, 44, 63] : [-50, -20, 20, 50], ropeY = fam ? by + 20 - 231 + 4 : by - 30;
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.6;
-      for (let i = 0; i < e.n; i++) { const [ox, oy] = SPOTS[i], rx = bx + ROPES[[0, 1, 2, 3, 2][i]]; ctx.beginPath(); ctx.moveTo(bx + ox, by + oy); ctx.quadraticCurveTo((bx + ox + rx) / 2 + Math.sin(e.ph * 2 + i) * 4, (by + oy + ropeY) / 2, rx, ropeY); ctx.stroke(); }
-      for (let i = e.n - 1; i >= 0; i--) { const [ox, oy, col] = SPOTS[i]; balloon(col, bx + ox + Math.sin(e.ph * 1.6 + i) * 3, by + oy, 66); }
-      if (fam) img(fam, bx, by + 20, 231); // Chili Pepper and the twins waving from their felt basket
+      const hot = fa['sky-hotair'], HOT = hotAirGeo();
+      if (hot) { // the knitted hot air balloon: it sags a little more with every hit
+        const sag = 0.84 + 0.16 * Math.max(0, e.n) / e.max, hh = HOT.h * sag, hw = HOT.w * (0.94 + 0.06 * sag);
+        const ringY = by + HOT.ring, sway = Math.sin(e.ph * 1.2) * 0.03;
+        ctx.save(); ctx.translate(bx, ringY); ctx.rotate(sway); ctx.drawImage(hot, -hw / 2, -hh, hw, hh); ctx.restore();
+        ctx.strokeStyle = '#b89a72'; ctx.lineWidth = 2.2; // ropes from the burner ring down to the basket's corners
+        for (const [rx, cx] of [[-24, -70], [-11, -38], [11, 38], [24, 70]]) { ctx.beginPath(); ctx.moveTo(bx + rx + Math.sin(sway) * 0, ringY - 2); ctx.lineTo(bx + cx, by + HOT.rim + 4); ctx.stroke(); }
+      }
+      if (!hot) for (let i = 0; i < e.n; i++) { const [ox, oy] = SPOTS[i], rx = bx + ROPES[[0, 1, 2, 3, 2][i]]; ctx.beginPath(); ctx.moveTo(bx + ox, by + oy); ctx.quadraticCurveTo((bx + ox + rx) / 2 + Math.sin(e.ph * 2 + i) * 4, (by + oy + ropeY) / 2, rx, ropeY); ctx.stroke(); }
+      if (!hot) for (let i = e.n - 1; i >= 0; i--) { const [ox, oy, col] = SPOTS[i]; balloon(col, bx + ox + Math.sin(e.ph * 1.6 + i) * 3, by + oy, 66); }
+      const bun = fa['bunny-34'], mimi = fa['kit-mimi-34'], sus = fa['kit-sussie-34'];
+      if (fam && bun && mimi && sus) { // each one at their own size: Chili Pepper a grown-up like Timmy, the twins little 3-year-olds
+        const u = 231 / 571, T = 360 * u / 0.85, rim = by + 20 - 231 + 348 * u, bob = (i) => Math.sin(e.ph * 3 + i * 2) * 2.5;
+        ctx.strokeStyle = '#8a6a45'; ctx.lineWidth = 4;
+        if (!hot) for (const [rx, cx] of [[-57, -70], [-35, -40], [44, 40], [63, 70]]) { ctx.beginPath(); ctx.moveTo(bx + rx, ropeY); ctx.lineTo(bx + cx, rim + 4); ctx.stroke(); }
+        img(bun, bx, rim + 1.1 * T * 0.45 + bob(0), 1.1 * T); // Chili Pepper, waist-deep in the basket
+        img(mimi, bx - 46, rim + 0.6 * T * 0.38 + bob(1), 0.6 * T); // the twins stand on tiptoe to see out
+        img(sus, bx + 46, rim + 0.6 * T * 0.38 + bob(2), 0.6 * T);
+        const sy = 340, sh = fam.height - sy, w = 231 * fam.width / fam.height; // only the felt basket, drawn in front
+        ctx.drawImage(fam, 0, sy, fam.width, sh, bx - w / 2, by + 20 - sh * u, w, sh * u);
+      } else if (fam) img(fam, bx, by + 20, 231); // Chili Pepper and the twins waving from their felt basket
       else { // (no felt picture: the family peeks out of a drawn basket)
-      const bun = fa['bunny-34'] || fa['bunny-side'], mimi = fa['kit-mimi-34'] || fa['kit-mimi-side'], sus = fa['kit-sussie-34'] || fa['kit-sussie-side'];
-      if (bun) img(bun, bx, by + 4, 128); else emoji('🐰', bx, by - 26, 52);
-      if (mimi) img(mimi, bx - 40, by + 6, 92); else emoji('🦊', bx - 38, by - 22, 38);
-      if (sus) img(sus, bx + 40, by + 6, 92); else emoji('🦊', bx + 38, by - 22, 38);
+      const b2 = bun || fa['bunny-side'], m2 = mimi || fa['kit-mimi-side'], s2 = sus || fa['kit-sussie-side'];
+      if (b2) img(b2, bx, by + 4, 128); else emoji('🐰', bx, by - 26, 52);
+      if (m2) img(m2, bx - 40, by + 6, 92); else emoji('🦊', bx - 38, by - 22, 38);
+      if (s2) img(s2, bx + 40, by + 6, 92); else emoji('🦊', bx + 38, by - 22, 38);
       ctx.fillStyle = '#8a5a2b'; ctx.strokeStyle = '#5e3a17'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - 70, by - 30, 140, 46, 12) : ctx.rect(bx - 70, by - 30, 140, 46); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,220,170,0.35)'; ctx.lineWidth = 2;
@@ -1845,7 +1871,7 @@
       c.ft += dt * 14; c.frame = Math.floor(c.ft) % 2; c.ph += dt;
       if (c.big) { if (c.x > c.hold) c.x += c.vx * dt; c.sw = (c.sw || 0) + dt * (0.9 + f.level * 0.08) * (c.rage ? 1.6 : 1); c.y = H * 0.42 + Math.sin(c.sw) * (H * 0.24); }
       else if (c.bomber) { c.x += c.vx * dt; c.y = c.y0 + Math.sin(c.ph * 1.2) * c.amp; }
-      else if (c.hunt && f.esc && !f.esc.leaving) { c.x += c.vx * 0.8 * dt; c.y += clamp(f.esc.y - 230 - c.y, -1, 1) * 80 * dt; } // going for the balloons
+      else if (c.hunt && f.esc && !f.esc.leaving) { c.x += c.vx * 0.8 * dt; c.y += clamp(f.esc.y - (felt.art['sky-hotair'] ? 300 : 230) * escortScale() - c.y, -1, 1) * 80 * dt; } // going for the balloons
       else if (c.mini) { c.x += c.vx * dt; c.vy += 320 * dt; c.y += c.vy * dt; if (c.y > H + 40) c.dead = true; } // thrown by the boss, in an arc
       else if (c.dive) { c.x += c.vx * dt; c.y += clamp(py - c.y, -1, 1) * 90 * dt; }   // they home in on the plane
       else { c.x += c.vx * dt; c.y = c.y0 + Math.sin(c.ph * 3) * c.amp; }

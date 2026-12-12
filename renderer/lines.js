@@ -88,14 +88,14 @@ window.Lines = {
   mission: {
     brief: {
       assault: ["Mission: clear the skies of carrots! 🥕", "A whole carrot squadron! Let's show them, {you}!"],
-      escort: ["Chili Pepper and the girls are out on a balloon ride! Keep the carrots off them! 🎈", "Family on board! Protect those balloons, {you}! 🎈"],
+      escort: ["Chili Pepper and the girls are out on a balloon ride! Keep the carrots off them! 🎈", "Family on board! Protect their balloon, {you}! 🎈"],
       intercept: ["Carrot bombers heading for our garden! Stop them before they get past! 🛑", "Bombers incoming! Don't let more than three through! 🛑"],
       rescue: ["The twins' toys floated away! Fly into them to catch them! 🧸", "Toy rescue! Teddy, duck and friends, here we come! 🧸"],
       storm: ["A seed storm is coming! Roll out of the way: right-click or Space! 🌪️", "Hold on to your ears, it's a storm! Barrel roll to dodge! 🌪️"]
     },
     fail: ["Oops, we'll get it this time! 💪", "Shake it off, Captain! Again! ✈️", "That's okay! Second try's the charm!"],
-    escortHunt: ["Some of them are going for the balloons! 🎈", "Watch the balloons, {you}!"],
-    escortHit: ["Not the balloons! 😱", "Pop! Careful! 🎈", "Hey! Leave my family alone! 😠"],
+    escortHunt: ["Some of them are going for the balloon! 🎈", "Watch the balloon, {you}!"],
+    escortHit: ["Not the balloon! 😱", "Careful! Their balloon! 🎈", "Hey! Leave my family alone! 😠"],
     escortSafe: ["They're safe! Bye girls, bye my love! 💕🎈", "Family safe and sound! 🎈💕"],
     bombers: ["Bombers! Big and slow, but tough! 🛑", "Here come the bombers! Hit them hard!"],
     through: ["One got through! 😬", "Oh no, a bomber slipped past!"],
