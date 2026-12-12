@@ -1477,7 +1477,7 @@
     if (f.mission === 'rescue') { // 🧸 toys float up from below on a balloon each: fly into them
       if (f.wave > 0 && f.toySpawned < f.toyTotal && !(f.retryT > 0) && !f.carrots.some((c) => c.big)) {
         f.toyT -= dt;
-        if (f.toyT <= 0) { f.toyT = rand(2.2, 3.4); f.toySpawned++; f.toys.push({ x: rand(W * 0.32, W - 140), y: H + 60, vy: -rand(55, 85), ph: rand(0, 6), kind: pick(TOYS), col: pick(['red', 'blue', 'purple']) }); }
+        if (f.toyT <= 0) { f.toyT = rand(2.2, 3.4); f.toySpawned++; f.toys.push({ x: rand(Math.max(160, W * 0.2), W * 0.72), y: H + 60, vy: -rand(55, 85), ph: rand(0, 6), kind: pick(TOYS), col: pick(['red', 'blue', 'purple']) }); }
       }
       const py = planeCenterY();
       for (const t of f.toys) {
@@ -1508,8 +1508,10 @@
   const toysPending = (f) => f.mission === 'rescue' && f.wave >= f.waves.length - 1 && (f.toySpawned < f.toyTotal || f.toys.length > 0);
   function escortTouch(x, y) { // a carrot or a seed in among the balloons (or the basket)
     const e = flight.esc;
-    return !!e && !e.leaving && !e.gone && e.n > 0 && Math.abs(x - e.x) < 100 && y > e.y - 330 && y < e.y + 20;
+    const k = escortScale();
+    return !!e && !e.leaving && !e.gone && e.n > 0 && Math.abs(x - e.x) < 100 * k && y > e.y - 330 * k && y < e.y + 20 * k;
   }
+  const escortScale = () => clamp(planeH() * 1.1 / 231, 0.4, 1); // the family's basket is about as tall as the plane (it was twice its size)
   const stormClouds = (f) => [0.2, 0.47, 0.74].map((fy, i) => ({ x: W - 110 - (i % 2) * 60, y: H * fy - 60 }));
   function escortHit() {
     const f = flight, e = f.esc;
@@ -1542,7 +1544,8 @@
     const e = f.esc;
     if (e && !e.gone) {
       const sx = e.hitT > 0 ? Math.sin(e.hitT * 60) * 5 : 0, bx = e.x + sx, by = e.y;
-      const fam = fa['sky-family'];
+      const fam = fa['sky-family'], ek = escortScale();
+      ctx.save(); ctx.translate(bx, by); ctx.scale(ek, ek); ctx.translate(-bx, -by);
       // the balloons, each on a string down to one of the basket's ropes
       const SPOTS = [[-72, -268, 'red'], [-22, -292, 'blue'], [30, -298, 'purple'], [78, -268, 'red'], [26, -256, 'blue']];
       const ROPES = fam ? [-57, -35, 44, 63] : [-50, -20, 20, 50], ropeY = fam ? by + 20 - 231 + 4 : by - 30;
@@ -1560,6 +1563,7 @@
       ctx.strokeStyle = 'rgba(255,220,170,0.35)'; ctx.lineWidth = 2;
       for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(bx - 64, by - 30 + k * 11.5); ctx.lineTo(bx + 64, by - 30 + k * 11.5); ctx.stroke(); }
       }
+      ctx.restore();
     }
     if (f.stormT > 0) { // 🌪️ cross storm clouds slide in at the right and throw the seeds
       const st = fa['sky-storm'], k = Math.min(1, (f.stormDur - f.stormT) / 1.2, f.stormT / 1.2), now = performance.now() / 1000;
