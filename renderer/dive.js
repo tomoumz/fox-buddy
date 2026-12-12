@@ -282,7 +282,7 @@
       // felt: always the one swimming picture, bent by a smooth kick (see putSwim); four separately drawn kick pictures
       // swapped in turn made his face and body change shape every frame
       const k = hov * 2, name = glide ? 'glide' : felt1 ? 'swim1' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), im = pic(name);
-      const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 355 : 330) * u * im.height / im.width; // felt pictures: by his length, nose to fins
+      const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 270 : 330) * u * im.height / im.width; // felt pictures: sized so his head and body match in both (the glide picture is drawn bigger, arms out)
       const tuck = 1 - 0.1 * Math.sin(Math.PI * clamp((fox.turnT || 0) / 0.22, 0, 1)); // a small tuck as he turns round
       return { key: glide ? 'glide' : 'swim', name, h: h * tuck, sx: fox.face, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.3 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
     }

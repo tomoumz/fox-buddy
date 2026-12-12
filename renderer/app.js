@@ -1709,11 +1709,18 @@
         const u = 231 / 571, T = 360 * u / 0.85, rim = by + 20 - 231 + 348 * u, bob = (i) => Math.sin(e.ph * 3 + i * 2) * 2.5;
         ctx.strokeStyle = '#8a6a45'; ctx.lineWidth = 4;
         if (!hot) for (const [rx, cx] of [[-57, -70], [-35, -40], [44, 40], [63, 70]]) { ctx.beginPath(); ctx.moveTo(bx + rx, ropeY); ctx.lineTo(bx + cx, rim + 4); ctx.stroke(); }
+        const bk = fa['sky-basket'], w = 231 * fam.width / fam.height; // the felt basket on its own (cut from sky-family)
+        if (bk) { // the far side of the basket, seen a little from above: they stand INSIDE it, not on top of it
+          const rx = w * 0.33, cy = rim + 3, ry = 17; // the basket's mouth: an oval, its far half showing above the near rim
+          ctx.fillStyle = '#3a2112'; ctx.beginPath(); ctx.ellipse(bx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); // the shadowy inside
+          ctx.strokeStyle = '#6e3f22'; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(bx, cy, rx, ry, 0, Math.PI, Math.PI * 2); ctx.stroke(); // the far rim
+          ctx.strokeStyle = 'rgba(255,210,170,0.25)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.ellipse(bx, cy, rx, ry - 1, 0, Math.PI, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); // its wool twist
+        }
         img(bun, bx, rim + 1.1 * T * 0.45 + bob(0), 1.1 * T); // Chili Pepper, waist-deep in the basket
-        img(mimi, bx - 46, rim + 0.6 * T * 0.38 + bob(1), 0.6 * T); // the twins stand on tiptoe to see out
-        img(sus, bx + 46, rim + 0.6 * T * 0.38 + bob(2), 0.6 * T);
-        const sy = 340, sh = fam.height - sy, w = 231 * fam.width / fam.height; // only the felt basket, drawn in front
-        ctx.drawImage(fam, 0, sy, fam.width, sh, bx - w / 2, by + 20 - sh * u, w, sh * u);
+        img(mimi, bx - 40, rim + 0.6 * T * 0.4 + bob(1), 0.6 * T); // the twins stand on tiptoe to see out
+        img(sus, bx + 40, rim + 0.6 * T * 0.4 + bob(2), 0.6 * T);
+        if (bk) ctx.drawImage(bk, bx - w / 2, by + 20 - bk.height * u, w, bk.height * u); // the near side, in front of them
+        else { const sy = 340, sh = fam.height - sy; ctx.drawImage(fam, 0, sy, fam.width, sh, bx - w / 2, by + 20 - sh * u, w, sh * u); }
       } else if (fam) img(fam, bx, by + 20, 231); // Chili Pepper and the twins waving from their felt basket
       else { // (no felt picture: the family peeks out of a drawn basket)
       const b2 = bun || fa['bunny-side'], m2 = mimi || fa['kit-mimi-side'], s2 = sus || fa['kit-sussie-side'];
