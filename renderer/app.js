@@ -961,7 +961,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🏃 Carrot Meadow', () => startMeadow(1)], ['🌬️ Dandelion Hill', () => startMeadow(2)], ['☁️ Sky Chase', () => startMeadow(3)], ['🐠 Coral Cove', () => startMeadow(4)]
+      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🏃 Carrot Meadow', () => startMeadow(1)], ['🌬️ Dandelion Hill', () => startMeadow(2)], ['☁️ Sky Chase', () => startMeadow(3)], ['🐠 Coral Cove', () => startMeadow(4)], ['🏔️ Snowy Peak', () => startMeadow(5)]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -1346,7 +1346,8 @@
     meadow1: { ev: 'meadow', n: 1, game: 'fun', text: 'Rescue the teddy in Carrot Meadow 🧸' },
     meadow2: { ev: 'meadow2', n: 1, game: 'fun', text: 'Fetch the twins\' kite on Dandelion Hill 🪁' },
     meadow3: { ev: 'meadow3', n: 1, game: 'fun', text: 'Save the picnic basket above the clouds 🧺' },
-    meadow4: { ev: 'meadow4', n: 1, game: 'fun', text: 'Rescue the toy boat in Coral Cove ⛵' }
+    meadow4: { ev: 'meadow4', n: 1, game: 'fun', text: 'Rescue the toy boat in Coral Cove ⛵' },
+    meadow5: { ev: 'meadow5', n: 1, game: 'fun', text: 'Win the sled race on Frosty Peak 🛷' }
   };
   const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function questDay() { // today's three: one from each game, picked from the date so they hold all day
@@ -2757,6 +2758,7 @@
       if (/dandelion|\bkite\b|level (2|two)\b/i.test(text)) return startMeadow(2);
       if (/sky chase|picnic|hot.?air balloon|level (3|three)\b/i.test(text)) return startMeadow(3);
       if (/coral cove|toy boat|level (4|four)\b/i.test(text)) return startMeadow(4);
+      if (/snowy peak|frosty peak|sled race|sledding|level (5|five)\b/i.test(text)) return startMeadow(5);
       if (/meadow|platform|\bjump(ing)? game|run(ning)? game|teddy rescue/i.test(text)) return startMeadow(1);
       if (/carrot|hungry|food|eat|snack/i.test(text)) return eatCarrot(true);
       if (/play|game|bored/i.test(text)) return openPlayMenu();
@@ -3062,14 +3064,16 @@
   // Timmy's own platform level (see meadow.js): the whole screen becomes a felt meadow; arrows or A/D run, Space jumps.
   let meadow = null, meadowWait = 0, meadowHome = 0, meadowHudT = 0, meadowN = 1;
   // what each level is about, for the top bar and the message at the end
-  const MEADOW_ICONS = { 1: '🏃', 2: '🌬️', 3: '✈️', 4: '🤿' };
+  const MEADOW_ICONS = { 1: '🏃', 2: '🌬️', 3: '✈️', 4: '🤿', 5: '🛷' };
   const MEADOW_TEXT = {
     1: { icon: '🧸', goal: 'Get the twins\' teddy back from Sergeant Carrot', won: 'Teddy rescued!', home: 'The teddy is home!', tip: '' },
     2: { icon: '🪁', goal: 'Fetch the twins\' kite from Sergeant Carrot', won: 'Kite rescued!', home: 'The twins have their kite back!', tip: ' · touch a dandelion, then hold jump while falling to float' },
     3: { icon: '🧺', goal: 'Catch up with Sergeant Carrot\'s balloon and get the picnic basket back', won: 'Picnic saved!', home: 'The picnic basket is home!', fight: 'drop acorns on top of his balloon!', leave: 'Back home! We\'ll catch that balloon another time.',
       tipFull: '↑ ↓ or W S: climb and dive · → faster · ← slower · Space: drop an acorn · fly through the balloons, keep clear of storm clouds · Esc: go home' },
     4: { icon: '⛵', goal: 'Find the twins\' toy boat in Coral Cove', won: 'Toy boat rescued!', home: 'The toy boat is home!', fight: 'bonk him from above!', name: 'Pirate Carrot', leave: 'Back home! The toy boat will wait for us.',
-      tipFull: 'Arrows or W A S D: swim · Space: kick · bubbles and the surface give air 🫧 · bonk crabs from above · Esc: go home' }
+      tipFull: 'Arrows or W A S D: swim · Space: kick · bubbles and the surface give air 🫧 · bonk crabs from above · Esc: go home' },
+    5: { icon: '🧣', goal: 'Race down Frosty Peak and get the snowman\'s scarf back', won: 'Scarf saved!', home: 'The snowman has his scarf back!', fight: 'jump and land on his toboggan!', leave: 'Back home! Brr, let\'s warm up with cocoa first.',
+      tipFull: '→ faster · ← slower · Space / ↑: jump · in the air hold ↓: flip (land flat for a speed boost) · land on carrots to bonk them · Esc: go home' }
   };
   const meadowSave = () => st.meadow || (st.meadow = {});
   function startMeadow(n = 1) {
@@ -3340,7 +3344,7 @@
     else if (cmd === 'fly') startFlying();
     else if (cmd === 'dive') startDive();
     else if (cmd === 'meadow') startMeadow(1);
-    else if (/^meadow[234]$/.test(cmd)) startMeadow(+cmd.slice(6));
+    else if (/^meadow[2345]$/.test(cmd)) startMeadow(+cmd.slice(6));
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }
     else if (cmd === 'menu') openMainMenu();
