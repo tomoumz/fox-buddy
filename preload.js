@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('fox', {
   customFox: () => ipcRenderer.invoke('custom-fox'),
   feltPack: () => ipcRenderer.invoke('felt-pack'),
   discoMusic: () => ipcRenderer.invoke('disco-music'),
+  gameSfx: () => ipcRenderer.invoke('game-sfx'),
   battleMusic: () => ipcRenderer.invoke('battle-music'),
   contextMenu: () => ipcRenderer.send('context-menu'),
   openApp: (name) => ipcRenderer.send('open-app', name),

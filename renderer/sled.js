@@ -11,7 +11,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rand = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
-  const TICK = 1 / 120, INV = 1.5, G = 2600, JUMP = 820, SPIN = 11.5; // snappy sled hops, not floaty ones
+  const TICK = 1 / 120, INV = 1.5, G = 2600, JUMP = 760, HOLD_G = 0.45, HOLD_T = 0.28, FLIP_T = 0.42, BOOST_V = 1000; // tap: a quick hop; hold: a big jump. One ↓ press: one clean flip
   const CRUISE = 470, FAST = 720, SLOW = 240, RAMP_V = 600; // a ramp always throws him well over its crevasse, even braking
 
   const LEVEL5 = {
@@ -32,12 +32,14 @@
       [4300, 950], [4600, 990], [4850, 1060], [5300, 1090], [5800, 1120], [6200, 1170], [6500, 1180], [6800, 1230], [7050, 1300], [7500, 1360],
       [8000, 1430], [8300, 1450], [8550, 1490], [8800, 1560], [9300, 1620], [10000, 1660]],
     kickers: [{ x: 2450, h: 70 }, { x: 4600, h: 70 }, { x: 6800, h: 75 }, { x: 8550, h: 70 }],
+    bumps: [{ x: 3050, h: 45, len: 160 }, { x: 5250, h: 45, len: 160 }, { x: 7350, h: 45, len: 160 }, { x: 9300, h: 50, len: 160 }], // little snow kickers for free air, a star arc over each
+    boosts: [4300, 6480, 9050], // glowing speed strips: WHOOSH up to the next ramp
     gaps: [[2450, 2600], [4600, 4750], [6800, 6950], [8550, 8700]],
     rocks: [1800, 5850],
     ices: [3550, 8000],
     throwers: [1100, 4000, 6250], // each hazard sits 500+ px before the next ramp, so hopping it never lands him in a crevasse
     chase: { x0: 6900, x1: 8950 },
-    acorns: [{ x: 2780, up: 330 }, { x: 4930, up: 330 }, { x: 7150, up: 340 }] // high over three of the crevasse jumps: jump at the lip to reach them
+    acorns: [{ x: 2780, up: 330 }, { x: 4950, up: 415 }, { x: 7160, up: 425 }] // high over three of the crevasse jumps: jump at the lip to reach them
   };
 
   // the height of the snow at x (null over a crevasse)
@@ -52,7 +54,7 @@
       const [x0, y0] = P[i - 1], [x1, y1] = P[i], hh = x1 - x0, t = (x - x0) / hh, t2 = t * t, t3 = t2 * t;
       return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * hh * M0[i - 1] + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * hh * M0[i];
     };
-    const kick = (x) => { let r = 0; for (const k of L.kickers) if (x > k.x - 190 && x <= k.x) r = Math.max(r, k.h * ((x - (k.x - 190)) / 190) ** 1.4); return r; };
+    const kick = (x) => { let r = 0; for (const k of [...L.kickers, ...(L.bumps || [])]) { const ln = k.len || 190; if (x > k.x - ln && x <= k.x) r = Math.max(r, k.h * ((x - (k.x - ln)) / ln) ** 1.4); } return r; };
     const g = (x) => { for (const [a, b] of L.gaps) if (x > a && x < b) return null; return base(x) - kick(x); };
     const gs = (x) => { const a = g(x - 4), b = g(x + 4); return a == null || b == null ? 0 : (b - a) / 8; }; // slope (dy/dx, + is downhill)
     const gAny = (x) => { const y = g(x); if (y != null) return y; for (const [a, b] of L.gaps) if (x > a && x < b) return lerp(base(a), base(b), (x - a) / (b - a)); return base(x); }; // the giant snowball rolls over the crevasses
@@ -67,11 +69,12 @@
     const sfx = (k) => { try { env.sfx && env.sfx[k] && env.sfx[k](); } catch {} };
     const say = (t, life = 3) => env.say && env.say(t, life);
     const START = 380;
-    const fox = { x: START, y: g(START), vx: 300, vy: 0, ground: true, rot: 0, spin: 0, spinning: false, crash: 0, inv: 0, coyote: 0, face: 1, safeX: START, airT: 0, wob: 0 };
+    const fox = { x: START, y: g(START), vx: 300, vy: 0, ground: true, rot: 0, spin: 0, spinning: false, crash: 0, inv: 0, coyote: 0, face: 1, safeX: START, airT: 0, wob: 0, buf: 0, flipQ: 0, downWas: false, boost: 0, squash: 0 };
     const keys = new Set(); let padX = 0, padY = 0, padAct = false, actLatch = false, upWas = false;
     const has = (...c) => c.some((k) => keys.has(k));
     const left = () => has('ArrowLeft', 'KeyA') || padX < -0.3, right = () => has('ArrowRight', 'KeyD') || padX > 0.3;
-    const up = () => has('ArrowUp', 'KeyW') || padY < -0.5, down = () => has('ArrowDown', 'KeyS') || padY > 0.5 || has('ShiftLeft', 'ShiftRight');
+    const up = () => has('ArrowUp', 'KeyW') || padY < -0.5, down = () => has('ArrowDown', 'KeyS') || padY > 0.5;
+    const jumpHeld = () => up() || has('Space', 'KeyZ') || padAct;
     d.key = (code, isDown) => { if (isDown) { if ((code === 'Space' || code === 'KeyZ') && !keys.has(code)) actLatch = true; keys.add(code); } else keys.delete(code); };
     d.pad = (x, jump, y = 0, act = false) => { if (jump && !padAct) actLatch = true; padX = x; padY = act ? 1 : y; padAct = jump; };
 
@@ -96,9 +99,9 @@
       const out = [];
       const run = (x0, x1, nn) => { for (let i = 0; i < nn; i++) { const x = lerp(x0, x1, nn === 1 ? 0.5 : i / (nn - 1)), y = g(x); if (y != null) out.push({ x, y: y - 95 }); } };
       const arc = (x0, x1, nn, hgt) => { for (let i = 0; i < nn; i++) { const t = i / (nn - 1), x = lerp(x0, x1, t); out.push({ x, y: lerp(gAny(x0), gAny(x1), t) - 110 - Math.sin(t * Math.PI) * hgt }); } };
-      run(700, 950, 4); arc(1700, 1900, 3, 80); run(2150, 2380, 3); arc(2470, 2700, 4, 90); run(3000, 3400, 4); arc(3580, 3720, 3, 80);
-      run(4300, 4520, 3); arc(4620, 4850, 4, 90); run(5300, 5600, 4); arc(5780, 5920, 3, 80); run(6400, 6700, 4); arc(6820, 7050, 4, 95);
-      run(7300, 7800, 5); arc(7930, 8070, 3, 80); run(8250, 8470, 3); arc(8570, 8800, 4, 90); run(9100, 9500, 4); run(9700, 9900, 3);
+      run(700, 950, 4); arc(1700, 1900, 3, 80); run(2150, 2380, 3); arc(2470, 2700, 4, 90); arc(3060, 3380, 5, 110); arc(3580, 3720, 3, 80);
+      run(4300, 4520, 3); arc(4620, 4850, 4, 90); arc(5260, 5580, 5, 110); arc(5780, 5920, 3, 80); run(6400, 6700, 4); arc(6820, 7050, 4, 95);
+      arc(7360, 7680, 5, 110); run(7720, 7860, 2); arc(7930, 8070, 3, 80); run(8250, 8470, 3); arc(8570, 8800, 4, 90); run(9000, 9200, 3); arc(9310, 9700, 6, 150); run(9700, 9900, 3);
       return out;
     }
     const burst = (x, y, nn, colors, sp = 260) => { for (let i = 0; i < nn; i++) parts.push({ x, y, vx: rand(-sp, sp), vy: rand(-sp * 1.2, -sp * 0.2), life: rand(0.5, 0.9), t: 0, c: pick(colors), r: rand(3, 7), grav: 800 }); };
@@ -149,21 +152,22 @@
 
     // ---------------------------------------------------------------- riding
     function updateSled(dt) {
-      fox.inv = Math.max(0, fox.inv - dt); fox.wob = Math.max(0, (fox.wob || 0) - dt);
+      fox.inv = Math.max(0, fox.inv - dt); fox.wob = Math.max(0, (fox.wob || 0) - dt); fox.squash *= Math.max(0, 1 - dt * 9); if (Math.abs(fox.squash) < 0.005) fox.squash = 0;
       const s = gs(fox.x);
       if (fox.crash > 0) { // tumbled off a bad landing: a moment in the snow, then on we go
         fox.crash -= dt; fox.vx += (150 - fox.vx) * ease(dt, 4); actLatch = false;
         if (fox.crash <= 0) { fox.rot = Math.atan(s); fox.inv = Math.max(fox.inv, 0.6); }
       } else {
-        const tv = (right() ? FAST : left() ? SLOW : CRUISE) + s * 380;
+        const tv = fox.boost > 0 ? BOOST_V : (right() ? FAST : left() ? SLOW : CRUISE) + s * 380;
         if (fox.ground) fox.vx += (tv - fox.vx) * ease(dt, right() || left() ? 2.2 : 1.4);
         else fox.vx += ((right() ? FAST : left() ? SLOW : fox.vx) - fox.vx) * ease(dt, 0.5);
-        fox.vx = clamp(fox.vx, 120, 860);
+        fox.boost = Math.max(0, fox.boost - dt); fox.vx = clamp(fox.vx, 120, fox.boost > 0 ? BOOST_V + 40 : Math.max(860, fox.vx - 600 * dt)); /* after a boost he eases back down to his normal top speed */
         if (fox.ground && onRamp(fox.x)) fox.vx = Math.max(fox.vx, RAMP_V); /* a ramp always carries him over its crevasse, even braking */
         const upNow = up(), jumpPress = actLatch || (upNow && !upWas); upWas = upNow; actLatch = false;
-        if (jumpPress && (fox.ground || fox.coyote > 0)) { // jump
-          fox.vy = Math.min(fox.vy, s * fox.vx) - JUMP; fox.ground = false; fox.coyote = 0; fox.spin = 0; fox.airT = 0; sfx('jump');
-          burst(fox.x - 30, fox.y, 6, ['#ffffff', '#e8f4ff'], 120);
+        if (jumpPress) fox.buf = 0.14; else fox.buf = Math.max(0, fox.buf - dt); /* a press just before he lands still jumps */
+        if (fox.buf > 0 && (fox.ground || fox.coyote > 0)) { // jump
+          fox.buf = 0; fox.vy = Math.min(fox.vy, s * fox.vx) - JUMP; fox.ground = false; fox.coyote = 0; fox.spin = 0; fox.flipQ = 0; fox.airT = 0; fox.squash = -0.12; sfx('jump');
+          burst(fox.x - 30, fox.y, 8, ['#ffffff', '#e8f4ff'], 140);
         }
       }
       fox.coyote = fox.ground ? 0.12 : Math.max(0, fox.coyote - dt);
@@ -175,15 +179,14 @@
       } else {
         fox.airT += dt;
         const py = fox.y, px = fox.x;
-        fox.vy += G * dt; fox.x = nx; fox.y += fox.vy * dt;
-        // flips: hold ↓ to spin; let go and he finishes the turn he is in
-        if (fox.crash <= 0 && down() && fox.airT > 0.05) fox.spinning = true;
-        if (fox.spinning) {
-          const target = down() ? Infinity : Math.ceil(fox.spin / TAU - 0.02) * TAU;
-          const da = Math.min(SPIN * dt, Math.max(0, target - fox.spin)); fox.spin += da; fox.rot += da;
-          if (!down() && fox.spin >= target - 1e-6) fox.spinning = false;
-          if (!d.saidFlip) { d.saidFlip = true; say('Wheee! A flip! Let go of ↓ to finish it.', 2.4); }
-        } else { const pitch = Math.atan(clamp(fox.vy / Math.max(200, fox.vx), -1, 1.2)) * 0.6, aim = pitch + Math.round((fox.rot - pitch) / TAU) * TAU; fox.rot += (aim - fox.rot) * ease(dt, 4); }
+        fox.vy += G * (fox.vy < 0 && jumpHeld() && fox.airT < HOLD_T ? HOLD_G : 1) * dt; fox.x = nx; fox.y += fox.vy * dt; /* holding jump while he rises makes it a big one */
+        // flips: each press of ↓ in the air is one whole, clean flip (holding ↓ keeps flipping)
+        const dn = down(); if (dn && (!fox.downWas || fox.spin >= fox.flipQ * TAU - 0.01) && fox.airT > 0.04 && fox.flipQ < 3) fox.flipQ++; fox.downWas = dn;
+        if (fox.flipQ * TAU > fox.spin) {
+          fox.spinning = true; const da = Math.min(TAU / FLIP_T * dt, fox.flipQ * TAU - fox.spin); fox.spin += da; fox.rot += da;
+          if (!d.saidFlip) { d.saidFlip = true; say('Wheee! A flip! ↓ in the air for another!', 2.4); }
+        } else {
+          fox.spinning = false; const pitch = Math.atan(clamp(fox.vy / Math.max(200, fox.vx), -1, 1.2)) * 0.6, aim = pitch + Math.round((fox.rot - pitch) / TAU) * TAU; fox.rot += (aim - fox.rot) * ease(dt, 4); }
         const gy = g(fox.x);
         if (gy != null && fox.y >= gy) {
           if (py <= (g(px) ?? -1e9) + 4 || py <= gy + 40) land(gy); /* came down onto the snow */
@@ -213,21 +216,23 @@
     }
     const onRamp = (x) => L.kickers.some((kk) => x > kk.x - 190 && x <= kk.x);
     const gapAhead = (x) => L.gaps.some(([a, b]) => x > a - 60 && x < b);
-    function land(gy) {
+    function land(gy) { /* never a crash: a flip that is mostly done counts and snaps round; one barely started just settles flat on the runners */
       fox.y = gy; fox.ground = true; const ga = Math.atan(gs(fox.x));
-      const flips = Math.round(fox.spin / TAU), off = Math.abs(((fox.rot - ga) % TAU + TAU + Math.PI) % TAU - Math.PI);
-      fox.spinning = false;
-      if (off > 0.75) { // upside down: a tumble in the snow (no heart lost, just slow)
-        fox.crash = 0.9; fox.rot = ga; fox.spin = 0; sfx('hurt'); feedback('small'); burst(fox.x, gy - 20, 16, ['#ffffff', '#e8f4ff'], 260);
-        say(pick(['Oof! Land flat on the runners!', 'Whoops! Let go of ↓ a bit earlier.']), 2.4);
-      } else {
-        if (flips >= 1) { tricks += flips; fox.vx = Math.min(860, fox.vx + 140 * flips); sfx('powerup'); feedback('small'); float(fox.x, gy - 200, flips > 1 ? `FLIP ×${flips}! 🌟` : 'FLIP! 🌟', '#ffe27a'); burst(fox.x, gy - 60, 18, ['#ffd24a', '#fff2a8', '#ffffff'], 240); if (!d.saidTrick) { d.saidTrick = true; say('Woohoo! A flip gives me a speed boost!', 2.4); } }
-        else if (fox.vy > 900) { sfx('boing'); burst(fox.x, gy - 10, 10, ['#ffffff', '#e8f4ff'], 180); }
-        fox.rot = ga + Math.max(-0.75, Math.min(0.75, ((fox.rot - ga) % TAU + TAU + Math.PI) % TAU - Math.PI)); fox.spin = 0; /* the riding code eases the last bit flat */
-      }
+      const flips = Math.floor(fox.spin / TAU + 0.3);
+      fox.spinning = false; fox.flipQ = 0; fox.downWas = down();
+      if (flips >= 1) { tricks += flips; fox.vx = Math.min(fox.boost > 0 ? BOOST_V : 860, fox.vx + 140 * flips); sfx('powerup'); feedback('small'); float(fox.x, gy - 200, flips > 1 ? `FLIP ×${flips}! 🌟` : 'FLIP! 🌟', '#ffe27a'); burst(fox.x, gy - 60, 18, ['#ffd24a', '#fff2a8', '#ffffff'], 240); if (!d.saidTrick) { d.saidTrick = true; say('Woohoo! A flip gives me a speed boost!', 2.4); } }
+      else if (fox.vy > 900) sfx('boing');
+      burst(fox.x - 20, gy - 6, 6 + Math.min(10, Math.round(fox.vy / 120)), ['#ffffff', '#e8f4ff'], 160); /* snow spray */
+      fox.squash = Math.min(0.22, 0.06 + fox.vy / 6000);
+      fox.rot = ga + clamp(((fox.rot - ga) % TAU + TAU + Math.PI) % TAU - Math.PI, -0.45, 0.45); fox.spin = 0; /* the riding code eases the last bit flat */
       fox.vy = gs(fox.x) * fox.vx;
+      if (fox.buf > 0) { fox.buf = 0; actLatch = true; } /* pressed jump just before landing: jump again right away */
     }
     function pickups() {
+      for (const bx of L.boosts) if (fox.x > bx && fox.x < bx + 130 && fox.y > gAny(fox.x) - 60 && fox.boost < 0.8 && d.phase === 'play') {
+        fox.boost = 1.1; fox.vx = Math.max(fox.vx, BOOST_V * 0.92); sfx('whoosh'); feedback('small'); float(fox.x + 60, fox.y - 190, 'WHOOSH! 💨', '#bfe9ff');
+        if (!d.saidBoost) { d.saidBoost = true; say('Zoom! Speed strips make me super fast!', 2.4); }
+      }
       for (const s of stars) if (!s.got && near(s.x, s.y, fox.x, fy(), 75, 80)) { s.got = true; sfx('coin'); parts.push({ x: s.x, y: s.y, vx: 0, vy: -40, life: 0.4, t: 0, c: '#ffe27a', r: 6, spark: true, grav: 0 }); }
       for (const [i, a] of acorns.entries()) if (!a.got && near(a.x, a.y, fox.x, fy(), 85, 85)) {
         a.got = true; sfx('powerup'); feedback('small'); burst(a.x, a.y, 18, ['#ffd24a', '#fff2a8', '#ffffff'], 240); float(a.x, a.y - 40, `🌰 ${acorns.filter((q) => q.got).length}/3`, '#ffe27a');
@@ -332,6 +337,12 @@
       // pines behind the slope
       for (const p of pines) if (vis(p.x)) { const im = art('snow-pine'), y = gAny(p.x) + 14; if (im) putB(ctx, im, sx(p.x), sy(y), 230 * p.s * k); else emojiAt(ctx, '🌲', sx(p.x), sy(y - 90 * p.s), 170 * p.s * k); }
       drawSnow(ctx, k, w, h, sx, sy);
+      for (const bx of L.boosts) if (vis(bx)) { /* a glowing speed strip: chevrons that run forward */
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (let i = 0; i < 4; i++) { const x = bx + 15 + i * 30, y = g(x) - 8, a = 0.45 + 0.55 * Math.max(0, Math.sin(d.t * 9 - i * 1.2)), sl = Math.atan(gs(x));
+          ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(sl); ctx.strokeStyle = `rgba(80,200,255,${a.toFixed(2)})`; ctx.shadowColor = '#7fdcff'; ctx.shadowBlur = 14 * k; ctx.lineWidth = 7 * k;
+          ctx.beginPath(); ctx.moveTo(-10 * k, -12 * k); ctx.lineTo(8 * k, 0); ctx.lineTo(-10 * k, 12 * k); ctx.stroke(); ctx.restore(); }
+        ctx.restore(); }
       // the family: the twins and their snowman at the top, Chili Pepper at the checkpoint, all of them at the finish
       drawSnowman(ctx, k, sx, sy, 170, false); drawKids(ctx, k, sx, sy, 250, gAny(250) + 4);
       drawBunny(ctx, k, sx, sy, L.check + 150, gAny(L.check + 150) + 4);
@@ -366,6 +377,9 @@
       ctx.globalAlpha = 1;
       for (const tx of texts) { ctx.globalAlpha = clamp(1.4 - tx.t, 0, 1); ctx.font = `bold ${Math.round(30 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5 * k; ctx.strokeStyle = 'rgba(40,50,80,0.7)'; ctx.strokeText(tx.text, sx(tx.x), sy(tx.y)); ctx.fillStyle = tx.color; ctx.fillText(tx.text, sx(tx.x), sy(tx.y)); }
       ctx.globalAlpha = 1; ctx.textAlign = 'start';
+      if (!reduceMotion && d.phase === 'play' && (fox.vx > 760 || fox.boost > 0)) { /* speed streaks when he really flies */
+        const sp = clamp((fox.vx - 700) / 300, 0.2, 1); ctx.strokeStyle = `rgba(255,255,255,${(0.55 * sp).toFixed(2)})`; ctx.lineWidth = 3 * k;
+        for (let i = 0; i < 14; i++) { const yy = ((i * 0.137 + 0.05) % 1) * h, xx = (((i * 0.61 - d.t * (1.6 + i % 3 * 0.4)) % 1) + 1) % 1 * w, ln = (90 + (i % 4) * 40) * k * sp; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx + ln, yy); ctx.stroke(); } }
       // falling snow over everything
       if (!reduceMotion) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; for (const f of flakes) { ctx.beginPath(); ctx.arc(((f.x * w - cam * k * 0.15) % w + w) % w, f.y * h, f.r * k, 0, TAU); ctx.fill(); } }
       ctx.restore();
@@ -423,15 +437,15 @@
       ctx.fillStyle = 'rgba(255,255,255,0.9)'; for (let i = 0; i < 30; i++) { const xw = Math.floor(cam / 131) * 131 + i * 131, y = g(xw); if (y != null && Math.sin(d.t * 3 + i) > 0.6) star4(ctx, sx(xw + 30), sy(y + 30 + (i * 37) % 60), 4 * k); }
       ctx.restore();
       // the jump ramps: a wooden edge on the lip
-      for (const kk of L.kickers) if (kk.x > x0 && kk.x - 200 < x1) { /* planks along the curve of the snow ramp and a flag on its lip */
+      for (const kk of [...L.kickers, ...(L.bumps || [])]) if (kk.x > x0 && kk.x - 200 < x1) { /* planks along the curve of the snow ramp and a flag on its lip (blue on the little bumps) */
         const lipY = g(kk.x);
         ctx.strokeStyle = '#6e4626'; ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
         ctx.strokeStyle = '#a8743f'; ctx.lineWidth = 8 * k; ctx.beginPath();
-        for (let x = kk.x - 150; x <= kk.x; x += 10) { const y = g(Math.min(x, kk.x - 0.5)) - 3; if (x === kk.x - 150) ctx.moveTo(sx(x), sy(y)); else ctx.lineTo(sx(x), sy(y)); } ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,240,210,0.6)'; ctx.lineWidth = 2 * k; ctx.beginPath(); for (let x = kk.x - 140; x <= kk.x; x += 10) { const y = g(Math.min(x, kk.x - 0.5)) - 6; if (x === kk.x - 140) ctx.moveTo(sx(x), sy(y)); else ctx.lineTo(sx(x), sy(y)); } ctx.stroke();
+        const pl = kk.len ? 120 : 150; for (let x = kk.x - pl; x <= kk.x; x += 10) { const y = g(Math.min(x, kk.x - 0.5)) - 3; if (x === kk.x - pl) ctx.moveTo(sx(x), sy(y)); else ctx.lineTo(sx(x), sy(y)); } ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,240,210,0.6)'; ctx.lineWidth = 2 * k; ctx.beginPath(); for (let x = kk.x - pl + 10; x <= kk.x; x += 10) { const y = g(Math.min(x, kk.x - 0.5)) - 6; if (x === kk.x - pl + 10) ctx.moveTo(sx(x), sy(y)); else ctx.lineTo(sx(x), sy(y)); } ctx.stroke();
         ctx.lineCap = 'butt';
         const fx = kk.x - 4, fy = lipY - 4, wave = Math.sin(d.t * 6) * 4; ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.moveTo(sx(fx), sy(fy)); ctx.lineTo(sx(fx), sy(fy - 70)); ctx.stroke();
-        ctx.fillStyle = '#e8453c'; ctx.beginPath(); ctx.moveTo(sx(fx), sy(fy - 70)); ctx.lineTo(sx(fx + 34), sy(fy - 60 + wave)); ctx.lineTo(sx(fx), sy(fy - 48)); ctx.closePath(); ctx.fill(); }
+        ctx.fillStyle = kk.len ? '#3c8ee8' : '#e8453c'; ctx.beginPath(); ctx.moveTo(sx(fx), sy(fy - 70)); ctx.lineTo(sx(fx + 34), sy(fy - 60 + wave)); ctx.lineTo(sx(fx), sy(fy - 48)); ctx.closePath(); ctx.fill(); }
     }
     function drawBall(ctx, x, y, r, rot, big) {
       ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
@@ -486,8 +500,9 @@
     function drawFox(ctx, k, sx, sy) {
       if (fox.inv > 0 && d.phase === 'play' && Math.floor(fox.inv * 12) % 2) return;
       ctx.save(); ctx.translate(sx(fox.x), sy(fox.y + 6));
-      if (fox.crash > 0) { ctx.rotate(fox.crash * 9); ctx.translate(0, -50 * k); }
+      if (fox.crash > 0) { ctx.translate(0, -60 * k); ctx.rotate(fox.crash * 9); ctx.translate(0, 60 * k); } /* a tumble spins round his middle, above the snow */
       else ctx.rotate(fox.rot + (fox.wob > 0 ? Math.sin(fox.wob * 40) * fox.wob * 0.35 : 0)); /* a bump wobbles the sled */
+      if (fox.squash) ctx.scale(1 + fox.squash * 0.6, 1 - fox.squash); /* squash on landing, stretch on take-off */
       const air = !fox.ground && (fox.airT > 0.12 || d.phase === 'win'), im = art(air ? 'sled-air' : 'sled-ride') || art('sled-ride');
       if (im) { const tilt = fox.ground ? Math.sin(d.t * 18) * 0.012 * Math.min(1, fox.vx / 600) : 0; putB(ctx, im, 0, 0, (air ? 175 : 150) * k, tilt); }
       else if (window.Sprites && window.Sprites.drawDad) { /* pixel look: the pixel Timmy sitting on his sled (legs tucked up in the air), not an emoji head */

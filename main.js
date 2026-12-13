@@ -1132,6 +1132,12 @@ ipcMain.handle('disco-music', () => {
   try { if (fs.statSync(p).size > 80 * 1024 * 1024) return null; return fs.readFileSync(p); }
   catch { return null; }
 });
+// 🔊 the game sound effects (assets/sfx/*.mp3), as raw bytes keyed by name; the page decodes them
+ipcMain.handle('game-sfx', () => {
+  const dir = path.join(__dirname, 'assets', 'sfx'), out = {};
+  try { for (const f of fs.readdirSync(dir)) if (/^[A-Za-z]+\.mp3$/.test(f)) out[f.slice(0, -4)] = fs.readFileSync(path.join(dir, f)); } catch {}
+  return out;
+});
 // ✈️ the song for the plane battle, as raw bytes (the page decodes it); null = no song
 ipcMain.handle('battle-music', () => {
   const p = config.battleMusic;

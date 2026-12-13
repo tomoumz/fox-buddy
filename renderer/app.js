@@ -27,7 +27,8 @@
     chat: async () => ({ offline: true }),
     customFox: async () => null, feltPack: async () => (window.__fakeFelt || null),
     discoMusic: async () => (window.__discoSong || null),
-    battleMusic: async () => (window.__battleSong || null)
+    battleMusic: async () => (window.__battleSong || null),
+    gameSfx: async () => (window.__gameSfx || null)
   };
   const { drawPlane, drawEnemyCarrot, drawChair, drawBedBack, drawBedFront, drawBalloon, drawToy, drawBunny, drawLips, drawKit, drawRide, drawCarrotIcon, drawDad, drawDiscoArm, drawHeart, drawStarburst, outline } = window.Sprites;
   const L = window.Lines;
@@ -257,6 +258,8 @@
     crunch: () => { tone(140, 0.05, { type: 'sawtooth', vol: 0.03 }); tone(95, 0.06, { type: 'sawtooth', vol: 0.03, when: 0.06 }); tone(180, 0.04, { type: 'square', vol: 0.02, when: 0.13 }); },
     bell: () => { for (const w of [0, 0.22]) { tone(2093, 0.1, { type: 'sine', vol: 0.045, when: w }); tone(2637, 0.18, { type: 'sine', vol: 0.03, when: w + 0.05 }); } },
     win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.1, { when: i * 0.07 })),
+    whoosh: () => { tone(200, 0.35, { type: 'sawtooth', vol: 0.02, slide: 900 }); tone(500, 0.25, { type: 'triangle', vol: 0.025, when: 0.05, slide: 1500 }); },
+    fall: () => tone(900, 0.6, { type: 'triangle', vol: 0.04, slide: 150 }),
     dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => tone(f, 0.12, { when: k * 1.6 + i * 0.2 })); }
   };
   const PENTA = [262, 294, 330, 392, 440, 523]; // talking sounds like a few soft notes, not beeps
@@ -281,9 +284,44 @@
     crunch: () => [[0, 1300], [0.07, 1000], [0.14, 1600]].forEach(([w, f]) => puff(0.05, { freq: f, q: 1.4, vol: 0.11, when: w })),
     bell: () => { for (const w of [0, 0.24]) { chime(1047, 0.5, { when: w, vol: 0.08 }); chime(1319, 0.7, { when: w + 0.06, vol: 0.06 }); } },
     win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => chime(f, 0.45, { when: i * 0.08 })),
+    whoosh: () => { puff(0.45, { freq: 400, slide: 2600, q: 1.2, vol: 0.14 }); hum(220, 0.3, { slide: 520, vol: 0.05 }); }, /* a rush of wind: the speed strips */
+    fall: () => { hum(880, 0.65, { slide: 160, vol: 0.08 }); puff(0.5, { freq: 1200, slide: 300, vol: 0.05 }); }, /* a slide-whistle drop: down a crevasse */
     dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => mallet(f, 0.22, { when: k * 1.6 + i * 0.2 })); }
   };
-  const sfx = new Proxy(chipSfx, { get: (t, k) => (feltUi && softSfx[k]) || t[k] }); // the set that goes with the look on screen
+  // Recorded game sounds (assets/sfx, made with Higgsfield's Mirelo SFX). When one has loaded it plays instead of
+  // the synth; until then, or if it can't load, the synth sound above plays as before. Talking (blip) stays synth.
+  const SAMPLED = { jump: 0.55, hop: 0.5, coin: 0.5, powerup: 0.45, hurt: 0.5, pop: 0.55, boing: 0.5, thud: 0.6, boom: 0.5, throwIt: 0.5, bell: 0.4, fanfare: 0.45, win: 0.45, whoosh: 0.5, fall: 0.5 };
+  const samples = {}; let samplesAsked = false;
+  function loadSamples() {
+    if (samplesAsked || !actx || !api.gameSfx) return;
+    samplesAsked = true;
+    api.gameSfx().then(all => { for (const [n, bytes] of Object.entries(all || {})) if (SAMPLED[n]) {
+      const ab = bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes;
+      actx.decodeAudioData(ab).then(b => { samples[n] = b; }, () => {});
+    } }, () => {});
+  }
+  function playSample(n) {
+    const b = samples[n];
+    if (!b) return false;
+    try {
+      const src = actx.createBufferSource(), g = actx.createGain();
+      src.buffer = b; src.playbackRate.value = 0.96 + Math.random() * 0.08; // a touch of variety so repeats don't sound stamped
+      g.gain.value = SAMPLED[n];
+      src.connect(g).connect(actx.destination); src.start();
+      return true;
+    } catch { return false; }
+  }
+  const synthSfx = new Proxy(chipSfx, { get: (t, k) => (feltUi && softSfx[k]) || t[k] }); // the set that goes with the look on screen
+  const sfx = new Proxy(synthSfx, { get: (t, k) => {
+    const synth = t[k];
+    if (typeof k !== 'string' || !SAMPLED[k]) return synth;
+    return (...a) => {
+      if (!cfg.sound) return;
+      try { actx = actx || new AudioContext(); loadSamples(); } catch {}
+      if (!playSample(k) && synth) synth(...a);
+    };
+  } });
+  if (cfg.sound) { try { actx = actx || new AudioContext(); loadSamples(); } catch {} } // decode them early so the first jump already sounds right
 
   // ---------- Timmy ----------
   const dad = { lift: 0, star: 0, hunger: 30, carrotBites: null, coffee: 0, x: W * 0.62, jump: 0, vy: 0, dir: -1, kind: 'stand', target: null, speed: 60, frame: 0, ft: 0, eyes: 'open',

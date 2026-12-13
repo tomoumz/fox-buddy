@@ -1,6 +1,6 @@
 {
-  "version": "1.42.0",
-  "file": "fox-buddy-1.42.0.tar.gz",
-  "sha256": "dafbca322b5743bfe5ebd13d67516ad0632ce452d8774c47c8badd5bde679629",
-  "notes": "Play menu tidied: Plane mission, Go diving and Flight scores removed; Daily quests and Timmy's Adventure stay. Daily quests now come from the Adventure, disco night and feeding Timmy"
+  "version": "1.43.0",
+  "file": "fox-buddy-1.43.0.tar.gz",
+  "sha256": "346067672b15ccbc580ee6800fc80a697c81e32d04d11f9713927e1e6b88e174",
+  "notes": "Snow sled: tap to hop, hold for a big jump, one press = one clean flip, no more crash tumbles; speed strips, bumps and star arcs; real recorded game sounds"
 }
