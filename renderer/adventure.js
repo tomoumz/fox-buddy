@@ -192,7 +192,7 @@
     // ---------------------------------------------------------------- flying
     function updatePlane(dt) {
       const dx = (right() ? 1 : 0) - (left() ? 1 : 0), dy = (down() ? 1 : 0) - (up() ? 1 : 0);
-      const fight = boss.state === 'fight';
+      const fight = boss.state === 'fight' || prize.state === 'free'; /* at the sergeant, and while the prize floats down, he can fly back and forth */
       const tvx = fight ? dx * 420 : dx > 0 ? 560 : dx < 0 ? 110 : 300; // he cruises forward; at the sergeant he can hover about
       const [wx, wy] = windAt(fox.x, fox.y);
       fox.vx += (tvx - fox.vx) * ease(dt, tvx < fox.vx ? 5 : 3); fox.vy += (dy * 430 + wy - fox.vy) * ease(dt, 6);
@@ -358,9 +358,15 @@
     function updatePrize(dt) {
       if (prize.state === 'held') { if (FLY) { prize.x = boss.x + 20; prize.y = boss.y + 230 + Math.sin(d.t * 2) * 8; } else { prize.x = L.chestX; prize.y = GY - 70; } return; }
       if (prize.state !== 'free') return;
-      if (FLY) { prize.vy = Math.min(prize.vy + 40 * dt, 70); prize.x += Math.sin(d.t * 1.6) * 50 * dt; prize.y = Math.min(prize.y + prize.vy * dt, 640); }
+      if (FLY) { prize.vy = Math.min(prize.vy + 40 * dt, 70); prize.x += Math.sin(d.t * 1.6) * 50 * dt; prize.y = Math.min(prize.y + prize.vy * dt, 560); }
       else { prize.y = Math.max(prize.y + prize.vy * dt, SURF + 70); prize.x += Math.sin(d.t * 1.4) * 30 * dt; }
       prize.x = clamp(prize.x, L.arena[0] + 100, L.arena[1] - 60);
+      prize.freeT = (prize.freeT || 0) + dt;
+      if (prize.freeT > 2.5) { /* still not caught: it drifts over to Timmy, so nobody gets stuck */
+        const dx = fox.x - prize.x, dy = fox.y - prize.y, l = Math.hypot(dx, dy) || 1, sp = Math.min(260, 60 + (prize.freeT - 2.5) * 60);
+        prize.x += dx / l * sp * dt; prize.y += dy / l * sp * dt;
+      }
+      prize.x = clamp(prize.x, cam + 80, cam + viewW() - 80); /* and it never floats off the screen */
     }
     function win() {
       if (d.phase !== 'play') return;
@@ -556,8 +562,9 @@
         ctx.strokeStyle = '#6a5a4a'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(sx(B.x), sy(B.y + 150)); ctx.lineTo(sx(prize.state === 'held' ? prize.x : B.x), sy(prize.state === 'held' ? prize.y - 30 : B.y + 170)); ctx.stroke();
         ctx.save(); ctx.translate(sx(B.x), sy(B.y - 40)); ctx.scale(1 + sq * 0.3, 1 - sq); ctx.rotate(B.state === 'beaten' ? Math.sin(B.beaten * 6) * 0.2 : Math.sin(d.t * 0.8) * 0.04);
         if (im) put(ctx, im, 0, 50 * k, 380 * k); else emojiAt(ctx, '🎈', 0, 0, 280 * k);
-        if (rider && B.state !== 'beaten') { /* the sergeant stands in the basket: draw him, then the basket's front again over his legs */
-          put(ctx, rider, 0, 188 * k, 124 * k, Math.sin(d.t * 3) * 0.08);
+        if (rider) { /* the sergeant stands in the basket (beaten, he sinks away in it, dizzy): draw him, then the basket's front again over his legs */
+          put(ctx, rider, 0, 188 * k, 124 * k, B.state === 'beaten' ? Math.sin(B.beaten * 9) * 0.3 : Math.sin(d.t * 3) * 0.08);
+          if (B.state === 'beaten') emojiAt(ctx, '💫', 0, 110 * k, 40 * k);
           if (im) { const hh = 380 * k, ww = hh * im.width / im.height, top = 50 * k - hh / 2, cut = 0.905; ctx.drawImage(im, 0, im.height * cut, im.width, im.height * (1 - cut), -ww / 2, top + hh * cut, ww, hh * (1 - cut)); }
         }
         ctx.restore();

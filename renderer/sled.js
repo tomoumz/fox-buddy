@@ -11,7 +11,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rand = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
-  const TICK = 1 / 120, INV = 1.5, G = 1900, JUMP = 760, SPIN = 11;
+  const TICK = 1 / 120, INV = 1.5, G = 2600, JUMP = 820, SPIN = 11.5; // snappy sled hops, not floaty ones
   const CRUISE = 470, FAST = 720, SLOW = 240;
 
   const LEVEL5 = {
@@ -24,17 +24,20 @@
       boss: 'There he is! Jump and land on his toboggan!', drop: 'The scarf is flying! Catch it!',
       win: ['Got the scarf! 🧣 The snowman will be so cosy!', 'Scarf saved! 🧣 Hot cocoa for everyone!']
     },
-    check: 5200, heart: { x: 9800, y: 470 },
-    // the slope: points joined by smooth curves (y grows downward), jump ramps and crevasses
-    points: [[0, 560], [700, 560], [1300, 690], [1800, 650], [2300, 740], [2650, 700], [3100, 760], [3800, 740], [4300, 640], [4700, 600],
-      [5200, 600], [5600, 610], [6100, 720], [6400, 700], [6800, 760], [7000, 560], [7600, 640], [8200, 700], [8900, 780], [9300, 640], [10000, 620]],
-    kickers: [{ x: 1650, h: 60 }, { x: 2800, h: 85 }, { x: 3950, h: 60 }, { x: 6050, h: 95 }, { x: 9050, h: 70 }],
-    gaps: [[2380, 2560], [3420, 3620], [6420, 6600], [8420, 8600]],
-    rocks: [1300, 4480, 7450],
-    ices: [5100, 7950],
-    throwers: [900, 5650, 9650],
-    chase: { x0: 7050, x1: 8950 },
-    acorns: [{ x: 2960, y: 420 }, { x: 3520, y: 560 }, { x: 6260, y: 300 }]
+    check: 5300, heart: { x: 9800, up: 130 },
+    // the slope: points joined by smooth curves (y grows downward, so it is a real run down the mountain and the
+    // camera follows him down), the jump ramps and the crevasses. Every crevasse has a ramp right at its edge, and
+    // nothing sits in the 1000 px after a ramp, where he can land however fast he went and however he jumped.
+    points: [[0, 500], [650, 500], [1200, 600], [1500, 615], [1800, 585], [2150, 670], [2450, 720], [2700, 790], [3200, 840], [3600, 900], [3900, 880],
+      [4300, 950], [4600, 990], [4850, 1060], [5300, 1090], [5800, 1120], [6200, 1170], [6500, 1180], [6800, 1230], [7050, 1300], [7500, 1360],
+      [8000, 1430], [8300, 1450], [8550, 1490], [8800, 1560], [9300, 1620], [10000, 1660]],
+    kickers: [{ x: 2450, h: 70 }, { x: 4600, h: 70 }, { x: 6800, h: 75 }, { x: 8550, h: 70 }],
+    gaps: [[2450, 2600], [4600, 4750], [6800, 6950], [8550, 8700]],
+    rocks: [1800, 5850],
+    ices: [3550, 8000],
+    throwers: [1100, 4000, 6250], // each hazard sits 500+ px before the next ramp, so hopping it never lands him in a crevasse
+    chase: { x0: 6900, x1: 8950 },
+    acorns: [{ x: 2780, up: 330 }, { x: 4930, up: 330 }, { x: 7150, up: 340 }] // high over three of the crevasse jumps: jump at the lip to reach them
   };
 
   // the height of the snow at x (null over a crevasse)
@@ -42,7 +45,7 @@
     const P = L.points, last = P[P.length - 1];
     const base = (x) => {
       if (x <= P[0][0]) return P[0][1];
-      if (x >= last[0]) { const t = x - last[0]; return last[1] + Math.sin(t * 0.0035) * 55 + Math.sin(t * 0.0013) * 35 * Math.min(1, t / 800); } // past the map: gentle endless hills for the race with the sergeant
+      if (x >= last[0]) { const t = x - last[0]; return last[1] + t * 0.08 + Math.sin(t * 0.0035) * 40 * Math.min(1, t / 600); } // past the map: endless gentle hills on down the mountain for the race with the sergeant
       let i = 1; while (P[i][0] < x) i++;
       const [x0, y0] = P[i - 1], [x1, y1] = P[i], t = (x - x0) / (x1 - x0);
       return y0 + (y1 - y0) * (1 - Math.cos(t * Math.PI)) / 2;
@@ -70,11 +73,12 @@
     d.key = (code, isDown) => { if (isDown) { if ((code === 'Space' || code === 'KeyZ') && !keys.has(code)) actLatch = true; keys.add(code); } else keys.delete(code); };
     d.pad = (x, jump, y = 0, act = false) => { if (jump && !padAct) actLatch = true; padX = x; padY = act ? 1 : y; padAct = jump; };
 
-    let acc = 0, trauma = 0, shakeT = 0, hitStop = 0, flash = 0, cam = 0;
+    let acc = 0, trauma = 0, shakeT = 0, hitStop = 0, flash = 0, cam = 0, camY = 0;
+    const camYFor = (x) => gAny(x + 220) - 610; // the camera follows the slope down: the snow just ahead sits ~2/3 down the screen
     const reduceMotion = (() => { try { return !!(env.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; } })();
     let hearts = 3, checkpoint = START, checkpointHit = false, falls = 0, hits = 0, tricks = 0, celebrateT = 0, winX = 0;
-    const heart = { ...L.heart, got: false };
-    const acorns = L.acorns.map((a) => ({ ...a, got: false, hint: rand(0, 2) }));
+    const heart = { x: L.heart.x, y: gAny(L.heart.x) - L.heart.up, got: false };
+    const acorns = L.acorns.map((a) => ({ x: a.x, y: gAny(a.x) - a.up, got: false, hint: rand(0, 2) }));
     const stars = makeStars().map((p) => ({ ...p, got: false }));
     const rocks = L.rocks.map((x) => ({ x }));
     const ices = L.ices.map((x) => ({ x }));
@@ -90,8 +94,9 @@
       const out = [];
       const run = (x0, x1, nn) => { for (let i = 0; i < nn; i++) { const x = lerp(x0, x1, nn === 1 ? 0.5 : i / (nn - 1)), y = g(x); if (y != null) out.push({ x, y: y - 95 }); } };
       const arc = (x0, x1, nn, hgt) => { for (let i = 0; i < nn; i++) { const t = i / (nn - 1), x = lerp(x0, x1, t); out.push({ x, y: lerp(gAny(x0), gAny(x1), t) - 110 - Math.sin(t * Math.PI) * hgt }); } };
-      run(700, 1000, 4); arc(1680, 1950, 4, 110); run(2600, 2700, 2); arc(2830, 3080, 4, 150); arc(3380, 3680, 4, 120); run(3750, 3850, 2); arc(3980, 4200, 3, 90);
-      run(4550, 4800, 4); run(5300, 5600, 4); arc(6080, 6380, 4, 160); arc(6390, 6640, 3, 90); run(7100, 7500, 5); run(7950, 8100, 3); arc(8390, 8640, 4, 110); run(9150, 9280, 2); arc(9080, 9200, 2, 60); run(9700, 9900, 3);
+      run(700, 950, 4); arc(1700, 1900, 3, 80); run(2150, 2380, 3); arc(2470, 2700, 4, 90); run(3000, 3400, 4); arc(3580, 3720, 3, 80);
+      run(4300, 4520, 3); arc(4620, 4850, 4, 90); run(5300, 5600, 4); arc(5780, 5920, 3, 80); run(6400, 6700, 4); arc(6820, 7050, 4, 95);
+      run(7300, 7800, 5); arc(7930, 8070, 3, 80); run(8250, 8470, 3); arc(8570, 8800, 4, 90); run(9100, 9500, 4); run(9700, 9900, 3);
       return out;
     }
     const burst = (x, y, nn, colors, sp = 260) => { for (let i = 0; i < nn; i++) parts.push({ x, y, vx: rand(-sp, sp), vy: rand(-sp * 1.2, -sp * 0.2), life: rand(0.5, 0.9), t: 0, c: pick(colors), r: rand(3, 7), grav: 800 }); };
@@ -100,7 +105,7 @@
     const near = (ax, ay, bx, by, rx, ry = rx) => ((ax - bx) / rx) ** 2 + ((ay - by) / ry) ** 2 < 1;
     const fy = () => fox.y - 55; // the middle of Timmy on his sled
 
-    function place(x, vx = 380) { fox.x = x; fox.y = g(x) ?? gAny(x); fox.vx = vx; fox.vy = 0; fox.ground = true; fox.rot = Math.atan(gs(x)); fox.spin = 0; fox.spinning = false; fox.crash = 0; fox.inv = INV; }
+    function place(x, vx = 470) { cam = Math.max(0, x - viewW() * 0.3); camY = camYFor(x); fox.x = x; fox.y = g(x) ?? gAny(x); fox.vx = vx; fox.vy = 0; fox.ground = true; fox.rot = Math.atan(gs(x)); fox.spin = 0; fox.spinning = false; fox.crash = 0; fox.inv = INV; }
     function respawn() {
       hearts = 3; place(checkpoint);
       if (boss.state === 'fight') boss.state = 'wait';
@@ -137,7 +142,7 @@
       for (let i = texts.length - 1; i >= 0; i--) if (texts[i].t > 1.2) texts.splice(i, 1);
       for (const a of acorns) { a.hint -= dt; if (a.hint <= 0 && !a.got) { a.hint = rand(2.2, 3.6); for (let q = 0; q < 5; q++) parts.push({ x: a.x + rand(-30, 30), y: a.y + rand(-30, 20), vx: rand(-20, 20), vy: rand(-60, -20), life: 0.9, t: 0, c: '#ffe27a', r: 3, spark: true, grav: 0 }); } }
       const vw = viewW(), want = fox.x - vw * (0.3 + 0.08 * clamp((fox.vx - CRUISE) / 250, -1, 1));
-      cam = Math.max(0, lerp(cam, want, ease(dt, 6)));
+      cam = Math.max(0, lerp(cam, want, ease(dt, 6))); camY = lerp(camY, camYFor(fox.x), ease(dt, 3.5));
     }
 
     // ---------------------------------------------------------------- riding
@@ -152,6 +157,7 @@
         if (fox.ground) fox.vx += (tv - fox.vx) * ease(dt, right() || left() ? 2.2 : 1.4);
         else fox.vx += ((right() ? FAST : left() ? SLOW : fox.vx) - fox.vx) * ease(dt, 0.5);
         fox.vx = clamp(fox.vx, 120, 860);
+        if (fox.ground && onRamp(fox.x)) fox.vx = Math.max(fox.vx, CRUISE); /* a ramp always carries him over its crevasse, even braking */
         const upNow = up(), jumpPress = actLatch || (upNow && !upWas); upWas = upNow; actLatch = false;
         if (jumpPress && (fox.ground || fox.coyote > 0)) { // jump
           fox.vy = Math.min(fox.vy, s * fox.vx) - JUMP; fox.ground = false; fox.coyote = 0; fox.spin = 0; fox.airT = 0; sfx('jump');
@@ -181,9 +187,9 @@
           if (py <= (g(px) ?? -1e9) + 4 || py <= gy + 40) land(gy); /* came down onto the snow */
           else { fox.x = px; fox.vx *= 0.3; } /* already down in the crevasse: its far wall stops him */
         }
-        if (fox.y > 1150) { // down a crevasse
+        if (fox.y > gAny(fox.x) + 420) { // down a crevasse
           sfx('fall'); falls++; fox.inv = 0;
-          if (!hurt(fox.x, fox.y, pick(['Whoa! Jump the gaps in the snow!', 'Brr! Jump earlier next time.']), false)) place(Math.max(checkpoint, fox.safeX - 250));
+          if (!hurt(fox.x, fox.y, pick(['Whoa! Jump the gaps in the snow!', 'Brr! Go fast up the ramp and jump!']), false)) place(Math.max(checkpoint, fox.safeX - 450));
         }
       }
       if (!d.saidFast && d.t > 6.5) { d.saidFast = true; say('→ to go faster, ← to slow down, Space to jump!', 3); }
@@ -202,6 +208,7 @@
       if (giant.on && !giant.done && near(giant.x, giant.y - 140, fox.x, fy(), 190, 170)) { hurt(giant.x, giant.y, 'Squish! Hold → to outrun the snowball!'); giant.x = fox.x - 900; }
       pickups();
     }
+    const onRamp = (x) => L.kickers.some((kk) => x > kk.x - 190 && x <= kk.x);
     const gapAhead = (x) => L.gaps.some(([a, b]) => x > a - 60 && x < b);
     function land(gy) {
       fox.y = gy; fox.ground = true; const ga = Math.atan(gs(fox.x));
@@ -236,14 +243,15 @@
         if (t.dead) { t.squash += dt; continue; }
         t.arm = Math.max(0, t.arm - dt); t.t -= dt;
         const dx = t.x - fox.x;
-        if (t.t <= 0 && dx > 250 && dx < 1150 && d.phase === 'play') { t.t = 2.3; t.arm = 0.35; const gy = gAny(t.x); balls.push({ x: t.x - 20, y: gy - 120, vx: -230, vy: -520, r: 26, air: true, rot: 0 }); sfx('throwIt'); }
+        if (t.t <= 0 && dx > 450 && dx < 1250 && d.phase === 'play' && fox.ground && ![...L.rocks, ...L.ices].some((x) => x > fox.x - 60 && x < t.x)) { t.t = 2.8; t.arm = 0.35; const gy = gAny(t.x); balls.push({ x: t.x - 40, x0: t.x - 40, y: gy - 26, vx: -130, vy: 0, r: 26, air: false, rot: 0 }); sfx('throwIt'); } /* he rolls them down at Timmy: easy to see, easy to hop */
       }
       for (const b of balls) {
         if (b.dead) continue;
         b.rot += b.vx * dt / Math.max(10, b.r);
-        if (b.air) { b.vy += 1300 * dt; b.x += b.vx * dt; b.y += b.vy * dt; const gy = g(b.x); if (gy != null && b.y + b.r > gy) { b.dead = true; burst(b.x, gy - 10, 8, ['#ffffff', '#e8f4ff'], 140); } if (b.y > 1200) b.dead = true; }
+        if (b.air) { b.vy += 1300 * dt; b.x += b.vx * dt; b.y += b.vy * dt; const gy = g(b.x); if (gy != null && b.y + b.r > gy) { b.dead = true; burst(b.x, gy - 10, 8, ['#ffffff', '#e8f4ff'], 140); } if (b.y > gAny(b.x) + 500) b.dead = true; }
         else { b.x += b.vx * dt; const gy = g(b.x); if (gy == null) { b.air = true; b.vy = 0; } else b.y = gy - b.r; }
         if (b.x < cam - 400) b.dead = true;
+        if (b.x0 != null && b.x0 - b.x > 550 && !b.dead) { b.dead = true; burst(b.x, b.y, 8, ['#ffffff', '#e8f4ff'], 140); } /* a thrown snowball puffs out after a short roll */
       }
       for (let i = balls.length - 1; i >= 0; i--) if (balls[i].dead) balls.splice(i, 1);
       // the giant snowball rolls down behind him
@@ -300,7 +308,7 @@
       const st = 1 + (got >= Math.ceil(stars.length * 0.75) ? 1 : 0) + (nA === 3 ? 1 : 0);
       d.result = { stars: st, starsGot: got, starsTotal: stars.length, acorns: acorns.reduce((m, a, i) => m | (a.got ? 1 << i : 0), 0), nAcorns: nA, time: Math.round(d.t * 10) / 10, hits, falls, tricks };
       say(pick(L.lines.win), 3);
-      for (let q = 0; q < 40; q++) parts.push({ x: fox.x + rand(-250, 500), y: rand(100, 400), vx: rand(-80, 80), vy: rand(-50, 100), life: rand(1.5, 2.5), t: 0, c: pick(['#ff5a4a', '#ffd24a', '#5fb8ff', '#8fe07a', '#ff9ec0']), r: rand(4, 8), confetti: true, grav: 120 });
+      for (let q = 0; q < 40; q++) parts.push({ x: fox.x + rand(-250, 500), y: camY + rand(100, 400), vx: rand(-80, 80), vy: rand(-50, 100), life: rand(1.5, 2.5), t: 0, c: pick(['#ff5a4a', '#ffd24a', '#5fb8ff', '#8fe07a', '#ff9ec0']), r: rand(4, 8), confetti: true, grav: 120 });
       env.onWin && env.onWin(d.result);
     }
     function updateWin(dt) { // he slides to a stop next to the snowman and hops for joy
@@ -313,7 +321,7 @@
 
     // ---------------------------------------------------------------- drawing
     d.draw = (ctx) => {
-      const k = u(), w = W(), h = H(), sx = (x) => (x - cam) * k, sy = (y) => y * k, vis = (x, m = 300) => x > cam - m && x < cam + viewW() + m;
+      const k = u(), w = W(), h = H(), sx = (x) => (x - cam) * k, sy = (y) => (y - camY) * k, vis = (x, m = 300) => x > cam - m && x < cam + viewW() + m;
       ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       const sh = reduceMotion ? 0 : trauma * trauma;
       if (sh > 0) { ctx.translate(w / 2, h / 2); ctx.rotate(0.012 * sh * Math.sin(shakeT * 33)); ctx.translate(-w / 2 + 16 * k * sh * Math.sin(shakeT * 51), -h / 2 + 11 * k * sh * Math.sin(shakeT * 69)); }
@@ -393,7 +401,7 @@
       close();
       ctx.fill(fill); ctx.stroke(edge);
       // soft blue shading lower down, and sparkles in the snow
-      const gr = ctx.createLinearGradient(0, sy(700), 0, h); gr.addColorStop(0, 'rgba(160,200,235,0)'); gr.addColorStop(1, 'rgba(160,200,235,0.35)'); ctx.save(); ctx.clip(fill); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+      const gr = ctx.createLinearGradient(0, h * 0.72, 0, h); gr.addColorStop(0, 'rgba(160,200,235,0)'); gr.addColorStop(1, 'rgba(160,200,235,0.35)'); ctx.save(); ctx.clip(fill); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = 'rgba(255,255,255,0.9)'; for (let i = 0; i < 30; i++) { const xw = Math.floor(cam / 131) * 131 + i * 131, y = g(xw); if (y != null && Math.sin(d.t * 3 + i) > 0.6) star4(ctx, sx(xw + 30), sy(y + 30 + (i * 37) % 60), 4 * k); }
       ctx.restore();
       // the jump ramps: a wooden edge on the lip
@@ -463,9 +471,9 @@
     // ---------------------------------------------------------------- what the app shows
     d.fox = fox;
     d.state = () => ({ hearts, stars: stars.filter((s) => s.got).length, starsTotal: stars.length, acorns: acorns.map((a) => a.got), boss: boss.state, bossHp: boss.hp, check: checkpointHit, time: d.t, phase: d.phase, air: null, tricks });
-    d.foxScreen = () => [(fox.x - cam) * u(), (fox.y - 180) * u()];
+    d.foxScreen = () => [(fox.x - cam) * u(), (fox.y - 180 - camY) * u()];
     d.level = L; d.world = { stars, acorns, boss, teddy: prize, prize, rocks, ices, throwers, balls, giant, ground: g, slope: gs, groundAny: gAny, get cam() { return cam; } };
-    d.ready = 3; float(fox.x + 120, fox.y - 230, '3', '#ffffff');
+    camY = camYFor(START); d.ready = 3; float(fox.x + 120, fox.y - 230, '3', '#ffffff');
     say(pick(L.lines.start), 3.5);
     return d;
   }

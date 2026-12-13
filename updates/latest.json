@@ -1,6 +1,6 @@
 {
-  "version": "1.38.0",
-  "file": "fox-buddy-1.38.0.tar.gz",
-  "sha256": "921f361fecbbf50a5bc8b43aa630cf28b96108bee9d15184b10b11c5d05649e3",
-  "notes": "All levels are now one game: Timmy's Adventure in the Play menu plays them one after another. The controller's circle button no longer quits a level or the dive."
+  "version": "1.39.0",
+  "file": "fox-buddy-1.39.0.tar.gz",
+  "sha256": "7808c711d2ea69e08bfcf15a33dff638f23ebbd57c9a9c21f95789512762e843",
+  "notes": "Snow level redone: a real downhill run with a camera that follows, a ramp before every gap, snappier jumps and rolling snowballs. Level 3 no longer gets stuck after the balloon boss; the basket floats to Timmy."
 }
