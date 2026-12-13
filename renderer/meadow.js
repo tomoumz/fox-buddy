@@ -1,0 +1,333 @@
+// 🏃 Carrot Meadow: Timmy's own side-scrolling platform level. The whole screen becomes a felt meadow.
+// Level 1, "The Teddy Rescue": the carrot gang's sergeant snatched the twins' teddy. Timmy runs and jumps
+// across the meadow (one-way platforms, pits, a bouncy mushroom, drifting wool clouds), stomps the carrots,
+// collects felt stars, finds three secret golden acorns (one behind a bush, one high up off a mushroom bounce,
+// one above the wool clouds: each gives off a little sparkle now and then as a hint), passes Chili Pepper at the
+// halfway checkpoint, and takes the teddy back from the sergeant at the end.
+// The felt look uses the run-*.png pictures plus the walk, carrot, family and prop pictures of the art pack;
+// without them everything is drawn with simple shapes and emoji, so the level works with either look.
+(() => {
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rand = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+  // world units: the level is laid out for a 900 px high screen and scaled to the real one
+  const GY = 790;                     // the top of the ground
+  const FH = 175;                     // Timmy's height
+  const RUN = 520, ACC = 3200, AIR_ACC = 2000, FRICTION = 3600, GRAV = 2700, JUMP = 1160, CUT = 420, MUSH = 1720, STOMP = 820;
+  const COYOTE = 0.11, BUFFER = 0.13, INV = 1.5, END = 9700;
+
+  // ---------------------------------------------------------------- level 1
+  const LEVEL = {
+    name: 'The Teddy Rescue',
+    ground: [[-300, 1500], [1700, 2700], [2950, 3700], [4300, 5300], [5500, 6500], [7400, END + 300]],
+    islands: [{ x: 2000, y: 600, w: 190 }, { x: 2380, y: 480, w: 190 }, { x: 3600, y: 360, w: 170 }, { x: 3870, y: 660, w: 170 }, { x: 4110, y: 580, w: 170 },
+      { x: 4860, y: 380, w: 170 }, { x: 5090, y: 250, w: 150 }],
+    stumps: [{ x: 820 }, { x: 6250 }],
+    clouds: [{ x0: 6600, x1: 6880, y: 690, w: 200, sp: 0.55 }, { x: 7070, y0: 460, y1: 700, w: 190, sp: 0.45, vert: true }, { x0: 7180, x1: 7300, y: 610, w: 170, sp: 0.8, ph: 1.5 }],
+    mushrooms: [{ x: 3400 }, { x: 4700 }],
+    carrots: [[950, 1350], [1850, 2150], [2300, 2650], [3000, 3300], [4400, 4640], [4960, 5260], [5900, 6400], [7500, 7900]],
+    acorns: [{ x: 1300, y: GY - 55, bush: true }, { x: 5090, y: 150 }, { x: 7070, y: 250 }],
+    check: 5680,                       // Chili Pepper waits here
+    arena: [8150, 9300],               // the sergeant guards the teddy here
+    flag: 9450
+  };
+  function starArcs() { // the felt stars: little arcs and lines that show the way
+    const s = [], line = (x0, x1, y, n) => { for (let i = 0; i < n; i++) s.push({ x: lerp(x0, x1, n > 1 ? i / (n - 1) : 0.5), y }); };
+    const arc = (x0, x1, y, n, hh) => { for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0.5; s.push({ x: lerp(x0, x1, t), y: y - Math.sin(t * Math.PI) * hh }); } };
+    line(560, 760, GY - 60, 4); arc(1470, 1730, GY - 120, 5, 150); line(1870, 2130, GY - 60, 4);
+    line(1940, 2060, 600 - 60, 2); line(2320, 2440, 480 - 60, 2); arc(2690, 2960, GY - 120, 5, 160);
+    line(3040, 3260, GY - 60, 4); arc(3340, 3460, GY - 200, 3, 260); line(3560, 3640, 360 - 60, 2);
+    arc(3800, 4180, 520, 6, 120); line(4400, 4620, GY - 60, 4); line(4820, 4900, 380 - 60, 2);
+    arc(5280, 5520, GY - 120, 4, 150); line(5800, 6150, GY - 60, 5); arc(6560, 6900, 600, 5, 80);
+    line(7180, 7300, 540, 2); line(7550, 7850, GY - 60, 5); line(8000, 8100, GY - 60, 2);
+    return s;
+  }
+
+  function create(env) {
+    const d = { done: false, t: 0, phase: 'play', won: false, result: null };
+    const W = () => env.W(), H = () => env.H(), u = () => H() / 900, viewW = () => W() / u();
+    const art = (n) => (env.art && env.art(n)) || null, felt = () => !!art('run-ground');
+    const sfx = (k) => { try { env.sfx && env.sfx[k] && env.sfx[k](); } catch {} };
+    const say = (t, life = 3) => env.say && env.say(t, life);
+
+    const fox = { x: 330, y: GY, vx: 0, vy: 0, face: 1, ground: true, coyote: 0, buffer: 0, inv: 0, step: 0, land: 0, squash: 0, plat: null, prevY: GY };
+    const keys = new Set(); let padX = 0, padJump = false, jumpHeld = false;
+    const stars = starArcs().map((p) => ({ ...p, got: false }));
+    const acorns = LEVEL.acorns.map((a) => ({ ...a, got: false, hint: rand(0, 2) }));
+    const carrots = LEVEL.carrots.map(([a, b], i) => ({ x: lerp(a, b, 0.5), a, b, dir: i % 2 ? 1 : -1, alive: true, squash: 0, ph: rand(0, TAU), kind: 'carrot-plain' + (1 + i % 3) }));
+    const boss = { x: 8950, y: GY, vy: 0, hp: 3, dir: -1, hopT: 2, inv: 0, state: 'wait', ph: 0, beaten: 0 };
+    const teddy = { x: 0, y: 0, vy: 0, vx: 0, state: 'held', ground: false };
+    const parts = [], texts = [];
+    let hearts = 3, checkpoint = 330, checkpointHit = false, falls = 0, hits = 0, cam = 0, arenaLock = false, celebrateT = 0;
+    const mush = LEVEL.mushrooms.map((m) => ({ ...m, squish: 0 }));
+    const clouds = LEVEL.clouds.map((c) => ({ ...c, cx: c.vert ? c.x : c.x0, cy: c.vert ? c.y0 : c.y, dx: 0, dy: 0 }));
+
+    // ---------------------------------------------------------------- input
+    d.key = (code, down) => { if (down) keys.add(code); else keys.delete(code); };
+    d.pad = (x, jump) => { padX = x; padJump = jump; };
+    const left = () => keys.has('ArrowLeft') || keys.has('KeyA') || padX < -0.3;
+    const right = () => keys.has('ArrowRight') || keys.has('KeyD') || padX > 0.3;
+    const jumpKey = () => keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW') || keys.has('KeyZ') || padJump;
+
+    // ---------------------------------------------------------------- the world
+    function surfaces() { // every one-way top Timmy can land on: [x0, x1, top, owner]
+      const s = LEVEL.ground.map(([a, b]) => [a, b, GY, null]);
+      for (const i of LEVEL.islands) s.push([i.x - i.w / 2, i.x + i.w / 2, i.y, null]);
+      for (const st of LEVEL.stumps) s.push([st.x - 48, st.x + 48, GY - 68, null]);
+      for (const c of clouds) s.push([c.cx - c.w / 2 + 10, c.cx + c.w / 2 - 10, c.cy, c]);
+      return s;
+    }
+    function burst(x, y, n, colors, sp = 260) { for (let i = 0; i < n; i++) parts.push({ x, y, vx: rand(-sp, sp), vy: rand(-sp * 1.2, -sp * 0.2), life: rand(0.5, 0.9), t: 0, c: pick(colors), r: rand(3, 7) }); }
+    function float(x, y, text, color = '#fff6d6') { texts.push({ x, y, text, color, t: 0 }); }
+    function hurt(fromX) {
+      if (fox.inv > 0 || d.phase !== 'play') return;
+      hearts--; hits++; fox.inv = INV; fox.vx = (fox.x < fromX ? -1 : 1) * 420; fox.vy = -620; fox.ground = false; sfx('hurt');
+      if (hearts <= 0) { say(pick(['Oof! Back to the last checkpoint, then!', 'Whoops! Let me try that again.'])); respawn(); }
+      else say(pick(['Ouch! Those carrots are prickly!', 'Hey! No poking!', 'Careful, Timmy…']), 2);
+    }
+    function respawn() { hearts = 3; fox.x = checkpoint; fox.y = GY - 300; fox.vx = 0; fox.vy = 0; fox.inv = INV; fox.ground = false; arenaLock = false; if (boss.state === 'fight') { boss.state = 'wait'; boss.x = 8950; } }
+    function fell() { falls++; hearts--; sfx('hurt'); if (hearts <= 0) { say('Back to the checkpoint! You can do it!'); respawn(); return; } say(pick(['Whoa, that was a long way down!', 'Splat! I\'ll jump sooner next time.']), 2.5); fox.x = lastSafe.x; fox.y = lastSafe.y - 260; fox.vx = 0; fox.vy = 0; fox.inv = INV; }
+    let lastSafe = { x: 330, y: GY };
+
+    // ---------------------------------------------------------------- every frame
+    d.update = (dt) => {
+      dt = Math.min(dt, 1 / 30); d.t += dt;
+      for (const c of clouds) { // the wool clouds drift: whoever stands on one rides along
+        const k = (Math.sin(d.t * c.sp + (c.ph || 0)) + 1) / 2, ox = c.cx, oy = c.cy;
+        if (c.vert) c.cy = lerp(c.y0, c.y1, k); else c.cx = lerp(c.x0, c.x1, k);
+        c.dx = c.cx - ox; c.dy = c.cy - oy;
+      }
+      if (d.phase === 'play') updateFox(dt); else if (d.phase === 'win') updateWin(dt);
+      updateCarrots(dt); updateBoss(dt); updateTeddy(dt);
+      for (const m of mush) m.squish = Math.max(0, m.squish - dt * 4);
+      for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt; }
+      for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t > parts[i].life) parts.splice(i, 1);
+      for (const tx of texts) { tx.t += dt; tx.y -= 60 * dt; }
+      for (let i = texts.length - 1; i >= 0; i--) if (texts[i].t > 1.2) texts.splice(i, 1);
+      for (const a of acorns) { a.hint -= dt; if (a.hint <= 0 && !a.got) { a.hint = rand(2.2, 3.6); for (let k = 0; k < 5; k++) parts.push({ x: a.x + rand(-30, 30), y: a.y + rand(-30, 20), vx: rand(-20, 20), vy: rand(-60, -20), life: 0.9, t: 0, c: '#ffe27a', r: 3, spark: true, grav: 0 }); } }
+      // the camera: a little ahead of him; at the arena it stops so the fight stays on screen
+      const vw = viewW(), want = fox.x - vw * 0.36 + fox.face * 40;
+      if (fox.x > LEVEL.arena[0] && boss.state !== 'beaten') arenaLock = true;
+      const lo = arenaLock ? Math.min(LEVEL.arena[0] - 150, END - vw) : 0, hi = Math.max(lo, END - vw);
+      cam = clamp(lerp(cam, want, 1 - Math.exp(-dt * 6)), lo, hi);
+    };
+
+    function updateFox(dt) {
+      const dir = (right() ? 1 : 0) - (left() ? 1 : 0);
+      const acc = fox.ground ? ACC : AIR_ACC;
+      if (dir) { fox.vx += dir * acc * dt; fox.face = dir; } else if (fox.ground) { const f = FRICTION * dt; fox.vx = Math.abs(fox.vx) <= f ? 0 : fox.vx - Math.sign(fox.vx) * f; }
+      fox.vx = clamp(fox.vx, -RUN, RUN);
+      const jk = jumpKey();
+      if (jk && !jumpHeld) fox.buffer = BUFFER;
+      if (!jk && jumpHeld && fox.vy < -CUT) fox.vy = -CUT; // let go early: a little hop
+      jumpHeld = jk;
+      fox.buffer = Math.max(0, fox.buffer - dt); fox.coyote = fox.ground ? COYOTE : Math.max(0, fox.coyote - dt);
+      if (fox.buffer > 0 && fox.coyote > 0) { fox.vy = -JUMP; fox.ground = false; fox.coyote = 0; fox.buffer = 0; fox.plat = null; sfx('jump'); burst(fox.x, fox.y, 6, ['#e9f5c8', '#b8d98a'], 120); }
+      // riding a wool cloud
+      if (fox.ground && fox.plat) { fox.x += fox.plat.dx; fox.y += fox.plat.dy; }
+      fox.prevY = fox.y;
+      fox.vy += GRAV * dt; fox.vy = Math.min(fox.vy, 1700);
+      fox.x += fox.vx * dt; fox.y += fox.vy * dt;
+      fox.x = clamp(fox.x, Math.max(30, cam + 30), boss.state === 'beaten' ? END - 60 : LEVEL.arena[1]);
+      // landing on a top
+      const was = fox.ground; fox.ground = false;
+      if (fox.vy >= 0) {
+        for (const [a, b, top, owner] of surfaces()) {
+          if (fox.x < a - 22 || fox.x > b + 22) continue;
+          if (fox.prevY <= top + 2 + (owner ? Math.abs(owner.dy) + 2 : 0) && fox.y >= top) { fox.y = top; fox.vy = 0; fox.ground = true; fox.plat = owner; break; }
+        }
+        for (const m of mush) { // the mushroom cap throws him high
+          const top = GY - 122;
+          if (Math.abs(fox.x - m.x) < 62 && fox.prevY <= top + 4 && fox.y >= top) { fox.y = top; fox.vy = -(jumpKey() ? MUSH * 1.06 : MUSH); fox.ground = false; m.squish = 1; sfx('boing'); burst(m.x, top, 10, ['#ff5a4a', '#ffffff'], 200); if (!d.saidMush) { d.saidMush = true; say('Boing! What a bouncy mushroom!', 2.5); } break; }
+        }
+      }
+      if (fox.ground && !was) { fox.land = 0.18; if (fox.prevY < fox.y - 1 || true) burst(fox.x, fox.y, 4, ['#e9f5c8', '#c9a67a'], 90); }
+      if (fox.ground && !fox.plat) lastSafe = { x: fox.x, y: fox.y };
+      if (fox.ground && fox.plat) lastSafe = { x: fox.plat.cx, y: fox.plat.cy };
+      fox.land = Math.max(0, fox.land - dt); fox.inv = Math.max(0, fox.inv - dt);
+      fox.step += Math.abs(fox.vx) * dt;
+      if (fox.y > 1050) fell();
+      // things to pick up
+      for (const s of stars) if (!s.got && Math.abs(s.x - fox.x) < 48 && Math.abs(s.y - (fox.y - FH * 0.45)) < 85) { s.got = true; sfx('coin'); burst(s.x, s.y, 5, ['#ffe27a', '#fff6d0'], 120); }
+      for (const [i, a] of acorns.entries()) if (!a.got && Math.abs(a.x - fox.x) < 55 && Math.abs(a.y - (fox.y - FH * 0.45)) < 95) {
+        a.got = true; sfx('powerup'); burst(a.x, a.y, 18, ['#ffd24a', '#fff2a8', '#ffffff'], 240); float(a.x, a.y - 40, `🌰 ${acorns.filter((q) => q.got).length}/3`, '#ffe27a');
+        say(pick(['A secret golden acorn! 🌰', 'Ooh, shiny! A golden acorn!', 'Found one! The twins will love this. 🌰']), 2.8);
+        env.onAcorn && env.onAcorn(i);
+      }
+      // Chili Pepper's checkpoint
+      if (!checkpointHit && fox.x > LEVEL.check + 40) { checkpointHit = true; checkpoint = LEVEL.check; hearts = 3; sfx('bell'); burst(LEVEL.check + 150, GY - 140, 16, ['#ff9ec0', '#ffffff', '#ffd6e6'], 200); say(pick(['Chili Pepper! A hug for luck! ❤️', 'My love! I\'ll be back with the teddy! ❤️']), 3.2); env.onCheck && env.onCheck(); }
+      if (arenaLock && boss.state === 'wait') { boss.state = 'fight'; boss.hopT = 1.2; say('There he is! Give back the teddy, Sergeant Carrot!', 3); }
+      // the teddy: home free
+      if (teddy.state === 'free' && Math.abs(teddy.x - fox.x) < 70 && Math.abs(teddy.y - fox.y) < 120) win();
+    }
+
+    function updateCarrots(dt) {
+      for (const c of carrots) {
+        c.ph += dt; if (!c.alive) { c.squash += dt; continue; }
+        c.x += c.dir * 95 * dt; if (c.x < c.a) { c.x = c.a; c.dir = 1; } if (c.x > c.b) { c.x = c.b; c.dir = -1; }
+        if (d.phase !== 'play') continue;
+        const top = GY - 118;
+        if (Math.abs(c.x - fox.x) < 52 && fox.y > top - 6 && fox.y - FH * 0.8 < GY) {
+          if (fox.vy > 60 && fox.prevY <= top + 40) { c.alive = false; c.squash = 0; fox.vy = -(jumpKey() ? STOMP * 1.25 : STOMP); fox.y = top; sfx('pop'); burst(c.x, top + 30, 12, ['#ff8a2a', '#5f9a3a', '#ffd08a'], 220); float(c.x, top - 20, '+1 🥕'); if (!d.saidStomp) { d.saidStomp = true; say('Stomp! Jump on the carrots from above!', 2.5); } }
+          else hurt(c.x);
+        }
+      }
+    }
+    function updateBoss(dt) {
+      const B = boss; B.ph += dt; B.inv = Math.max(0, B.inv - dt);
+      if (B.state === 'beaten') { B.beaten += dt; return; }
+      if (B.state !== 'fight') return;
+      const angry = B.hp < 3, sp = angry ? (B.hp === 1 ? 300 : 230) : 160;
+      B.x += B.dir * sp * dt;
+      const [a0, a1] = [LEVEL.arena[0] + 100, LEVEL.arena[1] - 80];
+      if (B.x < a0) { B.x = a0; B.dir = 1; } if (B.x > a1) { B.x = a1; B.dir = -1; }
+      if (Math.random() < dt * 0.4) B.dir = fox.x < B.x ? -1 : 1; // now and then he turns to face Timmy
+      B.hopT -= dt; if (B.hopT <= 0 && B.y >= GY) { B.vy = angry ? -820 : -680; B.hopT = angry ? rand(1.1, 1.8) : rand(1.8, 2.6); }
+      B.vy += GRAV * 0.8 * dt; B.y = Math.min(GY, B.y + B.vy * dt); if (B.y >= GY) { if (B.vy > 300) { sfx('thud'); burst(B.x, GY, 6, ['#c9a67a', '#e9f5c8'], 140); } B.vy = 0; }
+      if (d.phase !== 'play') return;
+      const top = B.y - 160;
+      if (Math.abs(B.x - fox.x) < 62 && fox.y > top - 6 && fox.y - FH * 0.8 < B.y) {
+        if (fox.vy > 60 && fox.prevY <= top + 45 && B.inv <= 0) {
+          B.hp--; B.inv = 0.9; fox.vy = -(STOMP * 1.2); fox.y = top; sfx('pop'); burst(B.x, top + 20, 16, ['#ff8a2a', '#5f9a3a', '#ffd08a'], 260); B.dir = fox.x < B.x ? 1 : -1;
+          if (B.hp <= 0) { B.state = 'beaten'; B.beaten = 0; teddy.state = 'free'; teddy.x = B.x; teddy.y = B.y - 120; teddy.vy = -700; teddy.vx = (fox.x < B.x ? 1 : -1) * -160; sfx('fanfare'); say('He dropped the teddy! Grab it!', 3); }
+          else say(B.hp === 2 ? 'Ha! Two more!' : 'One more stomp!', 1.8);
+        } else if (B.inv <= 0) hurt(B.x);
+      }
+    }
+    function updateTeddy(dt) {
+      if (teddy.state === 'held') { teddy.x = boss.x + boss.dir * 46; teddy.y = boss.y - 70; return; }
+      if (teddy.state === 'free' && !teddy.ground) { teddy.vy += GRAV * dt; teddy.x += teddy.vx * dt; teddy.y += teddy.vy * dt; if (teddy.y >= GY) { teddy.y = GY; teddy.ground = true; sfx('thud'); } }
+    }
+    function win() {
+      if (d.phase !== 'play') return;
+      d.phase = 'win'; teddy.state = 'hug'; celebrateT = 0; fox.vx = 0; sfx('win');
+      const got = stars.filter((s) => s.got).length, nA = acorns.filter((a) => a.got).length;
+      const st = 1 + (got >= Math.ceil(stars.length * 0.75) ? 1 : 0) + (nA === 3 ? 1 : 0);
+      d.result = { stars: st, starsGot: got, starsTotal: stars.length, acorns: acorns.reduce((m, a, i) => m | (a.got ? 1 << i : 0), 0), nAcorns: nA, time: Math.round(d.t * 10) / 10, hits, falls };
+      say(pick(['Got it! Teddy\'s safe! 🧸', 'Teddy, you\'re coming home! 🧸']), 3);
+      for (let k = 0; k < 40; k++) parts.push({ x: fox.x + rand(-200, 200), y: rand(100, 400), vx: rand(-80, 80), vy: rand(-50, 100), life: rand(1.5, 2.5), t: 0, c: pick(['#ff5a4a', '#ffd24a', '#5fb8ff', '#8fe07a', '#ff9ec0']), r: rand(4, 8), confetti: true });
+      env.onWin && env.onWin(d.result);
+    }
+    function updateWin(dt) {
+      celebrateT += dt; fox.vy += GRAV * dt; fox.y += fox.vy * dt; if (fox.y >= GY) { fox.y = GY; fox.vy = celebrateT < 2.6 ? -650 : 0; }
+      if (celebrateT > 5.5) d.done = true;
+    }
+
+    // ---------------------------------------------------------------- drawing
+    d.draw = (ctx) => {
+      const k = u(), w = W(), h = H(), sx = (x) => (x - cam) * k, sy = (y) => y * k;
+      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      // the sky and the far meadow, slowly behind
+      const bg = art('run-meadow');
+      if (bg) { const bh = h, bw = bh * bg.width / bg.height, off = -((cam * k * 0.3) % (bw * 2)); for (let x = off, i = 0; x < w; x += bw, i++) { if (i % 2) { ctx.save(); ctx.translate(x + bw, 0); ctx.scale(-1, 1); ctx.drawImage(bg, 0, 0, bw, bh); ctx.restore(); } else ctx.drawImage(bg, x, 0, bw, bh); } }
+      else { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#9fd3ff'); g.addColorStop(1, '#e8f7d8'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#9cc97a'; for (let i = -1; i < 8; i++) { const x = i * 420 - (cam * k * 0.3) % 420; ctx.beginPath(); ctx.ellipse(x, h * 0.82, 320, 160, 0, 0, TAU); ctx.fill(); } }
+      // platforms
+      for (const [a, b] of LEVEL.ground) drawGround(ctx, sx(a), sx(b), sy(GY), h, k);
+      for (const i of LEVEL.islands) { const im = art('run-island'), iw = i.w * 1.18; if (im) { const hh = iw * k * im.height / im.width; put(ctx, im, sx(i.x), sy(i.y) - hh * 0.14 + hh / 2, hh); /* its grass, 14% down the picture, on the line */ } else { ctx.fillStyle = '#7ab85a'; ctx.fillRect(sx(i.x - i.w / 2), sy(i.y), i.w * k, 18 * k); ctx.fillStyle = '#8a6040'; ctx.beginPath(); ctx.moveTo(sx(i.x - i.w / 2), sy(i.y + 18)); ctx.lineTo(sx(i.x + i.w / 2), sy(i.y + 18)); ctx.lineTo(sx(i.x), sy(i.y + 110)); ctx.fill(); } }
+      for (const s of LEVEL.stumps) { const im = art('run-stump'); if (im) bottomPut(ctx, im, sx(s.x), sy(GY + 8), 82 * k); else { ctx.fillStyle = '#8a5a35'; ctx.fillRect(sx(s.x - 48), sy(GY - 68), 96 * k, 68 * k); } }
+      for (const c of clouds) { const im = art('cloud-2'); if (im) { const cw = c.w * 1.25, ch = cw * im.height / im.width; ctx.drawImage(im, sx(c.cx) - cw * k / 2, sy(c.cy - ch * 0.28), cw * k, ch * k); } else { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(sx(c.cx), sy(c.cy + 20), c.w * k / 2, 30 * k, 0, 0, TAU); ctx.fill(); } }
+      // scenery and the family
+      const flagIm = art('run-flag'); if (flagIm) bottomPut(ctx, flagIm, sx(LEVEL.flag), sy(GY + 4), 230 * k, boss.state === 'beaten' ? 1 : 0.55); else emojiAt(ctx, '🏁', sx(LEVEL.flag), sy(GY - 60), 80 * k);
+      for (const m of mush) { const im = art('run-mushroom'), sq = Math.sin(m.squish * Math.PI) * 0.18; ctx.save(); ctx.translate(sx(m.x), sy(GY + 6)); ctx.scale(1 + sq, 1 - sq); if (im) ctx.drawImage(im, -64 * k, -130 * k, 128 * k, 130 * k); else emojiAt(ctx, '🍄', 0, -50 * k, 110 * k); ctx.restore(); }
+      drawFamily(ctx, sx, sy, k);
+      for (const s of stars) if (!s.got) { const im = art('ui-star'), sc = Math.abs(Math.cos(d.t * 2.4 + s.x * 0.01)) * 0.7 + 0.3, sz = 46 * k, y = sy(s.y + Math.sin(d.t * 3 + s.x) * 4); if (im) { ctx.save(); ctx.translate(sx(s.x), y); ctx.scale(sc, 1); ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz * im.height / im.width); ctx.restore(); } else emojiAt(ctx, '⭐', sx(s.x), y, sz); }
+      for (const a of acorns) if (!a.got) { const im = art('sky-acorn'), y = sy(a.y + Math.sin(d.t * 2 + a.x) * 5), ah = 62 * k; ctx.save(); const gl = ctx.createRadialGradient(sx(a.x), y, 4, sx(a.x), y, 60 * k); gl.addColorStop(0, 'rgba(255,226,122,0.55)'); gl.addColorStop(1, 'rgba(255,226,122,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx(a.x), y, 60 * k, 0, TAU); ctx.fill(); ctx.restore(); if (im) put(ctx, im, sx(a.x), y, ah); else emojiAt(ctx, '🌰', sx(a.x), y, ah); }
+      for (const c of carrots) drawCarrot(ctx, c, sx, sy, k);
+      drawBoss(ctx, sx, sy, k);
+      drawTeddy(ctx, sx, sy, k);
+      drawFox(ctx, sx, sy, k);
+      for (const a of acorns) if (a.bush) { const im = art('run-bush'); if (im) bottomPut(ctx, im, sx(a.x), sy(GY + 8), 150 * k); else emojiAt(ctx, '🌳', sx(a.x), sy(GY - 60), 150 * k); } // the bush that hides the first acorn, in front
+      for (const p of parts) { const a = 1 - p.t / p.life; ctx.globalAlpha = clamp(a, 0, 1); ctx.fillStyle = p.c; if (p.spark) { star4(ctx, sx(p.x), sy(p.y), p.r * k * 2.2); } else if (p.confetti) { ctx.fillRect(sx(p.x), sy(p.y), p.r * k, p.r * k * 0.6); } else { ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), p.r * k, 0, TAU); ctx.fill(); } }
+      ctx.globalAlpha = 1;
+      for (const tx of texts) { ctx.globalAlpha = clamp(1.4 - tx.t, 0, 1); ctx.font = `bold ${Math.round(30 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5 * k; ctx.strokeStyle = 'rgba(60,35,20,0.7)'; ctx.strokeText(tx.text, sx(tx.x), sy(tx.y)); ctx.fillStyle = tx.color; ctx.fillText(tx.text, sx(tx.x), sy(tx.y)); }
+      ctx.globalAlpha = 1; ctx.textAlign = 'start';
+      ctx.restore();
+    };
+    function put(ctx, im, cx, cy, hh, rot = 0, sxs = 1) { const ww = hh * im.width / im.height; ctx.save(); ctx.translate(cx, cy); if (rot) ctx.rotate(rot); ctx.scale(sxs, 1); ctx.drawImage(im, -ww / 2, -hh / 2, ww, hh); ctx.restore(); }
+    function bottomPut(ctx, im, cx, by, hh, alpha = 1) { const ww = hh * im.width / im.height; ctx.globalAlpha = alpha; ctx.drawImage(im, cx - ww / 2, by - hh, ww, hh); ctx.globalAlpha = 1; }
+    function emojiAt(ctx, t, x, y, size) { ctx.font = `${Math.round(size)}px "Apple Color Emoji", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic'; }
+    function star4(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.3 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+    function drawGround(ctx, x0, x1, top, h, k) {
+      if (x1 < -50 || x0 > W() + 50) return;
+      const im = art('run-ground'), depth = h - top + 40 * k;
+      if (!im) { ctx.fillStyle = '#8a6040'; ctx.fillRect(x0, top, x1 - x0, depth); ctx.fillStyle = '#6fb04a'; ctx.fillRect(x0, top - 6 * k, x1 - x0, 26 * k); return; }
+      // the felt block: its grass top sits on the line; caps at both ends, the middle repeated
+      const s = (depth / 0.72) / im.height, ih = im.height * s, y = top - ih * 0.2, cap = im.width * 0.1;
+      const midSrc = [im.width * 0.25, im.width * 0.5], tile = midSrc[1] * s;
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y - 5, x1 - x0, ih + 10); ctx.clip();
+      for (let x = x0 + cap * s * 0.6, i = 0; x < x1 - cap * s * 0.6; x += tile - 2, i++) { // every other tile mirrored: the joins then match
+        if (i % 2) { ctx.save(); ctx.translate(x + tile, 0); ctx.scale(-1, 1); ctx.drawImage(im, midSrc[0], 0, midSrc[1], im.height, 0, y, tile, ih); ctx.restore(); }
+        else ctx.drawImage(im, midSrc[0], 0, midSrc[1], im.height, x, y, tile, ih);
+      }
+      ctx.restore();
+      ctx.drawImage(im, 0, 0, cap, im.height, x0, y, cap * s, ih);
+      ctx.drawImage(im, im.width - cap, 0, cap, im.height, x1 - cap * s, y, cap * s, ih);
+    }
+    function drawCarrot(ctx, c, sx, sy, k) {
+      if (!c.alive && c.squash > 0.6) return;
+      const im = art(c.kind) || art('carrot-plain1'), hh = 118 * k, x = sx(c.x);
+      if (x < -100 || x > W() + 100) return;
+      ctx.save(); ctx.translate(x, sy(GY));
+      if (!c.alive) { const q = c.squash / 0.6; ctx.globalAlpha = 1 - q; ctx.scale(1 + q * 0.6, 0.35); }
+      else ctx.rotate(Math.sin(c.ph * 9) * 0.08);
+      if (im) { const ww = hh * im.width / im.height; ctx.scale(c.dir, 1); ctx.drawImage(im, -ww / 2, -hh, ww, hh); } else emojiAt(ctx, '🥕', 0, -hh / 2, hh * 0.8);
+      ctx.restore();
+    }
+    function drawBoss(ctx, sx, sy, k) {
+      const B = boss; if (B.state === 'beaten' && B.beaten > 1.2) return;
+      const im = art(B.hp < 3 ? 'carrot-sgt-angry' : 'carrot-sgt1') || art('carrot-sgt1'), hh = 170 * k, x = sx(B.x);
+      ctx.save(); ctx.translate(x, sy(B.y));
+      if (B.state === 'beaten') { ctx.globalAlpha = 1 - B.beaten / 1.2; ctx.rotate(B.beaten * 6); ctx.translate(0, -B.beaten * 200 * k); }
+      else ctx.rotate(Math.sin(B.ph * 8) * 0.07);
+      if (B.inv > 0 && Math.floor(B.inv * 14) % 2) ctx.globalAlpha = 0.4;
+      if (im) { const ww = hh * im.width / im.height; ctx.scale(B.dir, 1); ctx.drawImage(im, -ww / 2, -hh, ww, hh); } else emojiAt(ctx, '🥕', 0, -hh / 2, hh);
+      ctx.restore();
+      if (B.state === 'fight') { ctx.font = `bold ${Math.round(26 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ff5a4a'; ctx.fillText('❤️'.repeat(B.hp), x, sy(B.y - 200)); ctx.textAlign = 'start'; }
+    }
+    function drawTeddy(ctx, sx, sy, k) {
+      if (teddy.state === 'hug') return;
+      const im = art('prop-teddy'), hh = 70 * k;
+      if (im) bottomPut(ctx, im, sx(teddy.x), sy(teddy.y + 35), hh); else emojiAt(ctx, '🧸', sx(teddy.x), sy(teddy.y), hh);
+    }
+    function drawFamily(ctx, sx, sy, k) {
+      const m = art('kit-mimi-side'), s = art('kit-sussie-side'), b = art('bunny-side'), hop = (i) => Math.abs(Math.sin(d.t * 4 + i)) * 10;
+      const kidH = 112, bunH = 165;
+      // the twins see him off at the start (and cheer at the end)
+      const atEnd = d.phase === 'win', bx = atEnd ? LEVEL.flag - 160 + Math.min(1, celebrateT / 1.5) * 0 : 0;
+      const kids = atEnd ? [[LEVEL.flag - 120, m, -1], [LEVEL.flag - 40, s, -1]] : [[40, m, 1], [-40 + 0, s, 1]];
+      if (!atEnd) { kids[0][0] = 140; kids[1][0] = 225; }
+      for (const [i, [x, im, f]] of kids.entries()) { const y = sy(GY + 4 - hop(i)); if (im) { ctx.save(); ctx.translate(sx(x), y); ctx.scale(f, 1); const hh = kidH * k, ww = hh * im.width / im.height; ctx.drawImage(im, -ww / 2, -hh, ww, hh); ctx.restore(); } else emojiAt(ctx, '🦊', sx(x), y - 40 * k, 60 * k); }
+      // Chili Pepper at the checkpoint, facing him as he comes
+      const cx = LEVEL.check + 150, y = sy(GY + 4 - (checkpointHit ? hop(3) * 0.6 : 0));
+      if (b) { ctx.save(); ctx.translate(sx(cx), y); ctx.scale(-1, 1); const hh = bunH * k, ww = hh * b.width / b.height; ctx.drawImage(b, -ww / 2, -hh, ww, hh); ctx.restore(); } else emojiAt(ctx, '🐰', sx(cx), y - 60 * k, 90 * k);
+      if (checkpointHit) { ctx.font = `${Math.round(30 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('❤️', sx(cx), sy(GY - bunH - 20 - Math.abs(Math.sin(d.t * 3)) * 8)); ctx.textAlign = 'start'; }
+      void bx;
+    }
+    function drawFox(ctx, sx, sy, k) {
+      if (fox.inv > 0 && d.phase === 'play' && Math.floor(fox.inv * 12) % 2) return;
+      const moving = Math.abs(fox.vx) > 30, air = !fox.ground;
+      let name, hh = FH;
+      if (d.phase === 'win') { name = 'run-jump'; hh = FH * 1.08; }
+      else if (air) { name = fox.vy < 120 ? 'run-jump' : 'run-dash'; hh = name === 'run-jump' ? FH * 1.08 : FH * 0.98; }
+      else if (moving) { name = 'walk-' + String(Math.floor(fox.step / 34) % 12).padStart(2, '0'); }
+      else name = art('timmy-stand') ? 'timmy-stand' : 'walk-00';
+      let im = art(name); if (!im) { im = art('walk-00'); hh = FH; }
+      const x = sx(fox.x), y = sy(fox.y), sq = fox.land > 0 ? Math.sin(fox.land / 0.18 * Math.PI) * 0.08 : 0;
+      ctx.save(); ctx.translate(x, y); ctx.scale(fox.face * (1 + sq), 1 - sq);
+      if (air && name === 'run-dash') ctx.rotate(-0.08);
+      if (im) { const H2 = hh * k, W2 = H2 * im.width / im.height; ctx.drawImage(im, -W2 / 2, -H2, W2, H2); } else emojiAt(ctx, '🦊', 0, -60 * k, 110 * k);
+      ctx.restore();
+    }
+
+    // ---------------------------------------------------------------- what the app shows
+    d.fox = fox;
+    d.state = () => ({ hearts, stars: stars.filter((s) => s.got).length, starsTotal: stars.length, acorns: acorns.map((a) => a.got), boss: boss.state, bossHp: boss.hp, check: checkpointHit, time: d.t, phase: d.phase });
+    d.foxScreen = () => [(fox.x - cam) * u(), (fox.y - FH) * u()];
+    d.level = LEVEL; d.world = { stars, acorns, carrots, boss, teddy, clouds, mush, get cam() { return cam; } };
+    say(pick(['Sergeant Carrot took the twins\' teddy! Let\'s get it back!', 'Hold on, girls! I\'ll bring your teddy home!']), 3.5);
+    return d;
+  }
+
+  window.Meadow = { create, LEVEL, GY, FH };
+})();

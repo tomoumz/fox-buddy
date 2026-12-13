@@ -897,11 +897,16 @@ ipcMain.on('focus-window', () => {
 });
 ipcMain.on('blur-window', () => { if (win) win.blur(); });
 ipcMain.handle('get-config', () => config);
-ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null, diveStars: state.diveStars || {}, diveLog: state.diveLog || [], flightAcorns: state.flightAcorns || {}, quests: state.quests || null }));
+ipcMain.handle('get-state', () => ({ lastMorning: state.lastMorning, flightSave: state.flightSave || null, flightScores: state.flightScores || [], flightStars: state.flightStars || {}, diveBest: state.diveBest || null, heistBest: state.heistBest || null, diveStars: state.diveStars || {}, diveLog: state.diveLog || [], flightAcorns: state.flightAcorns || {}, quests: state.quests || null, meadow: state.meadow || {} }));
 ipcMain.on('set-state', (_e, patch) => {
   const allowed = {};
-  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest', 'diveStars', 'diveLog', 'flightAcorns', 'quests']) if (k in patch) allowed[k] = patch[k];
+  for (const k of ['lastMorning', 'flightSave', 'flightScores', 'flightStars', 'diveBest', 'heistBest', 'diveStars', 'diveLog', 'flightAcorns', 'quests', 'meadow']) if (k in patch) allowed[k] = patch[k];
   if ('flightAcorns' in allowed) { const v = allowed.flightAcorns, ok = {}; if (v && typeof v === 'object') for (const k of Object.keys(v).slice(0, 200)) if (/^\d{1,3}$/.test(k) && Number.isInteger(v[k]) && v[k] >= 0 && v[k] <= 7) ok[k] = v[k]; allowed.flightAcorns = ok; }
+  if ('meadow' in allowed) { // the meadow run: per level its best stars, which secret acorns were found, and the best time
+    const v = allowed.meadow, ok = {};
+    if (v && typeof v === 'object') for (const k of Object.keys(v).slice(0, 50)) { const r = v[k]; if (/^\d{1,2}$/.test(k) && r && typeof r === 'object' && Number.isInteger(r.stars) && r.stars >= 0 && r.stars <= 3 && Number.isInteger(r.acorns) && r.acorns >= 0 && r.acorns <= 7) ok[k] = { stars: r.stars, acorns: r.acorns, time: typeof r.time === 'number' && isFinite(r.time) && r.time > 0 ? Math.min(Math.round(r.time * 10) / 10, 99999) : 0 }; }
+    allowed.meadow = ok;
+  }
   if ('quests' in allowed) { // today's three quests, the streak and the medals
     const v = allowed.quests, day = /^\d{4}-\d{2}-\d{2}$/, int = (n, max) => (Number.isInteger(n) && n >= 0 ? Math.min(n, max) : 0);
     if (v && typeof v === 'object' && day.test(v.day) && Array.isArray(v.list))
