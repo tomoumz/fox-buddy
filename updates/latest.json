@@ -1,6 +1,6 @@
 {
-  "version": "1.40.1",
-  "file": "fox-buddy-1.40.1.tar.gz",
-  "sha256": "53fc6b2e54abb8342cffd1b1e6917bf7f82a4068592c4e17a645718427a3378f",
-  "notes": "Flight level: the white bar at the bottom is gone; the cloud sea now fills the bottom of the screen with soft wool clouds"
+  "version": "1.41.0",
+  "file": "fox-buddy-1.41.0.tar.gz",
+  "sha256": "0bfd1df402ab1b356abe4a04d6b684493f9ed7dea8dab2ef117ffce30ace4413",
+  "notes": "Snow sled race: smooth sliding down the hill (no more rocking at every bump), ramps always carry Timmy safely over the crevasses, bumps slow him down instead of throwing him in the air, soft landings, and the real pixel Timmy on his sled in the pixel look"
 }

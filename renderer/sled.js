@@ -12,7 +12,7 @@
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
   const TICK = 1 / 120, INV = 1.5, G = 2600, JUMP = 820, SPIN = 11.5; // snappy sled hops, not floaty ones
-  const CRUISE = 470, FAST = 720, SLOW = 240;
+  const CRUISE = 470, FAST = 720, SLOW = 240, RAMP_V = 600; // a ramp always throws him well over its crevasse, even braking
 
   const LEVEL5 = {
     n: 5, mode: 'sled', name: 'The Snowy Sled Race', place: 'Frosty Peak', end: 11000, arena: [10000, 1e9], bg: 'run-snow',
@@ -43,12 +43,14 @@
   // the height of the snow at x (null over a crevasse)
   function makeGround(L) {
     const P = L.points, last = P[P.length - 1];
+    /* a smooth run down the hill (monotone cubic): the slope only goes flat at real tops and dips, not at every point, so the sled glides instead of rocking */
+    const D = P.slice(1).map((q, i) => (q[1] - P[i][1]) / (q[0] - P[i][0])), M0 = P.map((q, i) => i === 0 ? 0 : i === P.length - 1 ? D[i - 1] : D[i - 1] * D[i] <= 0 ? 0 : 2 / (1 / D[i - 1] + 1 / D[i]));
     const base = (x) => {
       if (x <= P[0][0]) return P[0][1];
       if (x >= last[0]) { const t = x - last[0]; return last[1] + t * 0.08 + Math.sin(t * 0.0035) * 40 * Math.min(1, t / 600); } // past the map: endless gentle hills on down the mountain for the race with the sergeant
       let i = 1; while (P[i][0] < x) i++;
-      const [x0, y0] = P[i - 1], [x1, y1] = P[i], t = (x - x0) / (x1 - x0);
-      return y0 + (y1 - y0) * (1 - Math.cos(t * Math.PI)) / 2;
+      const [x0, y0] = P[i - 1], [x1, y1] = P[i], hh = x1 - x0, t = (x - x0) / hh, t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * hh * M0[i - 1] + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * hh * M0[i];
     };
     const kick = (x) => { let r = 0; for (const k of L.kickers) if (x > k.x - 190 && x <= k.x) r = Math.max(r, k.h * ((x - (k.x - 190)) / 190) ** 1.4); return r; };
     const g = (x) => { for (const [a, b] of L.gaps) if (x > a && x < b) return null; return base(x) - kick(x); };
@@ -65,7 +67,7 @@
     const sfx = (k) => { try { env.sfx && env.sfx[k] && env.sfx[k](); } catch {} };
     const say = (t, life = 3) => env.say && env.say(t, life);
     const START = 380;
-    const fox = { x: START, y: g(START), vx: 300, vy: 0, ground: true, rot: 0, spin: 0, spinning: false, crash: 0, inv: 0, coyote: 0, face: 1, safeX: START, airT: 0 };
+    const fox = { x: START, y: g(START), vx: 300, vy: 0, ground: true, rot: 0, spin: 0, spinning: false, crash: 0, inv: 0, coyote: 0, face: 1, safeX: START, airT: 0, wob: 0 };
     const keys = new Set(); let padX = 0, padY = 0, padAct = false, actLatch = false, upWas = false;
     const has = (...c) => c.some((k) => keys.has(k));
     const left = () => has('ArrowLeft', 'KeyA') || padX < -0.3, right = () => has('ArrowRight', 'KeyD') || padX > 0.3;
@@ -114,7 +116,7 @@
     function hurt(fx, fyy, why, knock = true) { /* true when he ran out of hearts and went back to the checkpoint */
       if (fox.inv > 0 || d.phase !== 'play') return false;
       hearts--; hits++; fox.inv = INV; sfx('hurt'); feedback('medium'); flash = 0.35;
-      if (knock) { fox.vx = Math.max(SLOW, fox.vx * 0.55); if (fox.ground) { fox.ground = false; fox.vy = gs(fox.x) * fox.vx - 420; } }
+      if (knock) { fox.vx = Math.max(SLOW, fox.vx * 0.55); fox.wob = 0.5; } /* a bump slows him and wobbles the sled; it never throws him into the air */
       burst(fox.x, fy(), 10, ['#ffffff', '#dff0ff'], 200);
       if (hearts <= 0) { say(pick(['Oof! Back to the checkpoint!', 'Whoops! Let me try that again.'])); respawn(); return true; }
       if (why) say(why, 2.2);
@@ -147,7 +149,7 @@
 
     // ---------------------------------------------------------------- riding
     function updateSled(dt) {
-      fox.inv = Math.max(0, fox.inv - dt);
+      fox.inv = Math.max(0, fox.inv - dt); fox.wob = Math.max(0, (fox.wob || 0) - dt);
       const s = gs(fox.x);
       if (fox.crash > 0) { // tumbled off a bad landing: a moment in the snow, then on we go
         fox.crash -= dt; fox.vx += (150 - fox.vx) * ease(dt, 4); actLatch = false;
@@ -157,7 +159,7 @@
         if (fox.ground) fox.vx += (tv - fox.vx) * ease(dt, right() || left() ? 2.2 : 1.4);
         else fox.vx += ((right() ? FAST : left() ? SLOW : fox.vx) - fox.vx) * ease(dt, 0.5);
         fox.vx = clamp(fox.vx, 120, 860);
-        if (fox.ground && onRamp(fox.x)) fox.vx = Math.max(fox.vx, CRUISE); /* a ramp always carries him over its crevasse, even braking */
+        if (fox.ground && onRamp(fox.x)) fox.vx = Math.max(fox.vx, RAMP_V); /* a ramp always carries him over its crevasse, even braking */
         const upNow = up(), jumpPress = actLatch || (upNow && !upWas); upWas = upNow; actLatch = false;
         if (jumpPress && (fox.ground || fox.coyote > 0)) { // jump
           fox.vy = Math.min(fox.vy, s * fox.vx) - JUMP; fox.ground = false; fox.coyote = 0; fox.spin = 0; fox.airT = 0; sfx('jump');
@@ -185,6 +187,7 @@
         const gy = g(fox.x);
         if (gy != null && fox.y >= gy) {
           if (py <= (g(px) ?? -1e9) + 4 || py <= gy + 40) land(gy); /* came down onto the snow */
+          else if (L.gaps.some(([a, b]) => px > a && px <= b + 2 && fox.y < base(b) + 70 && fox.vx > 0)) land(gy); /* just short of the far lip: he scrambles up onto it */
           else { fox.x = px; fox.vx *= 0.3; } /* already down in the crevasse: its far wall stops him */
         }
         if (fox.y > gAny(fox.x) + 420) { // down a crevasse
@@ -220,7 +223,7 @@
       } else {
         if (flips >= 1) { tricks += flips; fox.vx = Math.min(860, fox.vx + 140 * flips); sfx('powerup'); feedback('small'); float(fox.x, gy - 200, flips > 1 ? `FLIP ×${flips}! 🌟` : 'FLIP! 🌟', '#ffe27a'); burst(fox.x, gy - 60, 18, ['#ffd24a', '#fff2a8', '#ffffff'], 240); if (!d.saidTrick) { d.saidTrick = true; say('Woohoo! A flip gives me a speed boost!', 2.4); } }
         else if (fox.vy > 900) { sfx('boing'); burst(fox.x, gy - 10, 10, ['#ffffff', '#e8f4ff'], 180); }
-        fox.rot = ga; fox.spin = 0;
+        fox.rot = ga + Math.max(-0.75, Math.min(0.75, ((fox.rot - ga) % TAU + TAU + Math.PI) % TAU - Math.PI)); fox.spin = 0; /* the riding code eases the last bit flat */
       }
       fox.vy = gs(fox.x) * fox.vx;
     }
@@ -479,14 +482,22 @@
       else { ctx.fillStyle = 'rgba(255,226,122,0.35)'; ctx.beginPath(); ctx.arc(sx(x), sy(y), 70 * k, 0, TAU); ctx.fill(); }
       if (im) put(ctx, im, sx(x), sy(y), P.h * k, Math.sin(d.t * 3) * 0.2); else emojiAt(ctx, P.emoji, sx(x), sy(y), P.h * 0.8 * k);
     }
+    let pxFox = null;
     function drawFox(ctx, k, sx, sy) {
       if (fox.inv > 0 && d.phase === 'play' && Math.floor(fox.inv * 12) % 2) return;
       ctx.save(); ctx.translate(sx(fox.x), sy(fox.y + 6));
       if (fox.crash > 0) { ctx.rotate(fox.crash * 9); ctx.translate(0, -50 * k); }
-      else ctx.rotate(fox.rot);
+      else ctx.rotate(fox.rot + (fox.wob > 0 ? Math.sin(fox.wob * 40) * fox.wob * 0.35 : 0)); /* a bump wobbles the sled */
       const air = !fox.ground && (fox.airT > 0.12 || d.phase === 'win'), im = art(air ? 'sled-air' : 'sled-ride') || art('sled-ride');
       if (im) { const tilt = fox.ground ? Math.sin(d.t * 18) * 0.012 * Math.min(1, fox.vx / 600) : 0; putB(ctx, im, 0, 0, (air ? 175 : 150) * k, tilt); }
-      else { drawSledShape(ctx, k); emojiAt(ctx, '🦊', 0, -70 * k, 78 * k); if (air) emojiAt(ctx, '🙌', 0, -125 * k, 34 * k); }
+      else if (window.Sprites && window.Sprites.drawDad) { /* pixel look: the pixel Timmy sitting on his sled (legs tucked up in the air), not an emoji head */
+        if (!pxFox) { pxFox = document.createElement('canvas'); pxFox.width = 48; pxFox.height = 38; }
+        const g2 = pxFox.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, 48, 38); g2.setTransform(1, 0, 0, 1, 1, 1);
+        window.Sprites.drawDad(g2, { kind: air ? 'fly' : 'sit', frame: 0, breath: Math.floor(d.t * 3) % 2, wag: Math.floor(d.t * 6) % 2, dir: 1 });
+        g2.setTransform(1, 0, 0, 1, 0, 0); if (window.Sprites.outline) window.Sprites.outline(g2, 48, 38);
+        const sc = 3.1 * k; ctx.imageSmoothingEnabled = false; ctx.drawImage(pxFox, -26 * sc, -22 * k - (air ? 30 : 34) * sc, 48 * sc, 38 * sc); ctx.imageSmoothingEnabled = true;
+        drawSledShape(ctx, k);
+      } else { drawSledShape(ctx, k); emojiAt(ctx, '🦊', 0, -70 * k, 78 * k); }
       ctx.restore();
       if (fox.ground && fox.vx > 300 && d.phase === 'play' && Math.random() < 0.6) parts.push({ x: fox.x - 70, y: fox.y - 4, vx: rand(-160, -60), vy: rand(-160, -60), life: rand(0.3, 0.5), t: 0, c: '#ffffff', r: rand(2, 4), grav: 700 });
     }
