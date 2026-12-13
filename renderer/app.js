@@ -961,7 +961,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🏃 Carrot Meadow', () => startMeadow()]
+      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🏃 Carrot Meadow', () => startMeadow(1)], ['🌬️ Dandelion Hill', () => startMeadow(2)]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -1343,7 +1343,8 @@
     dive1: { ev: 'dive', n: 1, game: 'dive', text: 'Finish a dive mission' },
     disco: { ev: 'disco', n: 1, game: 'fun', text: 'Throw a disco night 🪩' },
     feed: { ev: 'feed', n: 1, game: 'fun', text: 'Feed Timmy a carrot 🥕' },
-    meadow1: { ev: 'meadow', n: 1, game: 'fun', text: 'Rescue the teddy in Carrot Meadow 🧸' }
+    meadow1: { ev: 'meadow', n: 1, game: 'fun', text: 'Rescue the teddy in Carrot Meadow 🧸' },
+    meadow2: { ev: 'meadow2', n: 1, game: 'fun', text: 'Fetch the twins\' kite on Dandelion Hill 🪁' }
   };
   const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function questDay() { // today's three: one from each game, picked from the date so they hold all day
@@ -2751,7 +2752,8 @@
       if (/\bfly|wings/i.test(text)) return startFlying();
       if (/danc|disco|boogie|groov/i.test(text)) return startGame('dance');
       if (/\bdiv(e|ing)\b|scuba|snorkel|underwater|\bswim/i.test(text)) return startDive();
-      if (/meadow|platform|\bjump(ing)? game|run(ning)? game|teddy rescue/i.test(text)) return startMeadow();
+      if (/dandelion|\bkite\b|level (2|two)/i.test(text)) return startMeadow(2);
+      if (/meadow|platform|\bjump(ing)? game|run(ning)? game|teddy rescue/i.test(text)) return startMeadow(1);
       if (/carrot|hungry|food|eat|snack/i.test(text)) return eatCarrot(true);
       if (/play|game|bored/i.test(text)) return openPlayMenu();
       if (/motivat|lazy|procrastinat|give up|can't do/i.test(text)) return askFor('motivation');
@@ -3054,10 +3056,16 @@
 
   // ---------- 🏃 Carrot Meadow ----------
   // Timmy's own platform level (see meadow.js): the whole screen becomes a felt meadow; arrows or A/D run, Space jumps.
-  let meadow = null, meadowWait = 0, meadowHome = 0, meadowHudT = 0;
+  let meadow = null, meadowWait = 0, meadowHome = 0, meadowHudT = 0, meadowN = 1;
+  // what each level is about, for the top bar and the message at the end
+  const MEADOW_TEXT = {
+    1: { icon: '🧸', goal: 'Get the twins\' teddy back from Sergeant Carrot', won: 'Teddy rescued!', home: 'The teddy is home!', tip: '' },
+    2: { icon: '🪁', goal: 'Fetch the twins\' kite from Sergeant Carrot', won: 'Kite rescued!', home: 'The twins have their kite back!', tip: ' · touch a dandelion, then hold jump while falling to float' }
+  };
   const meadowSave = () => st.meadow || (st.meadow = {});
-  function startMeadow() {
+  function startMeadow(n = 1) {
     if (meadow || meadowWait) return;
+    meadowN = Meadow.LEVELS && Meadow.LEVELS[n] ? n : 1;
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
     endGame(true); endVisit(true); endFlight(); endDive(); closeMenus(); closeChat();
     if (carry) { carry = null; dad.lift = 0; }
@@ -3075,24 +3083,29 @@
     meadowWait = 1; go();
   }
   function buildMeadow() {
+    const n = meadowN, key = String(n);
     meadow = Meadow.create({
       W: () => W, H: () => H,
-      art: (name) => (feltReady() ? felt.art[name] || (name.startsWith('carrot-') && felt.carrots && felt.carrots[name.slice(7)]) : null) || null, // the carrot gang lives in felt.carrots
+      art: (name) => { // the carrot gang lives in felt.carrots and the walk cycle in felt.walk
+        if (!feltReady()) return null;
+        const w = /^walk-(\d+)$/.exec(name); if (w) return felt.walk[+w[1] % felt.walk.length] || null;
+        return felt.art[name] || (name.startsWith('carrot-') && felt.carrots && felt.carrots[name.slice(7)]) || null;
+      },
       sfx, say: (text, life) => say('dad', text, { life, force: true }),
       onWin: (r) => {
-        dad.star = 1.4; questEvent('meadow');
-        const old = meadowSave()['1'] || { stars: 0, acorns: 0, time: 0 };
+        dad.star = 1.4; questEvent(n === 1 ? 'meadow' : 'meadow' + n);
+        const old = meadowSave()[key] || { stars: 0, acorns: 0, time: 0 };
         const rec = { stars: Math.max(old.stars, r.stars), acorns: old.acorns | r.acorns, time: old.time ? Math.min(old.time, r.time) : r.time };
-        meadowSave()['1'] = rec; try { api.setState({ meadow: meadowSave() }); } catch {}
+        meadowSave()[key] = rec; try { api.setState({ meadow: meadowSave() }); } catch {}
         meadow.best = { ...rec, newTime: !old.time || r.time < old.time };
       }
-    });
+    }, n);
     hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }
   function leaveMeadow() { // Esc, ◯ or the button: straight home
     if (!meadow) return;
-    endMeadow(); say('dad', pick(['Phew! Let\'s rescue that teddy another time.', 'Back home! The meadow will wait for us.']), { life: 3 });
+    endMeadow(); say('dad', pick([meadowN === 2 ? 'Phew, too windy! We\'ll fetch that kite another time.' : 'Phew! Let\'s rescue that teddy another time.', 'Back home! The meadow will wait for us.']), { life: 3 });
   }
   function endMeadow() {
     if (!meadow && !meadowWait) return;
@@ -3110,20 +3123,20 @@
     meadowHudT -= dt;
     if (meadowHudT <= 0) {
       meadowHudT = 0.2;
-      const s = meadow.state(), best = meadowSave()['1'];
+      const s = meadow.state(), best = meadowSave()[String(meadowN)], T = MEADOW_TEXT[meadowN] || MEADOW_TEXT[1], lv = meadow.level;
       const hearts = '❤️'.repeat(Math.max(0, s.hearts)) + '🤍'.repeat(Math.max(0, 3 - s.hearts)), ac = s.acorns.map((g) => (g ? '🌰' : '▫️')).join('');
-      const goal = s.phase === 'win' ? `🧸 Teddy rescued! ${'⭐'.repeat(meadow.result.stars)}${'☆'.repeat(3 - meadow.result.stars)} &nbsp; ${meadow.result.time.toFixed(1)} s${meadow.best && meadow.best.newTime ? ' &nbsp; 🏆 new best!' : ''}`
+      const goal = s.phase === 'win' ? `${T.icon} ${T.won} ${'⭐'.repeat(meadow.result.stars)}${'☆'.repeat(3 - meadow.result.stars)} &nbsp; ${meadow.result.time.toFixed(1)} s${meadow.best && meadow.best.newTime ? ' &nbsp; 🏆 new best!' : ''}`
         : s.boss === 'fight' ? `🥕 Sergeant Carrot ${'❤️'.repeat(s.bossHp)} &nbsp; stomp him from above!`
-        : `🧸 Get the twins' teddy back from Sergeant Carrot${best ? ` &nbsp; (best ${'⭐'.repeat(best.stars)}${best.time ? ` · ${best.time.toFixed(1)} s` : ''})` : ''}`;
-      const tip = '← → or A D: run · Space / ↑ / W: jump (hold to jump higher) · land on carrots to stomp them · Esc: go home';
+        : `${T.icon} ${T.goal}${best ? ` &nbsp; (best ${'⭐'.repeat(best.stars)}${best.time ? ` · ${best.time.toFixed(1)} s` : ''})` : ''}`;
+      const tip = '← → or A D: run · Space / ↑ / W: jump (hold to jump higher) · land on carrots to stomp them' + T.tip + ' · Esc: go home';
       hud2().innerHTML = feltUi
-        ? `Level 1 · ${Meadow.LEVEL.name} &nbsp; ${hearts} &nbsp; ⭐ ${s.stars}/${s.starsTotal} &nbsp; ${ac} &nbsp; ${s.time.toFixed(0)} s\n${goal}\n<span class="tip">${tip}</span>`
-        : `LEVEL 1  ${Meadow.LEVEL.name.toUpperCase()}  ${hearts}  STARS ${s.stars}/${s.starsTotal}  ${ac}\n${goal.replace(/&nbsp;/g, ' ').toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
+        ? `Level ${lv.n} · ${lv.name} &nbsp; ${hearts} &nbsp; ⭐ ${s.stars}/${s.starsTotal} &nbsp; ${ac} &nbsp; ${s.time.toFixed(0)} s\n${goal}\n<span class="tip">${tip}</span>`
+        : `LEVEL ${lv.n}  ${lv.name.toUpperCase()}  ${hearts}  STARS ${s.stars}/${s.starsTotal}  ${ac}\n${goal.replace(/&nbsp;/g, ' ').toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
     }
     if (meadow.done) {
-      const r = meadow.result; endMeadow();
+      const r = meadow.result, n = meadowN, T = MEADOW_TEXT[n] || MEADOW_TEXT[1]; endMeadow();
       dad.jump = 0; dad.vy = 200; sfx.jump(); poof(dad.x, GROUND - 30);
-      say('dad', `🧸 The teddy is home! ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ⭐ ${r.starsGot}/${r.starsTotal} stars · 🌰 ${r.nAcorns}/3 secret acorns · ${r.time.toFixed(1)} s` + (r.nAcorns < 3 ? ' There are still secret acorns out there…' : ''), { life: 7 });
+      say('dad', `${T.icon} ${T.home} ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ⭐ ${r.starsGot}/${r.starsTotal} stars · 🌰 ${r.nAcorns}/3 secret acorns · ${r.time.toFixed(1)} s` + (r.nAcorns < 3 ? ' There are still secret acorns out there…' : '') + (n === 1 && Meadow.LEVELS[2] ? ' Next: Level 2, Dandelion Hill! 🌬️' : ''), { life: 7 });
     }
   }
 
@@ -3314,7 +3327,8 @@
     else if (cmd === 'job') openChat('job');
     else if (cmd === 'fly') startFlying();
     else if (cmd === 'dive') startDive();
-    else if (cmd === 'meadow') startMeadow();
+    else if (cmd === 'meadow') startMeadow(1);
+    else if (cmd === 'meadow2') startMeadow(2);
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }
     else if (cmd === 'menu') openMainMenu();
