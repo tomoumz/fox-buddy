@@ -258,8 +258,6 @@
     crunch: () => { tone(140, 0.05, { type: 'sawtooth', vol: 0.03 }); tone(95, 0.06, { type: 'sawtooth', vol: 0.03, when: 0.06 }); tone(180, 0.04, { type: 'square', vol: 0.02, when: 0.13 }); },
     bell: () => { for (const w of [0, 0.22]) { tone(2093, 0.1, { type: 'sine', vol: 0.045, when: w }); tone(2637, 0.18, { type: 'sine', vol: 0.03, when: w + 0.05 }); } },
     win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.1, { when: i * 0.07 })),
-    whoosh: () => { tone(200, 0.35, { type: 'sawtooth', vol: 0.02, slide: 900 }); tone(500, 0.25, { type: 'triangle', vol: 0.025, when: 0.05, slide: 1500 }); },
-    fall: () => tone(900, 0.6, { type: 'triangle', vol: 0.04, slide: 150 }),
     dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => tone(f, 0.12, { when: k * 1.6 + i * 0.2 })); }
   };
   const PENTA = [262, 294, 330, 392, 440, 523]; // talking sounds like a few soft notes, not beeps
@@ -284,13 +282,11 @@
     crunch: () => [[0, 1300], [0.07, 1000], [0.14, 1600]].forEach(([w, f]) => puff(0.05, { freq: f, q: 1.4, vol: 0.11, when: w })),
     bell: () => { for (const w of [0, 0.24]) { chime(1047, 0.5, { when: w, vol: 0.08 }); chime(1319, 0.7, { when: w + 0.06, vol: 0.06 }); } },
     win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => chime(f, 0.45, { when: i * 0.08 })),
-    whoosh: () => { puff(0.45, { freq: 400, slide: 2600, q: 1.2, vol: 0.14 }); hum(220, 0.3, { slide: 520, vol: 0.05 }); }, /* a rush of wind: the speed strips */
-    fall: () => { hum(880, 0.65, { slide: 160, vol: 0.08 }); puff(0.5, { freq: 1200, slide: 300, vol: 0.05 }); }, /* a slide-whistle drop: down a crevasse */
     dance: () => { const n = [523, 523, 784, 659, 698, 587, 659, 523]; for (let k = 0; k < 3; k++) n.forEach((f, i) => mallet(f, 0.22, { when: k * 1.6 + i * 0.2 })); }
   };
   // Recorded game sounds (assets/sfx, made with Higgsfield's Mirelo SFX). When one has loaded it plays instead of
   // the synth; until then, or if it can't load, the synth sound above plays as before. Talking (blip) stays synth.
-  const SAMPLED = { jump: 0.55, hop: 0.5, coin: 0.5, powerup: 0.45, hurt: 0.5, pop: 0.55, boing: 0.5, thud: 0.6, boom: 0.5, throwIt: 0.5, bell: 0.4, fanfare: 0.45, win: 0.45, whoosh: 0.5, fall: 0.5 };
+  const SAMPLED = { jump: 0.55, hop: 0.5, coin: 0.5, powerup: 0.45, hurt: 0.5, pop: 0.55, boing: 0.5, thud: 0.6, boom: 0.5, throwIt: 0.5, bell: 0.4, fanfare: 0.45, win: 0.45 };
   const samples = {}; let samplesAsked = false;
   function loadSamples() {
     if (samplesAsked || !actx || !api.gameSfx) return;
@@ -709,7 +705,6 @@
     const j = steady ? 0 : s.jump; // bubbles stay put while their speaker hops
     if (s === dad && dad.inPlane && flight) return GROUND - flight.plane.alt - planeH() + 8; // over his head in the cockpit
     if (s === dad && dive) return Math.max(70, dive.foxScreen()[1] - (dive.phase === 'swim' ? 96 : 150) * dive.u); // over the diver, or over his head in the boat
-    if (s === dad && meadow) return Math.max(110, meadow.foxScreen()[1] - 10); // over his head in the meadow
     if (s === wife) return GROUND - ((feltReady() && felt.art['bunny-side'] ? FELT_BUN_H : BUN.h) - 6) - j;
     if (s !== dad) return GROUND - ((s.ride ? RIDE.h : feltReady() && felt.art['kit-sussie-side'] ? FELT_KID_H + 6 : KIT.h) - 6) - j;
     return GROUND - (dad.kind === 'sleep' ? 50 : feltDad() ? FELT_H - 10 : DAD.h - 8) - j - (dad.lift || 0);
@@ -720,7 +715,7 @@
     heightT -= dt;
     let need = 420;
     // the whole screen is his sky (or his dance hall, or the sea, or wherever you carry him); balloons let go float up
-    if (flight || disco || dive || diveWait || meadow || meadowWait || carry || hugGlow > 0 || props.some((p) => p.type === 'balloon' && p.free) || particles.some((p) => p.y < H - 400)) need = H;
+    if (flight || disco || dive || diveWait || carry || hugGlow > 0 || props.some((p) => p.type === 'balloon' && p.free) || particles.some((p) => p.y < H - 400)) need = H;
     need = Math.min(H, need);
     if (need >= bandH) heightT = 1.5;                       // wait a moment before shrinking again
     if (need > bandH || (need < bandH && heightT <= 0)) { bandH = need; sizeCanvas(); }
@@ -749,9 +744,6 @@
       const hgt = b.el.offsetHeight || 60;
       // only while flying high up: no room above, so show it under his feet (on the ground the strip grows instead)
       if (b.speaker.flying && H - bottom - hgt < 4) bottom = Math.round(H - (GROUND - b.speaker.jump) - hgt - 12);
-      if (meadow && b.speaker === dad && meadow.footScreen) { /* in a level, never over the HUD: high up, the bubble goes under him */
-        const hudEl = document.getElementById('hud'), hudB = hudEl && hudEl.offsetParent ? hudEl.getBoundingClientRect().bottom : 0;
-        if (H - bottom - hgt < hudB + 6) bottom = Math.round(H - meadow.footScreen() - hgt - 12); }
       if (left !== b.left) { b.left = left; b.el.style.left = left + 'px'; }
       if (bottom !== b.bottom) { b.bottom = bottom; b.el.style.bottom = bottom + 'px'; }
       const busy = (b.speaking || b.wait || b.shown < chars.length) && b.t < b.life + 12; // never close while he is still talking (but don't hang on a voice that never came)
@@ -800,7 +792,7 @@
   function goToSleep(kind = 'night') {
     endGame(true);
     endVisit(true);
-    endFlight(); endDive(); endMeadow();
+    endFlight(); endDive();
     scene++;
     mode = kind === 'nap' ? 'nap' : 'sleep';
     dad.coffee = 0; dad.carrotBites = null;
@@ -830,7 +822,7 @@
   const HANG = { 'timmy-hang-0': [0.379, 0.122], 'timmy-hang-1': [0.392, 0.123] };
   const feltHang = () => feltDad() && !!felt.art['timmy-hang-0'];
   const carryGrip = () => (feltHang() ? FELT_H / 300 * felt.art['timmy-hang-0'].height * (1 - HANG['timmy-hang-0'][1]) : feltDad() ? FELT_H * (1 - CARRY.gy) : DAD.h * 0.62); // how far above his feet the hand holds him
-  const canCarry = () => !flight && !dive && !meadow && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
+  const canCarry = () => !flight && !dive && !disco && !game && (mode === 'awake') && dad.kind !== 'sleep' && !customImg;
   function startCarry(e) {
     carry = { held: true, mx: e.clientX, fromBottom: H - e.clientY, ang: 0, av: 0, vx: 0, vy: 0, top: 0, lastX: dad.x };
     dad.target = null; dad.kind = 'stand'; dad.eyes = 'open'; dad.jump = 0; dad.vy = 0; scene++;
@@ -932,7 +924,7 @@
     return !!(el && el.closest && el.closest('.bubble, #chat'));
   }
   function refreshIgnore() {
-    const want = !(keyOpen || drag || carry || dive || meadow || (flight && flight.phase === 'battle') || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
+    const want = !(keyOpen || drag || carry || dive || (flight && flight.phase === 'battle') || (mouse.inside && (hitAt(mouse.x, mouse.y) || overUI(mouse.x, mouse.y))));
     if (want !== ignoring) { ignoring = want; api.setIgnoreMouse(want); document.body.style.cursor = want ? '' : 'pointer'; }
   }
 
@@ -953,7 +945,6 @@
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     if (dive) { dive.click(e.clientX, e.clientY); return; }
-    if (meadow) return;
     if (flight && flight.phase === 'battle') { if (!flight.paused && !flight.panel) { flight.firing = true; flight.fireT = 0; } return; }
     const hit = hitAt(e.clientX, e.clientY);
     if (hit === 'dad' && !flight) drag = { sx: e.clientX, sy: e.clientY, moved: false };
@@ -1002,7 +993,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['📜 Daily quests', () => showQuests()], ['🪩 Disco night', () => startGame('dance')], ['🗺️ Timmy\'s Adventure', () => startAdventure()]
+      ['📜 Daily quests', () => showQuests()], ['🪩 Disco night', () => startGame('dance')]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -1306,6 +1297,7 @@
     ] });
   }
   function startVisit(asked, kind) {
+    if (asked) questEvent('twins');
     if (cfg.twinsVisit === false && !asked) return;
     const trike = kind ? kind === 'trike' : Math.random() < 0.35;
     if (visit) return;
@@ -1384,11 +1376,9 @@
     dive1: { ev: 'dive', n: 1, game: 'dive', text: 'Finish a dive mission' },
     disco: { ev: 'disco', n: 1, game: 'fun', text: 'Throw a disco night 🪩' },
     feed: { ev: 'feed', n: 1, game: 'fun', text: 'Feed Timmy a carrot 🥕' },
-    meadow1: { ev: 'meadow', n: 1, game: 'fun', text: 'Rescue the teddy in Carrot Meadow 🧸' },
-    meadow2: { ev: 'meadow2', n: 1, game: 'fun', text: 'Fetch the twins\' kite on Dandelion Hill 🪁' },
-    meadow3: { ev: 'meadow3', n: 1, game: 'fun', text: 'Save the picnic basket above the clouds 🧺' },
-    meadow4: { ev: 'meadow4', n: 1, game: 'fun', text: 'Rescue the toy boat in Coral Cove ⛵' },
-    meadow5: { ev: 'meadow5', n: 1, game: 'fun', text: 'Win the sled race on Frosty Peak 🛷' }
+    coffee: { ev: 'coffee', n: 1, game: 'fun', text: 'Have a coffee break with Timmy ☕' },
+    twins: { ev: 'twins', n: 1, game: 'fun', text: 'Call the twins over to play 👧👧' },
+    wife: { ev: 'wife', n: 1, game: 'fun', text: 'Invite Chili Pepper for a visit 💌' }
   };
   const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function questDay() { // today's three: one from each game, picked from the date so they hold all day
@@ -1398,7 +1388,7 @@
     let seed = [...today].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
     const yesterday = dayKey(new Date(Date.now() - 864e5));
-    const pool = Object.keys(QUESTS).filter((k) => QUESTS[k].game === 'fun'), list = []; /* three different goals from the games in the menu: the Adventure, disco night and feeding Timmy */
+    const pool = Object.keys(QUESTS).filter((k) => QUESTS[k].game === 'fun'), list = []; /* three different goals from the games in the menu: disco night, feeding Timmy, coffee, the twins and Chili Pepper */
     while (list.length < 3) { const id = pool[Math.floor(rnd() * pool.length)]; if (!list.some((it) => it.id === id)) list.push({ id, n: 0 }); }
     const nq = { day: today, list, done: false,
       streak: q.lastDone === yesterday || q.lastDone === today ? (q.streak || 0) : 0, lastDone: q.lastDone || '', medals: q.medals || 0 };
@@ -1441,7 +1431,7 @@
       if (felt.art['ui-medal']) { const im = document.createElement('img'); im.src = felt.art['ui-medal'].src; im.style.cssText = `height:74px;flex:none;opacity:${q.done ? 1 : 0.3}`; box.appendChild(im); }
       el.appendChild(box);
       const row = document.createElement('div'); row.className = 'btns';
-      for (const [label, fn] of [['🗺️ Adventure', () => { shut('dad'); startAdventure(); }], ['Close', () => shut('dad')]]) {
+      for (const [label, fn] of [['🪩 Disco night', () => { shut('dad'); startGame('dance'); }], ['Close', () => shut('dad')]]) {
         const btn = document.createElement('button'); btn.textContent = label; btn.onclick = (e) => { e.stopPropagation(); fn(); }; row.appendChild(btn);
       }
       el.appendChild(row);
@@ -1469,7 +1459,7 @@
       ] });
     }
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    endGame(true); endVisit(true); closeMenus(); closeChat(); endDive(); endMeadow();
+    endGame(true); endVisit(true); closeMenus(); closeChat(); endDive();
     if (mode === 'eating' || mode === 'coffee') { dad.coffee = 0; dad.carrotBites = null; }
     scene++;
     mode = 'flying'; dad.target = null; dad.kind = 'stand';
@@ -2229,7 +2219,7 @@
     let b = document.getElementById('pauseBtn');
     if (!b) {
       b = document.createElement('button'); b.id = 'pauseBtn'; b.textContent = '⏸ Pause';
-      b.onclick = (e) => { e.stopPropagation(); if (meadow) leaveMeadow(); else if (dive) surfaceDive(); else togglePause(); };
+      b.onclick = (e) => { e.stopPropagation(); if (dive) surfaceDive(); else togglePause(); };
       document.body.appendChild(b);
     }
     return b;
@@ -2561,8 +2551,9 @@
   }
   function startWifeVisit() {
     if (wife) { say('wife', pick(L.wife.poke)); return; }
+    questEvent('wife');
     if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    endGame(true); endVisit(true); endFlight(); endDive(); endMeadow(); closeMenus();
+    endGame(true); endVisit(true); endFlight(); endDive(); closeMenus();
     if (mode === 'eating' || mode === 'coffee') { mode = 'awake'; dad.coffee = 0; dad.carrotBites = null; }
     scene++;
     const fromLeft = dad.x > W / 2;
@@ -2692,7 +2683,7 @@
   // ---------- morning coffee ☕ ----------
   function drinkCoffee() {
     if (mode !== 'awake') return;
-    mode = 'coffee'; dad.target = null; dad.kind = 'sit'; dad.coffee = 1; dad.eyes = 'closed';
+    mode = 'coffee'; dad.target = null; dad.kind = 'sit'; dad.coffee = 1; dad.eyes = 'closed'; questEvent('coffee');
     say('dad', pick(L.coffeeStart), { life: 3 });
     const steam = setInterval(() => { if (!dad.coffee) return clearInterval(steam); burst('steam', dad.x + dad.dir * (dad.coffee === 2 ? 38 : 32), GROUND - DAD.h + (dad.coffee === 2 ? 30 : 45), 1); }, 450);
     const sip = (n) => {
@@ -2797,12 +2788,6 @@
       if (/\bfly|wings/i.test(text)) return startFlying();
       if (/danc|disco|boogie|groov/i.test(text)) return startGame('dance');
       if (/\bdiv(e|ing)\b|scuba|snorkel|underwater|\bswim/i.test(text)) return startDive();
-      if (/dandelion|\bkite\b|level (2|two)\b/i.test(text)) return startMeadow(2);
-      if (/sky chase|picnic|hot.?air balloon|level (3|three)\b/i.test(text)) return startMeadow(3);
-      if (/coral cove|toy boat|level (4|four)\b/i.test(text)) return startMeadow(4);
-      if (/snowy peak|frosty peak|sled race|sledding|level (5|five)\b/i.test(text)) return startMeadow(5);
-      if (/meadow|teddy rescue|level (1|one)\b/i.test(text)) return startMeadow(1);
-      if (/adventure|platform|\bjump(ing)? game|run(ning)? game|\blevels?\b/i.test(text)) return startAdventure();
       if (/carrot|hungry|food|eat|snack/i.test(text)) return eatCarrot(true);
       if (/play|game|bored/i.test(text)) return openPlayMenu();
       if (/motivat|lazy|procrastinat|give up|can't do/i.test(text)) return askFor('motivation');
@@ -2832,7 +2817,7 @@
     if (kind !== 'dance') return openPlayMenu(); // the disco is the only game started here
     questEvent('disco');
     if (mode === 'sleep' || mode === 'nap') { wakeUp('quiet'); }
-    endGame(true); closeChat(); endVisit(true); endFlight(); endDive(); endMeadow();
+    endGame(true); closeChat(); endVisit(true); endFlight(); endDive();
     scene++;
     if (mode === 'eating' || mode === 'coffee') mode = 'awake';
     dad.carrotBites = null; dad.coffee = 0;
@@ -2844,11 +2829,7 @@
     game.onEnd = () => say('dad', pick(L.disco.end));
     refreshIgnore();
   }
-  const MEADOW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyZ'];
-  window.addEventListener('keyup', (e) => { if (meadow) meadow.key(e.code, false); });
-  window.addEventListener('blur', () => { if (meadow) for (const k of MEADOW_KEYS) meadow.key(k, false); });
   window.addEventListener('keydown', (e) => {
-    if (meadow && !chatOpen && !keyOpen) { if (e.key === 'Escape') return leaveMeadow(); if (MEADOW_KEYS.includes(e.code)) { e.preventDefault(); meadow.key(e.code, true); } return; }
     if (e.key === 'Escape' && dive) return surfaceDive();
     if (dive && !chatOpen && !keyOpen && (e.key === 'm' || e.key === 'M' || e.key === 'Tab')) { e.preventDefault(); return diveMissionSwitch(e.shiftKey ? -1 : 1); }
     if ((e.key === ' ' || e.code === 'Space') && dive && !chatOpen && !keyOpen) { e.preventDefault(); return dive.photo(); }
@@ -2902,7 +2883,6 @@
     if (active) lastUserAct = performance.now();
     // menus and panels first: choose with the stick or D-pad, press with ✕
     const list = padButtons(), inBattle = flight && flight.phase === 'battle';
-    if (meadow) { meadow.pad(Math.abs(sx) > 0.3 ? sx : (held[PB.RIGHT] ? 1 : 0) - (held[PB.LEFT] ? 1 : 0), !!(held[PB.X] || held[PB.UP]), sy, !!held[PB.X]); /* the plane and the diver also steer up and down */ if (down(PB.OPTIONS)) leaveMeadow(); /* ◯ never quits a level: little hands press it by accident */ return; }
     if (list.length && (!inBattle || flight.panel) && !dive) {
       const key = list.map((b) => b.textContent).join('|');
       if (key !== pad.listKey) { pad.listKey = key; const first = list.findIndex((b) => !b.closest('.tabs')); pad.sel = Math.max(0, first); } // a new menu or panel: start on its first choice, not on the tabs
@@ -3103,115 +3083,6 @@
   }
   function drawDive() { if (dive) dive.draw(ctx); }
 
-  // ---------- 🏃 Carrot Meadow ----------
-  // Timmy's own platform level (see meadow.js): the whole screen becomes a felt meadow; arrows or A/D run, Space jumps.
-  let meadow = null, meadowWait = 0, meadowHome = 0, meadowHudT = 0, meadowN = 1, meadowNext = 0;
-  // what each level is about, for the top bar and the message at the end
-  const MEADOW_ICONS = { 1: '🏃', 2: '🌬️', 3: '✈️', 4: '🤿', 5: '🛷' };
-  const MEADOW_TEXT = {
-    1: { icon: '🧸', goal: 'Get the twins\' teddy back from Sergeant Carrot', won: 'Teddy rescued!', home: 'The teddy is home!', tip: '' },
-    2: { icon: '🪁', goal: 'Fetch the twins\' kite from Sergeant Carrot', won: 'Kite rescued!', home: 'The twins have their kite back!', tip: ' · touch a dandelion, then hold jump while falling to float' },
-    3: { icon: '🧺', goal: 'Catch up with Sergeant Carrot\'s balloon and get the picnic basket back', won: 'Picnic saved!', home: 'The picnic basket is home!', fight: 'drop acorns on top of his balloon!', leave: 'Back home! We\'ll catch that balloon another time.',
-      tipFull: '↑ ↓ or W S: climb and dive · → faster · ← slower · Space: drop an acorn · fly through the balloons, keep clear of storm clouds · Esc: go home' },
-    4: { icon: '⛵', goal: 'Find the twins\' toy boat in Coral Cove', won: 'Toy boat rescued!', home: 'The toy boat is home!', fight: 'bonk him from above!', name: 'Pirate Carrot', leave: 'Back home! The toy boat will wait for us.',
-      tipFull: 'Arrows or W A S D: swim · Space: kick · bubbles and the surface give air 🫧 · bonk crabs from above · Esc: go home' },
-    5: { icon: '🧣', goal: 'Race down Frosty Peak and get the snowman\'s scarf back', won: 'Scarf saved!', home: 'The snowman has his scarf back!', fight: 'jump and land on his toboggan!', leave: 'Back home! Brr, let\'s warm up with cocoa first.',
-      tipFull: '→ faster · ← slower · Space / ↑: jump · in the air hold ↓: flip (land flat for a speed boost) · land on carrots to bonk them · Esc: go home' }
-  };
-  const meadowSave = () => st.meadow || (st.meadow = {});
-  // One adventure, level after level: it picks up at the first level not won yet (all won: from the start),
-  // and winning a level rolls straight on to the next one.
-  function startAdventure() {
-    const save = meadowSave(), max = Object.keys(Meadow.LEVELS || { 1: 1 }).length;
-    let n = 1; while (n <= max && save[String(n)] && save[String(n)].stars > 0) n++;
-    startMeadow(n > max ? 1 : n);
-  }
-  function startMeadow(n = 1) {
-    if (meadow || meadowWait) return;
-    meadowN = Meadow.LEVELS && Meadow.LEVELS[n] ? n : 1;
-    if (mode === 'sleep' || mode === 'nap') wakeUp('quiet');
-    endGame(true); endVisit(true); endFlight(); endDive(); closeMenus(); closeChat();
-    if (carry) { carry = null; dad.lift = 0; }
-    if (mode === 'eating' || mode === 'coffee') { dad.coffee = 0; dad.carrotBites = null; }
-    scene++;
-    mode = 'meadow'; dad.target = null; dad.kind = 'stand'; dad.eyes = 'open'; meadowHome = dad.x;
-    poof(dad.x, GROUND - 40); sfx.boing();
-    api.setHeight(10000); // the whole screen first, then the level (built in the small window it would come out huge)
-    const t0 = performance.now(), want = Math.min((window.screen && window.screen.availHeight) || H, 2000) * 0.85;
-    const go = () => {
-      if (mode !== 'meadow' || meadow) { meadowWait = 0; return; }
-      if (H < want && performance.now() - t0 < 1200) { requestAnimationFrame(go); return; }
-      meadowWait = 0; buildMeadow();
-    };
-    meadowWait = 1; go();
-  }
-  function buildMeadow() {
-    const n = meadowN, key = String(n);
-    meadow = Meadow.create({
-      W: () => W, H: () => H,
-      art: (name) => { // the carrot gang lives in felt.carrots and the walk cycle in felt.walk
-        if (!feltReady()) return null;
-        const w = /^walk-(\d+)$/.exec(name); if (w) return felt.walk[+w[1] % felt.walk.length] || null;
-        if (name === 'plane') return felt.plane || null; // the felt plane with Timmy in it, and the sunset sky
-        if (name === 'sky') return felt.sky || null;
-        return felt.art[name] || (name.startsWith('carrot-') && felt.carrots && felt.carrots[name.slice(7)]) || null;
-      },
-      sfx, say: (text, life) => say('dad', text, { life, force: true, fresh: true }),
-      onWin: (r) => {
-        dad.star = 1.4; questEvent(n === 1 ? 'meadow' : 'meadow' + n);
-        const old = meadowSave()[key] || { stars: 0, acorns: 0, time: 0 };
-        const rec = { stars: Math.max(old.stars, r.stars), acorns: old.acorns | r.acorns, time: old.time ? Math.min(old.time, r.time) : r.time };
-        meadowSave()[key] = rec; try { api.setState({ meadow: meadowSave() }); } catch {}
-        meadow.best = { ...rec, newTime: !old.time || r.time < old.time };
-      }
-    }, n);
-    hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
-    api.focus(); refreshIgnore();
-  }
-  function leaveMeadow() { // Esc, Options or the button: straight home
-    if (!meadow) return;
-    endMeadow(); const T0 = MEADOW_TEXT[meadowN]; say('dad', pick([T0 && T0.leave ? T0.leave : meadowN === 2 ? 'Phew, too windy! We\'ll fetch that kite another time.' : 'Phew! Let\'s rescue that teddy another time.', 'Back home! The meadow will wait for us.']), { life: 3 });
-  }
-  function endMeadow() {
-    if (!meadow && !meadowWait) return;
-    const m = meadow; meadow = null; meadowWait = 0; meadowNext = 0;
-    hud2().style.display = 'none'; pauseBtn().style.display = 'none'; pauseBtn().textContent = '⏸ Pause';
-    dad.x = clamp(meadowHome, 40, W - 40); dad.flying = false;
-    if (mode === 'meadow') mode = 'awake';
-    api.blur(); refreshIgnore();
-    return m;
-  }
-  function updateMeadow(dt) {
-    if (!meadow) return;
-    meadow.update(dt);
-    const [fx] = meadow.foxScreen(); dad.x = clamp(fx, 120, W - 120); dad.flying = true; // his speech bubble follows him
-    meadowHudT -= dt;
-    if (meadowHudT <= 0) {
-      meadowHudT = 0.2;
-      const s = meadow.state(), best = meadowSave()[String(meadowN)], T = MEADOW_TEXT[meadowN] || MEADOW_TEXT[1], lv = meadow.level;
-      const hearts = '❤️'.repeat(Math.max(0, s.hearts)) + '🤍'.repeat(Math.max(0, 3 - s.hearts)), ac = s.acorns.map((g) => (g ? '🌰' : '▫️')).join('');
-      const goal = s.phase === 'win' ? `${T.icon} ${T.won} ${'⭐'.repeat(meadow.result.stars)}${'☆'.repeat(3 - meadow.result.stars)} &nbsp; ${meadow.result.time.toFixed(1)} s${meadow.best && meadow.best.newTime ? ' &nbsp; 🏆 new best!' : ''}`
-        : s.boss === 'fight' ? `🥕 ${T.name || 'Sergeant Carrot'} ${'❤️'.repeat(s.bossHp)} &nbsp; ${T.fight || 'stomp him from above!'}`
-        : `${T.icon} ${T.goal}${best ? ` &nbsp; (best ${'⭐'.repeat(best.stars)}${best.time ? ` · ${best.time.toFixed(1)} s` : ''})` : ''}`;
-      const tip = T.tipFull || '← → or A D: run · Space / ↑ / W: jump (hold to jump higher) · land on carrots to stomp them' + T.tip + ' · Esc: go home';
-      const air = s.air != null ? ` &nbsp; 🫧 ${'●'.repeat(Math.ceil(5 * Math.max(0, s.air) / s.airMax))}${'○'.repeat(5 - Math.ceil(5 * Math.max(0, s.air) / s.airMax))}` : '';
-      hud2().innerHTML = feltUi
-        ? `Level ${lv.n}/${Object.keys(Meadow.LEVELS).length} · ${lv.name} &nbsp; ${hearts}${air} &nbsp; ⭐ ${s.stars}/${s.starsTotal} &nbsp; ${ac} &nbsp; ${s.time.toFixed(0)} s\n${goal}\n<span class="tip">${tip}</span>`
-        : `LEVEL ${lv.n}/${Object.keys(Meadow.LEVELS).length}  ${lv.name.toUpperCase()}  ${hearts}${air.replace(/&nbsp;/g, ' ')}  STARS ${s.stars}/${s.starsTotal}  ${ac}\n${goal.replace(/&nbsp;/g, ' ').toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
-    }
-    if (meadow.done && Meadow.LEVELS[meadowN + 1]) { // on to the next level, no trip home in between
-      if (!meadowNext) { const r = meadow.result, T = MEADOW_TEXT[meadowN] || MEADOW_TEXT[1], nx = Meadow.LEVELS[meadowN + 1]; meadowNext = 2.2; say('dad', `${T.icon} ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} Level ${meadowN} done! On to Level ${meadowN + 1}: ${nx.name}! ${MEADOW_ICONS[meadowN + 1] || ''}`, { life: 3, force: true }); }
-      meadowNext -= dt;
-      if (meadowNext <= 0) { meadowNext = 0; meadow = null; meadowN++; sfx.boing(); buildMeadow(); }
-      return;
-    }
-    if (meadow.done) {
-      const r = meadow.result, n = meadowN, T = MEADOW_TEXT[n] || MEADOW_TEXT[1]; endMeadow();
-      dad.jump = 0; dad.vy = 200; sfx.jump(); poof(dad.x, GROUND - 30);
-      say('dad', `${T.icon} ${T.home} ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ⭐ ${r.starsGot}/${r.starsTotal} stars · 🌰 ${r.nAcorns}/3 secret acorns · ${r.time.toFixed(1)} s` + (r.nAcorns < 3 ? ' There are still secret acorns out there…' : '') + (Meadow.LEVELS[n + 1] ? '' : ' 🏆 That\'s the whole adventure! Every level done!'), { life: 7 });
-    }
-  }
-
   // ---------- 🪩 disco night ----------
   // The mirror ball drops from the top middle of the screen, lights play everywhere,
   // and Timmy does his best 70s moves on a light-up floor. Esc ends it early.
@@ -3399,9 +3270,6 @@
     else if (cmd === 'job') openChat('job');
     else if (cmd === 'fly') startFlying();
     else if (cmd === 'dive') startDive();
-    else if (cmd === 'meadow') startMeadow(1);
-    else if (cmd === 'adventure') startAdventure();
-    else if (/^meadow[2345]$/.test(cmd)) startMeadow(+cmd.slice(6));
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }
     else if (cmd === 'menu') openMainMenu();
@@ -3629,7 +3497,7 @@
     ctx.restore();
   }
   function drawDadEntity() {
-    if (dive || meadow) return; // the dive and the meadow draw him themselves
+    if (dive) return; // the dive draws him itself
     if (dad.star > 0) {
       const k = Math.min(1, (1.4 - dad.star) * 6) * Math.min(1, dad.star * 2);
       const inFelt = dad.inPlane && flight && feltPlaneOn(); // in the felt plane the burst sits behind the middle of the (bigger) plane
@@ -3790,7 +3658,6 @@
       ctx.globalAlpha = 1;
     }
     drawDive(); // the sea covers everything while he dives
-    if (meadow) meadow.draw(ctx); // and so does the meadow while he runs
   }
 
   // ---------- loop ----------
@@ -3803,7 +3670,6 @@
       if (performance.now() - lastErrAt > 5000) { lastErrAt = performance.now(); try { api.logError(String(err && err.stack || err)); } catch {} }
       if (flight && !flight.panel && flight.phase === 'battle') { try { leaveBattle(); } catch {} } // get out of the game cleanly
       if (dive) { try { endDive(); } catch {} }
-      if (meadow) { try { endMeadow(); } catch {} }
     }
   }
   function frameBody(t) {
@@ -3818,7 +3684,6 @@
     updateFlight(dt);
     updateDisco(dt);
     updateDive(dt);
-    updateMeadow(dt);
     updateCarry(dt);
     updateFurniture(dt);
     if (dad.kind === 'sleep') { zT -= dt; if (zT <= 0) { zT = 1.6; burst('z', dad.x + 30, GROUND - 55, 1); } }
@@ -3845,5 +3710,5 @@
   window.__foxQuest = { questEvent, showQuests, questDay, QUESTS };
   window.__resetAudio = () => { actx = null; softOut = null; softNoise = null; }; // for automated tests: start each sound on a fresh audio context
   window.__foxAssist = { pickElevenVoice, elevenReady: () => elevenReady(), showWork, speak, askForTask, askForReminder, voiceOn: () => voiceOn() }; // for automated tests
-  window.__fox = { felt, loadFelt, burst, sfx, startDive, surfaceDive, get dive() { return dive; }, startMeadow, leaveMeadow, get meadow() { return meadow; }, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
+  window.__fox = { felt, loadFelt, burst, sfx, startDive, surfaceDive, get dive() { return dive; }, callTwins, findBeat, get disco() { return disco; }, props, furn, startFlying, dad, kits, startWifeVisit, get wife() { return wife; }, startVisit, endVisit, say, openMainMenu, eatCarrot, askForCarrot, drinkCoffee, openAskMenu, openPlayMenu, askFor, startGame, goToSleep, wakeUp, get mode() { return mode; }, get game() { return game; } };
 })();

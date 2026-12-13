@@ -1,6 +1,6 @@
 {
-  "version": "1.43.0",
-  "file": "fox-buddy-1.43.0.tar.gz",
-  "sha256": "346067672b15ccbc580ee6800fc80a697c81e32d04d11f9713927e1e6b88e174",
-  "notes": "Snow sled: tap to hop, hold for a big jump, one press = one clean flip, no more crash tumbles; speed strips, bumps and star arcs; real recorded game sounds"
+  "version": "1.44.0",
+  "file": "fox-buddy-1.44.0.tar.gz",
+  "sha256": "e4c9f0d7a93e89f6de621f8e702c02c0ada7ac4f1b3ffbd5566ec3aca7d891e7",
+  "notes": "Timmy's Adventure removed; new daily quests: coffee break, the twins, Chili Pepper"
 }
