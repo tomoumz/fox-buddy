@@ -1,6 +1,6 @@
 {
-  "version": "1.34.0",
-  "file": "fox-buddy-1.34.0.tar.gz",
-  "sha256": "7ec4f5dbe6918181f98476dfe50979551766a15bfa7be276c0d5c70780c60445",
-  "notes": "New game: Carrot Meadow – Level 1, The Teddy Rescue. Run and jump through a felt meadow, stomp carrots, find 3 secret acorns, beat Sergeant Carrot and bring the teddy home to the twins."
+  "version": "1.34.1",
+  "file": "fox-buddy-1.34.1.tar.gz",
+  "sha256": "27b9f7abb4ef195348d9786c8bb73e83a60611fa2de4cc820ca7d203c5cc4855",
+  "notes": "Carrot Meadow feels better: snappier jumps that are the same on every screen, screen shake and impact pauses on stomps and boss hits, squash and stretch, a smoother camera that also follows big bounces, and a spare heart before the boss."
 }
