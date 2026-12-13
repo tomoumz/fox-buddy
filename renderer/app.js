@@ -961,7 +961,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🏃 Carrot Meadow', () => startMeadow(1)], ['🌬️ Dandelion Hill', () => startMeadow(2)], ['☁️ Sky Chase', () => startMeadow(3)], ['🐠 Coral Cove', () => startMeadow(4)], ['🏔️ Snowy Peak', () => startMeadow(5)]
+      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🗺️ Timmy\'s Adventure', () => startAdventure()]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -2759,7 +2759,8 @@
       if (/sky chase|picnic|hot.?air balloon|level (3|three)\b/i.test(text)) return startMeadow(3);
       if (/coral cove|toy boat|level (4|four)\b/i.test(text)) return startMeadow(4);
       if (/snowy peak|frosty peak|sled race|sledding|level (5|five)\b/i.test(text)) return startMeadow(5);
-      if (/meadow|platform|\bjump(ing)? game|run(ning)? game|teddy rescue/i.test(text)) return startMeadow(1);
+      if (/meadow|teddy rescue|level (1|one)\b/i.test(text)) return startMeadow(1);
+      if (/adventure|platform|\bjump(ing)? game|run(ning)? game|\blevels?\b/i.test(text)) return startAdventure();
       if (/carrot|hungry|food|eat|snack/i.test(text)) return eatCarrot(true);
       if (/play|game|bored/i.test(text)) return openPlayMenu();
       if (/motivat|lazy|procrastinat|give up|can't do/i.test(text)) return askFor('motivation');
@@ -2825,7 +2826,7 @@
   // Left stick (or the D-pad) steers: Timmy swims that way, the boat drives that way, the plane flies that way. It moves a
   // pointer of its own a little ahead of him, so the games work exactly as they do with the mouse. Moving the real mouse
   // hands control back to it.
-  //   Dive:  ✕ fin kick (in the boat: dive in) · □ or R1 photo · ○ back to the boat (in the boat: home) · Options pause
+  //   Dive:  ✕ fin kick (in the boat: dive in) · □ or R1 photo · ○ back to the boat (never quits) · Options pause
   //   Plane: ✕ or R2 (hold) shoot · Options pause
   //   Menus and score panels: D-pad / stick to choose · ✕ press · ○ close
   //   Nothing going on: Options opens Timmy's Play menu
@@ -2859,7 +2860,7 @@
     if (active) lastUserAct = performance.now();
     // menus and panels first: choose with the stick or D-pad, press with ✕
     const list = padButtons(), inBattle = flight && flight.phase === 'battle';
-    if (meadow) { meadow.pad(Math.abs(sx) > 0.3 ? sx : (held[PB.RIGHT] ? 1 : 0) - (held[PB.LEFT] ? 1 : 0), !!(held[PB.X] || held[PB.UP]), sy, !!held[PB.X]); /* the plane and the diver also steer up and down */ if (down(PB.O) || down(PB.OPTIONS)) leaveMeadow(); return; }
+    if (meadow) { meadow.pad(Math.abs(sx) > 0.3 ? sx : (held[PB.RIGHT] ? 1 : 0) - (held[PB.LEFT] ? 1 : 0), !!(held[PB.X] || held[PB.UP]), sy, !!held[PB.X]); /* the plane and the diver also steer up and down */ if (down(PB.OPTIONS)) leaveMeadow(); /* ◯ never quits a level: little hands press it by accident */ return; }
     if (list.length && (!inBattle || flight.panel) && !dive) {
       const key = list.map((b) => b.textContent).join('|');
       if (key !== pad.listKey) { pad.listKey = key; const first = list.findIndex((b) => !b.closest('.tabs')); pad.sel = Math.max(0, first); } // a new menu or panel: start on its first choice, not on the tabs
@@ -2887,7 +2888,7 @@
         if (down(PB.X)) { const l = Math.hypot(sx, sy); dive.click(l > 0.2 ? fx + sx / l * r : fx + (dive.fox.face || 1) * r, l > 0.2 ? fy + sy / l * r : fy); }
         if (down(PB.SQ) || down(PB.R1)) dive.photo();
       }
-      if (down(PB.O)) surfaceDive();
+      if (down(PB.O) && dive.phase === 'swim') surfaceDive(); /* ◯ swims back up to the boat, but never ends the dive */
       if (down(PB.OPTIONS)) pauseBtn().click();
       return;
     }
@@ -3062,7 +3063,7 @@
 
   // ---------- 🏃 Carrot Meadow ----------
   // Timmy's own platform level (see meadow.js): the whole screen becomes a felt meadow; arrows or A/D run, Space jumps.
-  let meadow = null, meadowWait = 0, meadowHome = 0, meadowHudT = 0, meadowN = 1;
+  let meadow = null, meadowWait = 0, meadowHome = 0, meadowHudT = 0, meadowN = 1, meadowNext = 0;
   // what each level is about, for the top bar and the message at the end
   const MEADOW_ICONS = { 1: '🏃', 2: '🌬️', 3: '✈️', 4: '🤿', 5: '🛷' };
   const MEADOW_TEXT = {
@@ -3076,6 +3077,13 @@
       tipFull: '→ faster · ← slower · Space / ↑: jump · in the air hold ↓: flip (land flat for a speed boost) · land on carrots to bonk them · Esc: go home' }
   };
   const meadowSave = () => st.meadow || (st.meadow = {});
+  // One adventure, level after level: it picks up at the first level not won yet (all won: from the start),
+  // and winning a level rolls straight on to the next one.
+  function startAdventure() {
+    const save = meadowSave(), max = Object.keys(Meadow.LEVELS || { 1: 1 }).length;
+    let n = 1; while (n <= max && save[String(n)] && save[String(n)].stars > 0) n++;
+    startMeadow(n > max ? 1 : n);
+  }
   function startMeadow(n = 1) {
     if (meadow || meadowWait) return;
     meadowN = Meadow.LEVELS && Meadow.LEVELS[n] ? n : 1;
@@ -3118,13 +3126,13 @@
     hud2().style.display = 'block'; pauseBtn().textContent = '🏠 Go home'; pauseBtn().style.display = 'block';
     api.focus(); refreshIgnore();
   }
-  function leaveMeadow() { // Esc, ◯ or the button: straight home
+  function leaveMeadow() { // Esc, Options or the button: straight home
     if (!meadow) return;
     endMeadow(); const T0 = MEADOW_TEXT[meadowN]; say('dad', pick([T0 && T0.leave ? T0.leave : meadowN === 2 ? 'Phew, too windy! We\'ll fetch that kite another time.' : 'Phew! Let\'s rescue that teddy another time.', 'Back home! The meadow will wait for us.']), { life: 3 });
   }
   function endMeadow() {
     if (!meadow && !meadowWait) return;
-    const m = meadow; meadow = null; meadowWait = 0;
+    const m = meadow; meadow = null; meadowWait = 0; meadowNext = 0;
     hud2().style.display = 'none'; pauseBtn().style.display = 'none'; pauseBtn().textContent = '⏸ Pause';
     dad.x = clamp(meadowHome, 40, W - 40); dad.flying = false;
     if (mode === 'meadow') mode = 'awake';
@@ -3146,13 +3154,19 @@
       const tip = T.tipFull || '← → or A D: run · Space / ↑ / W: jump (hold to jump higher) · land on carrots to stomp them' + T.tip + ' · Esc: go home';
       const air = s.air != null ? ` &nbsp; 🫧 ${'●'.repeat(Math.ceil(5 * Math.max(0, s.air) / s.airMax))}${'○'.repeat(5 - Math.ceil(5 * Math.max(0, s.air) / s.airMax))}` : '';
       hud2().innerHTML = feltUi
-        ? `Level ${lv.n} · ${lv.name} &nbsp; ${hearts}${air} &nbsp; ⭐ ${s.stars}/${s.starsTotal} &nbsp; ${ac} &nbsp; ${s.time.toFixed(0)} s\n${goal}\n<span class="tip">${tip}</span>`
-        : `LEVEL ${lv.n}  ${lv.name.toUpperCase()}  ${hearts}${air.replace(/&nbsp;/g, ' ')}  STARS ${s.stars}/${s.starsTotal}  ${ac}\n${goal.replace(/&nbsp;/g, ' ').toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
+        ? `Level ${lv.n}/${Object.keys(Meadow.LEVELS).length} · ${lv.name} &nbsp; ${hearts}${air} &nbsp; ⭐ ${s.stars}/${s.starsTotal} &nbsp; ${ac} &nbsp; ${s.time.toFixed(0)} s\n${goal}\n<span class="tip">${tip}</span>`
+        : `LEVEL ${lv.n}/${Object.keys(Meadow.LEVELS).length}  ${lv.name.toUpperCase()}  ${hearts}${air.replace(/&nbsp;/g, ' ')}  STARS ${s.stars}/${s.starsTotal}  ${ac}\n${goal.replace(/&nbsp;/g, ' ').toUpperCase()}\n<span style="opacity:.8;font-size:10px">${tip.toUpperCase()}</span>`;
+    }
+    if (meadow.done && Meadow.LEVELS[meadowN + 1]) { // on to the next level, no trip home in between
+      if (!meadowNext) { const r = meadow.result, T = MEADOW_TEXT[meadowN] || MEADOW_TEXT[1], nx = Meadow.LEVELS[meadowN + 1]; meadowNext = 2.2; say('dad', `${T.icon} ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} Level ${meadowN} done! On to Level ${meadowN + 1}: ${nx.name}! ${MEADOW_ICONS[meadowN + 1] || ''}`, { life: 3, force: true }); }
+      meadowNext -= dt;
+      if (meadowNext <= 0) { meadowNext = 0; meadow = null; meadowN++; sfx.boing(); buildMeadow(); }
+      return;
     }
     if (meadow.done) {
       const r = meadow.result, n = meadowN, T = MEADOW_TEXT[n] || MEADOW_TEXT[1]; endMeadow();
       dad.jump = 0; dad.vy = 200; sfx.jump(); poof(dad.x, GROUND - 30);
-      say('dad', `${T.icon} ${T.home} ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ⭐ ${r.starsGot}/${r.starsTotal} stars · 🌰 ${r.nAcorns}/3 secret acorns · ${r.time.toFixed(1)} s` + (r.nAcorns < 3 ? ' There are still secret acorns out there…' : '') + (Meadow.LEVELS[n + 1] ? ` Next: Level ${n + 1}, ${Meadow.LEVELS[n + 1].place}! ${MEADOW_ICONS[n + 1] || ''}` : ''), { life: 7 });
+      say('dad', `${T.icon} ${T.home} ${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ⭐ ${r.starsGot}/${r.starsTotal} stars · 🌰 ${r.nAcorns}/3 secret acorns · ${r.time.toFixed(1)} s` + (r.nAcorns < 3 ? ' There are still secret acorns out there…' : '') + (Meadow.LEVELS[n + 1] ? '' : ' 🏆 That\'s the whole adventure! Every level done!'), { life: 7 });
     }
   }
 

@@ -1,6 +1,6 @@
 {
-  "version": "1.37.0",
-  "file": "fox-buddy-1.37.0.tar.gz",
-  "sha256": "3ec5f2e96ab448cb1aa45fe6d080a709a5ec4fa3d2eb04866679bae3d1ddecab",
-  "notes": "Level 5: The Snowy Sled Race on Frosty Peak — sled after Sergeant Carrot, jump crevasses, do flips for speed, outrun a giant snowball and win back the snowman's scarf"
+  "version": "1.38.0",
+  "file": "fox-buddy-1.38.0.tar.gz",
+  "sha256": "921f361fecbbf50a5bc8b43aa630cf28b96108bee9d15184b10b11c5d05649e3",
+  "notes": "All levels are now one game: Timmy's Adventure in the Play menu plays them one after another. The controller's circle button no longer quits a level or the dive."
 }
