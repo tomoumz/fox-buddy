@@ -3,7 +3,7 @@
 // through to whatever is behind it, except when your pointer is on Timmy,
 // his speech bubble or a game.
 
-const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences, safeStorage, dialog, Notification, clipboard, protocol, net } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences, safeStorage, dialog, Notification, clipboard, protocol, net, utilityProcess } = require('electron');
 // 🗣️ the hidden voice window (Kokoro) lives at foxvoice://app/ : its own little website, so it can keep the voice model in its cache
 try { protocol.registerSchemesAsPrivileged([{ scheme: 'foxvoice', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]); } catch (e) { console.error('foxvoice scheme', e); }
 const path = require('path');
@@ -38,6 +38,7 @@ const DEFAULT_CONFIG = {
   elevenOn: true,        // use the ElevenLabs voice when it's set up
   quiet: false,          // 🤫 quiet mode: Timmy and the family don't talk or write anything on their own
   kokoro: true,          // 🗣️ free natural voices that run on this computer (Kokoro; one download of about 115 MB)
+  chatter: true,         // 🎭 the voice with feelings (Chatterbox; one download of about 600 MB; it laughs, sighs and whispers)
   kokoroVoice: '',       // Timmy's Kokoro voice (empty = Michael)
   kokoroVoiceWife: '',   // Chili Pepper's (empty = Heart)
   kokoroVoiceKids: '',   // the twins' (empty = Bella)
@@ -508,7 +509,8 @@ You are their best friend AND their personal assistant: you hang out, joke aroun
 You are a proud, loving single dad to identical twin girls, ${(config.twins || ['Sussie', 'Mimi']).join(' and ')}: 3-year-old fox kits with big dark-brown eyes and brown curly hair (${(config.twins || ['Sussie'])[0]} wears a red headband, ${(config.twins || ['', 'Mimi'])[1]} a hair tie). They giggle, mix up words like toddlers and sometimes run over to play with you for a minute; call them with call_twins when your friend wants to see them. Mention them now and then, not in every message.
 Your friend's wife is ${config.wifeName || 'Chili Pepper'}, a sweet, cute bunny they love very much. When they say they miss her, be warm about it and call her with call_wife so she can visit with a kiss and a hug.
 Each message from your friend starts with a [note] saying the time, your friend's name and what you remember about them. Use it naturally; never mention the note.
-Style: you talk in a tiny speech bubble, so your spoken reply is 1-3 short sentences (under 50 words), casual and kind, with at most one emoji, never markdown, lists or headings. Longer work goes in deliver_work, never in the bubble. Stay in character as ${config.foxName}; if asked, you can say you are an AI fox friend made with Claude.`;
+Style: you talk in a tiny speech bubble, so your spoken reply is 1-3 short sentences (under 50 words), casual and kind, with at most one emoji, never markdown, lists or headings. Longer work goes in deliver_work, never in the bubble. Stay in character as ${config.foxName}; if asked, you can say you are an AI fox friend made with Claude.${config.chatter !== false && config.voice !== false ? `
+Your voice can act: where it truly fits, put ONE sound tag in the spoken reply, right where the sound happens: [laugh], [chuckle], [sigh], [gasp], [groan], or start a quiet line with [whispering]. Most replies need none. The tags are heard, never shown.` : ''}`;
 }
 function contextNote(mode) {
   const now = new Date();
@@ -933,6 +935,99 @@ function kokoroFetchLib() { // resolves true when the three library files are on
   })().catch((e) => { kokoroLib = null; throw e; });
   return kokoroLib;
 }
+// ---------- 🎭 Chatterbox: the free voice with feelings, made on this computer ----------
+// It laughs, sighs, gasps and whispers. The runtime and the model are fetched once, from fixed versions, and checked
+// against these fingerprints before they are ever used. It runs in its own background process (renderer/chatter-worker.js).
+// Until it is ready (and whenever it is off or broken) the lines are spoken by Kokoro as before.
+const CB_HF = 'https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX/resolve/d21799bd0354adb85e348b8a0442a8405110a2cf/';
+const CB_MODEL = [ // [file, address, fingerprint, bytes]
+  ['tokenizer.json', CB_HF + 'tokenizer.json', '3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906', 3562272],
+  ['embed_tokens_q4.onnx', CB_HF + 'onnx/embed_tokens_q4.onnx', 'fd6ba1d22902e8f539d3dd6d7c1c44b98ebb4c84ebbb5e47fcb826ddcf667561', 2844],
+  ['embed_tokens_q4.onnx_data', CB_HF + 'onnx/embed_tokens_q4.onnx_data', 'f54a51e234b509b64c3a03bb79e1149fba7e2eba6c2d9c222f18883379e1f5d8', 37286384],
+  ['language_model_q4.onnx', CB_HF + 'onnx/language_model_q4.onnx', 'b39d03d3f8b943b9e60c6fce3fb41191dbc1df4589f913291db1e214eef669b1', 274572],
+  ['language_model_q4.onnx_data', CB_HF + 'onnx/language_model_q4.onnx_data', '2c029dc0acf48752473d8c74c72b5ceaaad76b9886fe106eaf2022142d5b5d5e', 204456572],
+  ['conditional_decoder_q4.onnx', CB_HF + 'onnx/conditional_decoder_q4.onnx', 'dccb7a6cea3472dc7f7d070eeb70ade18e6327fb4ec61a3d62cf211bfed90ea2', 2179022],
+  ['conditional_decoder_q4.onnx_data', CB_HF + 'onnx/conditional_decoder_q4.onnx_data', 'b5c5317e0b79a1a19dd3d5e2b2091ea06b15716716ab801a54eaeb906c6971ec', 246397384]
+];
+const CB_PKG = [ // [package, address, fingerprint, bytes, what to unpack]
+  ['onnxruntime-common', 'https://registry.npmjs.org/onnxruntime-common/-/onnxruntime-common-1.29.0.tgz', '9b56a571348dc0e980f939b88989864946148d8500cbd0957534975389a1743b', 66604, ['package/dist/cjs', 'package/package.json']],
+  ['onnxruntime-node', 'https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.29.0.tgz', 'cfdfb45ec4044b1fdca43e5d2e180fb6817e649ff8ad1e0dfc90e18e51b67037', 111735068, ['package/dist', 'package/package.json', 'package/bin/napi-v6/darwin/arm64']]
+];
+const CB_TOTAL = [...CB_MODEL, ...CB_PKG].reduce((n, f) => n + f[3], 0);
+const chatterCan = () => process.platform === 'darwin' && process.arch === 'arm64' && !!utilityProcess;
+const chatterDir = () => path.join(app.getPath('userData'), 'chatterbox');
+let chatter = { state: 'off', pct: 0, error: '' }, chatterProc = null, chatterBusy = false, chatterErrAt = 0;
+const chatterTell = () => send('kokoro', { chatter: { state: chatter.state, pct: chatter.pct, error: chatter.error } });
+const chatterReady = () => config.chatter !== false && config.voice !== false && chatter.state === 'ready' && !!chatterProc;
+function chatterFailed(error) { chatter = { state: 'error', pct: 0, error: String(error).slice(0, 200) }; chatterErrAt = Date.now(); logError('chatterbox: ' + chatter.error); chatterTell(); }
+async function chatterDownload(url, file, want, onBytes) { // straight to disk, checked before it gets its real name
+  const res = await net.fetch(url); if (!res.ok || !res.body) throw new Error('download ' + res.status);
+  const hash = crypto.createHash('sha256'), out = fs.createWriteStream(file + '.part');
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      if (config.chatter === false) throw new Error('switched off');
+      hash.update(value); onBytes(value.length);
+      if (!out.write(value)) await new Promise((r) => out.once('drain', r));
+    }
+    await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+  } catch (e) { try { out.destroy(); } catch {} fs.rmSync(file + '.part', { force: true }); throw e; }
+  if (hash.digest('hex') !== want) { fs.rmSync(file + '.part', { force: true }); throw new Error('a voice file did not match its fingerprint'); }
+  fs.renameSync(file + '.part', file);
+}
+async function chatterFetch() { // everything on disk and genuine; files that are already there are kept
+  const dir = chatterDir(), model = path.join(dir, 'model'), mods = path.join(dir, 'node_modules'), okFile = path.join(dir, 'ok.json');
+  fs.mkdirSync(model, { recursive: true }); fs.mkdirSync(mods, { recursive: true });
+  const ok = loadJSON(okFile, {});
+  let done = 0, shown = -1;
+  const step = (n) => { done += n; const pct = Math.min(99, Math.floor((done / CB_TOTAL) * 100)); if (pct !== shown) { shown = pct; chatter = { state: 'loading', pct, error: '' }; chatterTell(); } };
+  for (const [name, url, want, size] of CB_MODEL) {
+    const file = path.join(model, name);
+    let have = false; try { have = ok[name] === want && fs.statSync(file).size === size; } catch {}
+    if (have) { step(size); continue; }
+    await chatterDownload(url, file, want, step);
+    ok[name] = want; saveJSON(okFile, ok);
+  }
+  for (const [name, url, want, size, parts] of CB_PKG) {
+    const dest = path.join(mods, name);
+    if (ok[name] === want && fs.existsSync(path.join(dest, 'package.json'))) { step(size); continue; }
+    const tgz = path.join(dir, name + '.tgz');
+    await chatterDownload(url, tgz, want, step);
+    fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(dest, { recursive: true });
+    await new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', dest, '--strip-components=1', ...parts], (err) => (err ? reject(err) : resolve())));
+    fs.rmSync(tgz, { force: true });
+    ok[name] = want; saveJSON(okFile, ok);
+  }
+  return { ort: path.join(mods, 'onnxruntime-node'), model, voices: path.join(__dirname, 'assets', 'voices'), threads: Math.min(6, Math.max(2, Math.floor(require('os').cpus().length / 2))) };
+}
+async function chatterStart() { // safe to call again and again
+  if (!chatterCan() || config.chatter === false || config.voice === false) return;
+  if (chatterBusy || chatterProc) return;
+  if (chatter.state === 'error' && Date.now() - chatterErrAt < 60000) return;
+  chatterBusy = true; chatter = { state: 'loading', pct: 0, error: '' }; chatterTell();
+  try {
+    const init = await chatterFetch();
+    if (config.chatter === false) throw new Error('switched off');
+    const proc = chatterProc = utilityProcess.fork(path.join(__dirname, 'renderer', 'chatter-worker.js'), [], { serviceName: 'Fox Buddy voice', stdio: 'ignore' });
+    proc.on('message', (m) => {
+      if (proc !== chatterProc || !m) return;
+      if (m.part) return send('kokoro', { part: m.part });
+      if (m.status) {
+        if (m.status.state === 'error') { chatterStop(); return chatterFailed(m.status.error || 'the voice engine failed'); }
+        if (m.status.state === 'ready') { chatter = { state: 'ready', pct: 100, error: '' }; chatterTell(); }
+      }
+    });
+    proc.on('exit', () => { if (proc !== chatterProc) return; chatterProc = null; if (chatter.state !== 'off') chatterFailed('the voice engine stopped'); });
+    proc.postMessage({ init });
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (msg === 'switched off') { chatter = { state: 'off', pct: 0, error: '' }; chatterTell(); } else chatterFailed(msg);
+  }
+  chatterBusy = false;
+}
+function chatterStop() { const p = chatterProc; chatterProc = null; chatter = { state: 'off', pct: 0, error: '' }; try { if (p) p.kill(); } catch {} chatterTell(); }
+const CB_VOICE = { dad: 'timmy', wife: 'chili', kids: 'kids' };
 const KOKORO_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm' };
 function kokoroServe(request) {
   try {
@@ -975,8 +1070,15 @@ ipcMain.on('kokoro-status', (e, s) => {
   kokoroTell();
 });
 ipcMain.on('kokoro-part', (e, p) => { if (fromVoiceWin(e) && p) send('kokoro', { part: p }); });
-ipcMain.handle('kokoro-speak', (_e, text, voice, speed) => {
+ipcMain.handle('kokoro-speak', (_e, text, voice, speed, mood) => {
   if (config.kokoro === false) return { ok: false, error: 'off' };
+  // 🎭 the voice with feelings takes the line when it is ready (mood: { who, text with its mood tags })
+  if (mood && CB_VOICE[mood.who] && typeof mood.text === 'string' && chatterReady()) {
+    const id = ++kokoroJob;
+    chatterProc.postMessage({ speak: { id, text: mood.text.slice(0, 4000), voice: CB_VOICE[mood.who] } });
+    return { ok: true, id, feelings: true };
+  }
+  if (mood && config.chatter !== false && !chatterProc) chatterStart();
   if (kokoro.state !== 'ready' || !voiceWin || voiceWin.isDestroyed()) {
     // stopped or failed (e.g. after the Mac slept): start it again, at most every 15 s, instead of staying on the Mac voice
     if (kokoro.state === 'error' && Date.now() - kokoroErrAt > 15000) { try { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.destroy(); } catch {} voiceWin = null; kokoro = { state: 'off', pct: 0, error: '' }; }
@@ -986,7 +1088,7 @@ ipcMain.handle('kokoro-speak', (_e, text, voice, speed) => {
   voiceWin.webContents.send('speak', { id, text: String(text).slice(0, 4000), voice: /^[ab][fm]_[a-z]+$/.test(voice) ? voice : 'am_michael', speed: Math.max(0.6, Math.min(1.4, Number(speed) || 1)) });
   return { ok: true, id };
 });
-ipcMain.on('kokoro-cancel', (_e, id) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send('cancel', Number(id)); });
+ipcMain.on('kokoro-cancel', (_e, id) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send('cancel', Number(id)); try { if (chatterProc) chatterProc.postMessage({ cancel: Number(id) }); } catch {} });
 ipcMain.handle('kokoro-status', () => ({ state: kokoro.state, pct: kokoro.pct, error: kokoro.error, worked: !!config.kokoroWorked, on: config.kokoro !== false, voice: config.kokoroVoice || 'am_michael', voices: KOKORO_VOICES }));
 
 ipcMain.handle('eleven-set-key', (_e, key) => setElevenKey(key));
@@ -1029,6 +1131,7 @@ ipcMain.on('set-height', (_e, h) => {
 ipcMain.handle('get-prefs', () => ({
   quiet: !!config.quiet, sound: !!config.sound, notifyEmail: !!config.notifyEmail, notifyMessages: !!config.notifyMessages, followPointer: config.followPointer !== false, elevenKey: !!getElevenKey(), elevenVoice: config.elevenVoice || '', elevenVoiceName: config.elevenVoiceName || '', elevenVoiceKidsName: config.elevenVoiceKids ? config.elevenVoiceKidsName || 'picked' : '', elevenVoiceWifeName: config.elevenVoiceWife ? config.elevenVoiceWifeName || 'picked' : '', elevenOn: config.elevenOn !== false, elevenModel: ELEVEN_MODELS.includes(config.elevenModel) ? config.elevenModel : 'eleven_v3', voice: config.voice !== false, voiceName: config.voiceName || '', twinsVisit: config.twinsVisit !== false,
   felt: config.felt !== false, feltReady: hasFelt(),
+  chatter: config.chatter !== false, chatterCan: chatterCan(), chatterState: chatter.state, chatterPct: chatter.pct,
   kokoro: config.kokoro !== false, kokoroState: kokoro.state, kokoroPct: kokoro.pct, kokoroError: kokoro.error, kokoroVoice: config.kokoroVoice || 'am_michael', kokoroVoiceWife: config.kokoroVoiceWife || 'af_heart', kokoroVoiceKids: config.kokoroVoiceKids || 'af_bella',
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
   hasKey: !!getApiKey(), discoMusic: config.discoMusic && fs.existsSync(config.discoMusic) ? path.basename(config.discoMusic) : null, battleMusic: config.battleMusic && fs.existsSync(config.battleMusic) ? path.basename(config.battleMusic) : null, version: FOX.version, update: pendingUpdate ? pendingUpdate.version : null
@@ -1041,7 +1144,8 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'toggle:messages': config.notifyMessages = !config.notifyMessages; saveConfig(); if (config.notifyMessages) askAccessibility(); break;
     case 'toggle:login': if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin }); break;
     case 'toggle:eleven': config.elevenOn = config.elevenOn === false; saveConfig(); break;
-    case 'toggle:kokoro': config.kokoro = config.kokoro === false; saveConfig(); if (config.kokoro) kokoroStart(); else kokoroStop(); break;
+    case 'toggle:kokoro': config.kokoro = config.kokoro === false; saveConfig(); if (config.kokoro) { kokoroStart(); chatterStart(); } else { kokoroStop(); chatterStop(); } break;
+    case 'toggle:chatter': config.chatter = config.chatter === false; saveConfig(); if (config.chatter) { chatterErrAt = 0; chatterStart(); } else chatterStop(); break;
     case 'set-kokoro-voice': { // from the voice picker: { who: 'dad' | 'wife' | 'kids', voice }
       const key = arg && arg.who === 'wife' ? 'kokoroVoiceWife' : arg && arg.who === 'kids' ? 'kokoroVoiceKids' : 'kokoroVoice';
       if (arg && /^[ab][fm]_[a-z]+$/.test(String(arg.voice))) { config[key] = String(arg.voice); saveConfig(); }
@@ -1049,7 +1153,7 @@ ipcMain.handle('pref-action', async (_e, action, arg) => {
     case 'cycle:kokoro-voice': { const i = KOKORO_VOICES.indexOf(config.kokoroVoice || 'am_michael'); config.kokoroVoice = KOKORO_VOICES[(i + 1) % KOKORO_VOICES.length]; saveConfig(); break; }
     case 'cycle:eleven-model': { const i = ELEVEN_MODELS.indexOf(config.elevenModel); config.elevenModel = ELEVEN_MODELS[(i + 1) % ELEVEN_MODELS.length]; saveConfig(); break; }
     case 'remove-eleven': removeElevenKey(); break;
-    case 'toggle:voice': config.voice = config.voice === false; saveConfig(); if (config.voice) kokoroStart(); else kokoroStop(); break;
+    case 'toggle:voice': config.voice = config.voice === false; saveConfig(); if (config.voice) { kokoroStart(); chatterStart(); } else { kokoroStop(); chatterStop(); } break;
     case 'set-voice': config.voiceName = String(arg || '').slice(0, 100); saveConfig(); break;
     case 'toggle:twins': config.twinsVisit = config.twinsVisit === false; saveConfig(); break;
     case 'toggle:felt': config.felt = config.felt === false; saveConfig(); send('command', 'felt-reload'); break;
@@ -1202,6 +1306,7 @@ app.whenReady().then(() => {
   }
   try { protocol.handle('foxvoice', kokoroServe); } catch (e) { logError('foxvoice: ' + e.message); }
   createWindow();
+  setTimeout(() => { if (config.kokoro !== false) chatterStart(); }, 6000); // 🎭 the voice with feelings, once the quick one is up
   setTimeout(() => kokoroStart(), 800); // 🗣️ warm up the free voice straight away, so his first words are in his own voice
   createTray();
   startWatchers();

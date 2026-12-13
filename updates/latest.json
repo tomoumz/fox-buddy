@@ -1,6 +1,6 @@
 {
-  "version": "1.46.0",
-  "file": "fox-buddy-1.46.0.tar.gz",
-  "sha256": "0d92443f821d29c9278862e9d443ae4d7986ef043ecdb7b123c9c4da556b8a61",
-  "notes": "Disco night moved into Timmy's menu; Play section removed"
+  "version": "1.47.0",
+  "file": "fox-buddy-1.47.0.tar.gz",
+  "sha256": "bf94ff7e6e46e68d0a71af532f4a2ad3a3407a08e1e798c6d20e9ba066d55ea1",
+  "notes": "Timmy's voice now has feelings: he laughs, sighs, gasps and whispers (free, made on your Mac; one download of about 600 MB)"
 }

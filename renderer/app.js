@@ -21,7 +21,7 @@
       return null; },
     copyText(t) { window.__copied = t; }, saveText: async () => true, logError(m) { (window.__foxErrors = window.__foxErrors || []).push(m); }, desktopIcons: async () => (window.__fakeIcons || []), setHeight(h) { if (window.__setH) window.__setH(h); }, getPrefs: async () => (window.__fakePrefs || { sound: false, notifyEmail: true, notifyMessages: true, followPointer: true, twinsVisit: true, openAtLogin: true, hasKey: false, version: '1.3.0', update: null }), prefAction: async () => true, getPrefsVoice: true, setApiKey: async () => ({ ok: false, error: 'preview' }), hasApiKey: async () => false,
     on(ch, fn) { (window.__foxHandlers = window.__foxHandlers || {})[ch] = fn; },
-    ...(window.__fakeKokoro ? { kokoroSpeak: (t, v, sp) => window.__fakeKokoro.speak(t, v, sp), kokoroCancel() {}, kokoroStatus: async () => window.__fakeKokoro.status() } : {}), // preview tests only
+    ...(window.__fakeKokoro ? { kokoroSpeak: (t, v, sp, mood) => window.__fakeKokoro.speak(t, v, sp, mood), kokoroCancel() {}, kokoroStatus: async () => window.__fakeKokoro.status() } : {}), // preview tests only
     getConfig: async () => (window.__fakeConfig || { foxName: 'Timmy', yourName: '', wakeTime: '07:00', sleepTime: '22:30', breakReminderMinutes: 50, chattiness: 'normal', sound: false }),
     getState: async () => ({ lastMorning: '', flightSave: window.__fakeSave || null, flightScores: window.__fakeScores || [] }),
     chat: async () => ({ offline: true }),
@@ -379,15 +379,30 @@
       macSpeak(mac, text, b);
     }
   }
+  // 🎭 mood tags: the voice with feelings acts these out. They come from the chat model, or from the line's own emojis
+  // and *actions* (😂 becomes a laugh, *sighs* a sigh). At most two a line; every other voice never sees them.
+  const MOOD_TAGS = ['laugh', 'chuckle', 'sigh', 'gasp', 'groan', 'sniff', 'shush', 'cough', 'clear throat', 'whispering', 'happy', 'surprised', 'angry', 'fear', 'crying', 'sarcastic', 'dramatic'];
+  const MOOD_RE = new RegExp('\\s*\\[(' + MOOD_TAGS.join('|') + ')\\]', 'gi');
+  const untag = (t) => String(t).replace(MOOD_RE, '').replace(/^\s+/, '');
+  const MOOD_EMOJI = [[/[😂🤣😹]/gu, 'laugh'], [/[😆😅🤭]/gu, 'chuckle'], [/[😮😲🤯😱🙀]/gu, 'gasp'], [/[😢😭🥺😿]/gu, 'sniff'], [/[🤫]/gu, 'shush'], [/[😤🙄😩😫]/gu, 'groan'], [/[😔😞😮‍💨🥱]/gu, 'sigh']];
+  const MOOD_ACT = [[/\*[^*]*\b(laugh|giggl)[^*]*\*/gi, 'laugh'], [/\*[^*]*\bchuckl[^*]*\*/gi, 'chuckle'], [/\*[^*]*\b(sigh|yawn)[^*]*\*/gi, 'sigh'], [/\*[^*]*\bgasp[^*]*\*/gi, 'gasp'], [/\*[^*]*\bgroan[^*]*\*/gi, 'groan'], [/\*[^*]*\bsniff[^*]*\*/gi, 'sniff'], [/\*[^*]*\bwhisper[^*]*\*/gi, 'whispering']];
+  function moodText(text) {
+    let t = String(text);
+    if (!MOOD_RE.test(t)) for (const [re, tag] of [...MOOD_ACT, ...MOOD_EMOJI]) t = t.replace(re, ` [${tag}] `);
+    MOOD_RE.lastIndex = 0;
+    let n = 0, last = '';
+    return t.replace(MOOD_RE, (m, tag) => { tag = tag.toLowerCase(); if (n >= 2 || tag === last) return ' '; n++; last = tag; return ` [${tag}] `; });
+  }
+  const voiceClean = (t) => String(t)
+    .replace(/\p{Extended_Pictographic}|️|‍|[⏰✅✈️🗣️🎙️]/gu, '')
+    .replace(/\*[^*]+\*/g, '')            // *happy tail wag* is acted, not read out
+    .replace(/https?:\/\/\S+/g, 'a link')
+    .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
   function speak(who, text, b) {
     if (!voiceOn() || cfg.quiet) return;
-    const clean = String(text)
-      .replace(/\p{Extended_Pictographic}|️|‍|[⏰✅✈️🗣️🎙️]/gu, '')
-      .replace(/\*[^*]+\*/g, '')            // *happy tail wag* is acted, not read out
-      .replace(/https?:\/\/\S+/g, 'a link')
-      .replace(/[“”"«»]/g, '').replace(/\s+/g, ' ').trim();
+    const clean = voiceClean(untag(text));
     if (!clean || /^[.\s!?]+$/.test(clean)) return;
-    if (kokoroOn()) return kokoroPlay(who, clean, b);
+    if (kokoroOn()) return kokoroPlay(who, clean, b, cfg.chatter !== false ? voiceClean(moodText(text)).replace(/\s+([.!?,])/g, '$1') : '');
     speakOther(who, clean, b);
   }
   function speakOther(who, clean, b) { // ElevenLabs when it is set up, otherwise the Mac's own voice
@@ -441,7 +456,7 @@
     kjobs[job.id] = job;
     sample.parts.forEach((pcm, i) => kokoroPart({ id: job.id, audio: pcm, rate: sample.rate, last: i === sample.parts.length - 1 }));
   }
-  async function kokoroPlay(who, text, b) {
+  async function kokoroPlay(who, text, b, mood = '') {
     holdBubble(b);
     const key = who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'kids' + who; // each twin has her own channel: one no longer cuts the other off
     const c = chan[key] = chan[key] || { turn: 0, audio: null };
@@ -451,13 +466,13 @@
     if (who === 'dad') try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch {}
     const cast = kokoroCast(who);
     let res = null;
-    try { res = await api.kokoroSpeak(text, cast.voice, cast.speed); } catch {}
+    try { res = await api.kokoroSpeak(text, cast.voice, cast.speed, mood ? { who: who === 'dad' ? 'dad' : who === 'wife' ? 'wife' : 'kids', text: mood } : null); } catch {}
     if (turn !== c.turn) { if (res && res.ok) try { api.kokoroCancel(res.id); } catch {} finishBubble(b); return; }
     if (!res || !res.ok) {
       c.turn--;
       // it has worked on this Mac before and is only starting up: show the words now and say them in his own voice
       // the moment it is ready, rather than switching to the Mac voice
-      if (kokoroWorked && res && res.error === 'warming up') { kwait.set(key, { who, text, b }); if (b) { b.wait = false; b.speaking = false; } return; }
+      if (kokoroWorked && res && res.error === 'warming up') { kwait.set(key, { who, text, b, mood }); if (b) { b.wait = false; b.speaking = false; } return; }
       return speakOther(who, text, b);                  // switched off or broken: never go silent
     }
     c.k = kjobs[res.id] = { id: res.id, who, text, b, pitch: cast.pitch, next: 0, sources: [], played: 0, chan: c };
@@ -499,15 +514,21 @@
       if (!job.played) speakOther(job.who, job.text, job.b); else finishBubble(job.b);
     }
   }
-  let kokoroState = 'off', kokoroSince = 0, kokoroTold = false, kokoroWorked = false;
+  let kokoroState = 'off', kokoroSince = 0, kokoroTold = false, kokoroWorked = false, chatterState = 'off', chatterSince = 0, chatterTold = false;
   const kwait = new Map(); // channel -> the line waiting for the voice to finish starting up
   if (api.kokoroStatus) api.kokoroStatus().then((k) => { if (k && k.worked) kokoroWorked = true; }).catch(() => {});
   if (api.on) api.on('kokoro', (m) => {
     if (m && m.part) return kokoroPart(m.part);
+    if (m && m.chatter) { // 🎭 the voice with feelings has finished downloading: he says so once
+      const was = chatterState; chatterState = m.chatter.state;
+      if (chatterState === 'loading' && was !== 'loading') chatterSince = performance.now();
+      if (chatterState === 'ready' && was === 'loading' && !chatterTold && performance.now() - chatterSince > 25000 && mode === 'awake') { chatterTold = true; say('dad', 'My voice has feelings now! [laugh] Listen to that!', { life: 6 }); }
+      return;
+    }
     if (!m || !m.status) return;
     const was = kokoroState; kokoroState = m.status.state; if (m.status.worked) kokoroWorked = true;
     if (kokoroState === 'ready') { // lines that were waiting for the voice: said now, if they are still showing
-      for (const [, w] of kwait) if (w.b && [...bubbles.values()].includes(w.b)) kokoroPlay(w.who, w.text, w.b);
+      for (const [, w] of kwait) if (w.b && [...bubbles.values()].includes(w.b)) kokoroPlay(w.who, w.text, w.b, w.mood);
       kwait.clear();
     }
     if (kokoroState === 'error') { for (const [, w] of kwait) if (w.b && [...bubbles.values()].includes(w.b)) speakOther(w.who, w.text, w.b); kwait.clear(); }
@@ -683,11 +704,11 @@
     }
     if (custom) custom(el);
     bubbleRoot.appendChild(el);
-    const full = fill(text, typeof who === 'number' ? twinNames()[1 - who] : undefined);
+    const raw = fill(text, typeof who === 'number' ? twinNames()[1 - who] : undefined), full = untag(raw); // mood tags such as [laugh] are voiced, never shown
     el.querySelector('.rest').textContent = full; // lay out the whole message now, so the bubble never resizes while typing
     const b = { keep, chat, menu: !!custom, interactive: !!(buttons || custom), el, speaker, full, shown: 0, t: 0, life: life || (buttons || custom ? 60 : Math.max(4, full.length * 0.07 + 2.5)), kid: who !== 'dad' };
     bubbles.set(who, b);
-    if (!menu && !/^\.{1,4}$/.test(full)) speak(who, full, b);
+    if (!menu && !/^\.{1,4}$/.test(full)) speak(who, raw, b);
     return b;
   }
   // the words appear as they are spoken: start typing when the voice starts, finish when it ends
@@ -1027,6 +1048,7 @@
              ['🗝️ Remove ElevenLabs key', async () => { await api.prefAction('remove-eleven'); cfg.elevenVoice = ''; openMainMenu('settings'); }]]
           : [['🎙️ Set up ElevenLabs voice', () => openKeyPrompt('eleven')]]),
         [`🆓 Free natural voices: ${p.kokoro === false ? 'off' : p.kokoroState === 'ready' ? 'on' : p.kokoroState === 'loading' ? `getting ready… ${p.kokoroPct || 0}%` : p.kokoroState === 'error' ? 'not working' : 'on'}`, async () => { await api.prefAction('toggle:kokoro'); cfg.kokoro = p.kokoro === false; openMainMenu('settings'); }],
+        ...(p.kokoro !== false && p.chatterCan ? [[`🎭 Voice with feelings: ${p.chatter === false ? 'off' : p.chatterState === 'ready' ? 'on' : p.chatterState === 'loading' ? `getting ready… ${p.chatterPct || 0}%` : p.chatterState === 'error' ? 'not working' : 'on'}`, async () => { await api.prefAction('toggle:chatter'); cfg.chatter = p.chatter === false; openMainMenu('settings'); }]] : []),
         ...(p.kokoro !== false ? [[`🎧 Pick the voices: ${kokoroName(p.kokoroVoice)}, ${kokoroName(p.kokoroVoiceWife)}, ${kokoroName(p.kokoroVoiceKids)}`, () => pickKokoroVoice('dad')]] : []),
         ['🖥️ Try another Mac voice', () => nextVoice()]
       ] },

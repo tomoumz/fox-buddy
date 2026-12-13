@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('fox', {
   elevenVoices: () => ipcRenderer.invoke('eleven-voices'),
   elevenSpeak: (text, voiceId) => ipcRenderer.invoke('eleven-speak', text, voiceId),
   elevenPick: (id, name, who) => ipcRenderer.invoke('eleven-pick', id, name, who),
-  kokoroSpeak: (text, voice, speed) => ipcRenderer.invoke('kokoro-speak', text, voice, speed),
+  kokoroSpeak: (text, voice, speed, mood) => ipcRenderer.invoke('kokoro-speak', text, voice, speed, mood),
   kokoroCancel: (id) => ipcRenderer.send('kokoro-cancel', id),
   kokoroStatus: () => ipcRenderer.invoke('kokoro-status'),
   openElevenKeys: () => ipcRenderer.send('open-eleven-keys'),
