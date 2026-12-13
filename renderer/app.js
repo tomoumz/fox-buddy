@@ -964,7 +964,7 @@
   const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
     if (tab === 'play') return [
-      ['📜 Daily quests', () => showQuests()], ['✈️ Plane mission', () => startFlying()], ['🏆 Flight scores', () => showScoresBubble()], ['🪩 Disco night', () => startGame('dance')], ['🤿 Go diving', () => startDive()], ['🗺️ Timmy\'s Adventure', () => startAdventure()]
+      ['📜 Daily quests', () => showQuests()], ['🪩 Disco night', () => startGame('dance')], ['🗺️ Timmy\'s Adventure', () => startAdventure()]
     ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
@@ -1356,12 +1356,13 @@
   function questDay() { // today's three: one from each game, picked from the date so they hold all day
     const q = st.quests && typeof st.quests === 'object' ? st.quests : {};
     const today = dayKey();
-    if (q.day === today && Array.isArray(q.list) && q.list.length === 3) return q;
+    if (q.day === today && Array.isArray(q.list) && q.list.length === 3 && q.list.every((it) => QUESTS[it.id] && QUESTS[it.id].game === 'fun')) return q; /* a day picked when the plane and dive games were in the menu is picked again */
     let seed = [...today].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
-    const pickOf = (game) => { const ids = Object.keys(QUESTS).filter((k) => QUESTS[k].game === game); return ids[Math.floor(rnd() * ids.length)]; };
     const yesterday = dayKey(new Date(Date.now() - 864e5));
-    const nq = { day: today, list: ['plane', 'dive', 'fun'].map((g) => ({ id: pickOf(g), n: 0 })), done: false,
+    const pool = Object.keys(QUESTS).filter((k) => QUESTS[k].game === 'fun'), list = []; /* three different goals from the games in the menu: the Adventure, disco night and feeding Timmy */
+    while (list.length < 3) { const id = pool[Math.floor(rnd() * pool.length)]; if (!list.some((it) => it.id === id)) list.push({ id, n: 0 }); }
+    const nq = { day: today, list, done: false,
       streak: q.lastDone === yesterday || q.lastDone === today ? (q.streak || 0) : 0, lastDone: q.lastDone || '', medals: q.medals || 0 };
     st.quests = nq; saveQuests(); return nq;
   }
@@ -1402,7 +1403,7 @@
       if (felt.art['ui-medal']) { const im = document.createElement('img'); im.src = felt.art['ui-medal'].src; im.style.cssText = `height:74px;flex:none;opacity:${q.done ? 1 : 0.3}`; box.appendChild(im); }
       el.appendChild(box);
       const row = document.createElement('div'); row.className = 'btns';
-      for (const [label, fn] of [['✈️ Fly', () => { shut('dad'); startFlying(); }], ['🤿 Dive', () => { shut('dad'); startDive(); }], ['Close', () => shut('dad')]]) {
+      for (const [label, fn] of [['🗺️ Adventure', () => { shut('dad'); startAdventure(); }], ['Close', () => shut('dad')]]) {
         const btn = document.createElement('button'); btn.textContent = label; btn.onclick = (e) => { e.stopPropagation(); fn(); }; row.appendChild(btn);
       }
       el.appendChild(row);
@@ -3361,6 +3362,7 @@
     else if (cmd === 'fly') startFlying();
     else if (cmd === 'dive') startDive();
     else if (cmd === 'meadow') startMeadow(1);
+    else if (cmd === 'adventure') startAdventure();
     else if (/^meadow[2345]$/.test(cmd)) startMeadow(+cmd.slice(6));
     else if (cmd === 'wife') startWifeVisit();
     else if (cmd === 'coffee') { if (mode === 'sleep' || mode === 'nap') wakeUp('quiet'); drinkCoffee(); }

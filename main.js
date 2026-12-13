@@ -137,9 +137,8 @@ function buildMenu() {
     { label: `👧 Call ${(config.twins || ['Sussie', 'Mimi']).join(' & ')}`, click: () => send('command', 'twins') },
     {
       label: '🎮 Play with me', submenu: [
-        { label: '✈️ Plane mission (carrot squadron!)', click: () => send('command', 'fly') },
         { label: '🪩 Disco night', click: () => send('command', 'game:dance') },
-        { label: '🤿 Go diving', click: () => send('command', 'dive') }
+        { label: '🗺️ Timmy\'s Adventure', click: () => send('command', 'adventure') }
       ]
     },
     { type: 'separator' },
