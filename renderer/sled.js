@@ -233,7 +233,7 @@
       }
       if (!heart.got && near(heart.x, heart.y, fox.x, fy(), 85)) { heart.got = true; hearts = Math.min(3, hearts + 1); sfx('bell'); burst(heart.x, heart.y, 14, ['#ff5a7a', '#ffd6e6', '#ffffff'], 200); float(heart.x, heart.y - 40, '+❤️', '#ffd6e6'); say(pick(['A heart from Chili Pepper! Here we go.', 'Full of love and ready!']), 3); }
       if (!checkpointHit && fox.x > L.check + 40) { checkpointHit = true; checkpoint = L.check; hearts = 3; sfx('bell'); say(pick(L.lines.check), 3.2); env.onCheck && env.onCheck(); }
-      if (boss.state === 'wait' && fox.x > L.arena[0] - 700) { boss.state = 'fight'; boss.t = 0; boss.x = fox.x + 900; boss.mode = 'ahead'; boss.modeT = 3.2; boss.gap = 520; say(L.lines.boss, 3.2); }
+      if (boss.state === 'wait' && fox.x > L.arena[0] - 700) { boss.state = 'fight'; checkpoint = Math.max(checkpoint, L.chase.x1 + 250); /* out of hearts in the race: try the sergeant again */ boss.t = 0; boss.x = fox.x + 900; boss.mode = 'ahead'; boss.modeT = 3.2; boss.gap = 520; say(L.lines.boss, 3.2); }
       if (prize.state === 'free' && near(prize.x, prize.y, fox.x, fy(), 110, 110)) win();
     }
 
@@ -384,10 +384,25 @@
         ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
       }
     }
+    function drawCrevasse(ctx, a, b, k, h, sx, sy) { // an icy chasm: jagged walls that close in as it goes down, lit ice faces, icicles under the lips
+      const ya = base(a), yb = base(b), top = Math.min(ya, yb), wob = (i, s) => Math.sin(i * 2.7 + s) * 10 + Math.sin(i * 1.3 + s * 2) * 6;
+      const L0 = [], R0 = [];
+      for (let i = 0; i <= 8; i++) { const dy = i * 70, t = Math.min(1, i / 8); L0.push([a + 6 + t * (b - a) * 0.28 + wob(i, a), ya + dy]); R0.push([b - 6 - t * (b - a) * 0.28 + wob(i, b), yb + dy]); }
+      const gr = ctx.createLinearGradient(0, sy(top), 0, sy(top + 560)); gr.addColorStop(0, '#a9d4f2'); gr.addColorStop(0.45, '#3f73a8'); gr.addColorStop(1, '#0f2747');
+      ctx.fillStyle = '#0f2747'; ctx.fillRect(sx(a) - 2, sy(top + 540), (b - a) * k + 4, h); // the deep dark below the walls
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(sx(a), sy(ya)); for (const [x, y] of L0) ctx.lineTo(sx(x), sy(y)); for (let i = R0.length - 1; i >= 0; i--) ctx.lineTo(sx(R0[i][0]), sy(R0[i][1])); ctx.lineTo(sx(b), sy(yb)); ctx.closePath(); ctx.fill();
+      // the ice walls: a lit face on the left (the sun is behind Timmy), a shadowed one on the right
+      const face = (pts, edgeX, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(sx(edgeX), sy(pts[0][1] - 4)); for (const [x, y] of pts) ctx.lineTo(sx(x), sy(y)); ctx.lineTo(sx(edgeX), sy(pts[pts.length - 1][1])); ctx.closePath(); ctx.fill(); };
+      face(L0, a - 2, 'rgba(214,238,255,0.85)'); face(R0, b + 2, 'rgba(120,170,215,0.75)');
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2 * k; ctx.beginPath(); for (let i = 1; i < 5; i++) { const [x, y] = L0[i]; ctx.moveTo(sx(x - 4), sy(y - 22)); ctx.lineTo(sx(x + 6), sy(y + 12)); } ctx.stroke();
+      // icicles under both lips
+      ctx.fillStyle = '#e6f6ff'; ctx.strokeStyle = '#9fcbeb'; ctx.lineWidth = 1.5 * k;
+      for (const [ex, ey, dir] of [[a, ya, 1], [b, yb, -1]]) for (let i = 0; i < 4; i++) { const x = ex + dir * (8 + i * 16), len = 26 + ((i * 37 + Math.round(ex)) % 3) * 12; ctx.beginPath(); ctx.moveTo(sx(x - 7), sy(ey + 6)); ctx.lineTo(sx(x), sy(ey + 6 + len)); ctx.lineTo(sx(x + 7), sy(ey + 6)); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    }
     function drawSnow(ctx, k, w, h, sx, sy) { // the slope, with the crevasses cut out of it
       const x0 = cam - 40, x1 = cam + viewW() + 40, stepX = 10;
       // the crevasses: dark blue ice going down
-      for (const [a, b] of L.gaps) if (b > x0 && a < x1) { const gr = ctx.createLinearGradient(0, sy(gAny(a)), 0, h); gr.addColorStop(0, '#7fb3da'); gr.addColorStop(1, '#1d3d66'); ctx.fillStyle = gr; ctx.fillRect(sx(a) - 2, sy(Math.min(gAny(a), gAny(b))), (b - a) * k + 4, h); }
+      for (const [a, b] of L.gaps) if (b > x0 && a < x1) drawCrevasse(ctx, a, b, k, h, sx, sy);
       let open = false; ctx.fillStyle = '#f7fbff'; ctx.strokeStyle = '#bcdcf2'; ctx.lineWidth = 6 * k;
       const edge = new Path2D(), fill = new Path2D();
       let segStart = null, lastX = null;
@@ -405,7 +420,15 @@
       ctx.fillStyle = 'rgba(255,255,255,0.9)'; for (let i = 0; i < 30; i++) { const xw = Math.floor(cam / 131) * 131 + i * 131, y = g(xw); if (y != null && Math.sin(d.t * 3 + i) > 0.6) star4(ctx, sx(xw + 30), sy(y + 30 + (i * 37) % 60), 4 * k); }
       ctx.restore();
       // the jump ramps: a wooden edge on the lip
-      for (const kk of L.kickers) if (kk.x > x0 && kk.x - 200 < x1) { const y = g(kk.x); ctx.strokeStyle = '#9a6a3a'; ctx.lineWidth = 7 * k; ctx.beginPath(); ctx.moveTo(sx(kk.x - 190), sy(base(kk.x - 190))); ctx.lineTo(sx(kk.x), sy(y)); ctx.stroke(); }
+      for (const kk of L.kickers) if (kk.x > x0 && kk.x - 200 < x1) { /* planks along the curve of the snow ramp and a flag on its lip */
+        const lipY = g(kk.x);
+        ctx.strokeStyle = '#6e4626'; ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
+        ctx.strokeStyle = '#a8743f'; ctx.lineWidth = 8 * k; ctx.beginPath();
+        for (let x = kk.x - 150; x <= kk.x; x += 10) { const y = g(Math.min(x, kk.x - 0.5)) - 3; if (x === kk.x - 150) ctx.moveTo(sx(x), sy(y)); else ctx.lineTo(sx(x), sy(y)); } ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,240,210,0.6)'; ctx.lineWidth = 2 * k; ctx.beginPath(); for (let x = kk.x - 140; x <= kk.x; x += 10) { const y = g(Math.min(x, kk.x - 0.5)) - 6; if (x === kk.x - 140) ctx.moveTo(sx(x), sy(y)); else ctx.lineTo(sx(x), sy(y)); } ctx.stroke();
+        ctx.lineCap = 'butt';
+        const fx = kk.x - 4, fy = lipY - 4, wave = Math.sin(d.t * 6) * 4; ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.moveTo(sx(fx), sy(fy)); ctx.lineTo(sx(fx), sy(fy - 70)); ctx.stroke();
+        ctx.fillStyle = '#e8453c'; ctx.beginPath(); ctx.moveTo(sx(fx), sy(fy - 70)); ctx.lineTo(sx(fx + 34), sy(fy - 60 + wave)); ctx.lineTo(sx(fx), sy(fy - 48)); ctx.closePath(); ctx.fill(); }
     }
     function drawBall(ctx, x, y, r, rot, big) {
       ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
@@ -472,6 +495,7 @@
     d.fox = fox;
     d.state = () => ({ hearts, stars: stars.filter((s) => s.got).length, starsTotal: stars.length, acorns: acorns.map((a) => a.got), boss: boss.state, bossHp: boss.hp, check: checkpointHit, time: d.t, phase: d.phase, air: null, tricks });
     d.foxScreen = () => [(fox.x - cam) * u(), (fox.y - 180 - camY) * u()];
+    d.footScreen = () => (fox.y + 10 - camY) * u();
     d.level = L; d.world = { stars, acorns, boss, teddy: prize, prize, rocks, ices, throwers, balls, giant, ground: g, slope: gs, groundAny: gAny, get cam() { return cam; } };
     camY = camYFor(START); d.ready = 3; float(fox.x + 120, fox.y - 230, '3', '#ffffff');
     say(pick(L.lines.start), 3.5);

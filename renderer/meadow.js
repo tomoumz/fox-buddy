@@ -15,7 +15,7 @@
   const GY = 790;                     // the top of the ground
   const FH = 175;                     // Timmy's height
   // heights: a full jump is about 1.5 Timmys; mushroom and stomp bounces keep the heights the level was built for
-  const RUN = 580, ACC = 6000, AIR_ACC = 3900, FRICTION = 5200, GRAV = 5100, JUMP = 1560, CUT = 600, MUSH = 2370, STOMP = 1130;
+  const HOP_RUN = 230, RUN = 580, ACC = 6000, AIR_ACC = 3900, FRICTION = 5200, GRAV = 5100, JUMP = 1560, CUT = 600, MUSH = 2370, STOMP = 1130;
   const BGRAV = 2700;                 // the boss, the teddy and the victory hops keep their own floatier gravity
   const INV = 1.5;
   const HANG = { 'timmy-hang-0': [0.379, 0.122], 'timmy-hang-1': [0.392, 0.123] }; // where his paw is in the hanging poses
@@ -43,7 +43,7 @@
     stumps: [{ x: 820 }, { x: 6250 }],
     clouds: [{ x0: 6600, x1: 6880, y: 690, w: 200, sp: 0.55 }, { x: 7070, y0: 460, y1: 700, w: 190, sp: 0.45, vert: true }, { x0: 7180, x1: 7300, y: 610, w: 170, sp: 0.8, ph: 1.5 }],
     mushrooms: [{ x: 3400 }, { x: 4700 }],
-    carrots: [[950, 1350], [1850, 2150], [2300, 2650], [3000, 3300], [4400, 4640], [4960, 5260], [5900, 6400], [7500, 7900]],
+    carrots: [[950, 1300], [1850, 2150], [2300, 2520], [3000, 3300], [4400, 4640], [4940, 5110], [5900, 6320], [7500, 7900]], /* each patrol stops well short of the next pit: a stomp with → held lands safe */
     acorns: [{ x: 1300, y: GY - 55, bush: true }, { x: 5090, y: 150 }, { x: 7070, y: 250 }],
     check: 5680,                       // Chili Pepper waits here
     heart: { x: 8000, y: GY - 120 },   // a quiet breather before the boss: a spare heart
@@ -84,7 +84,7 @@
     stumps: [{ x: 700 }, { x: 5900 }],
     clouds: [{ x0: 6450, x1: 6750, y: 650, w: 200, sp: 0.5 }, { x: 7350, y0: 450, y1: 690, w: 190, sp: 0.5, vert: true }],
     mushrooms: [{ x: 5650 }],
-    carrots: [[1250, 1650], [2450, 2900], [3500, 4100], [5750, 6100], [7950, 8450]],
+    carrots: [[1250, 1560], [2450, 2900], [3500, 4100], [5700, 5860], [7950, 8450]],
     acorns: [{ x: 4150, y: GY - 55, bush: true }, { x: 4700, y: 130 }, { x: 7350, y: 240 }],
     plants: [{ x: 1820, y: GY }, { x: 4200, y: GY }, { x: 4610, y: 640 }, { x: 6120, y: GY }, { x: 7000, y: 640 }],
     // wind zones: vx pushes sideways (px/s), lift raises a floating Timmy; on/off seconds (on 0 = always blowing)
@@ -162,8 +162,9 @@
       if (hearts <= 0) { say(pick(['Oof! Back to the last checkpoint, then!', 'Whoops! Let me try that again.'])); respawn(); }
       else say(pick(['Ouch! Those carrots are prickly!', 'Hey! No poking!', 'Careful, Timmy…']), 2);
     }
-    function respawn() { lastGround = lastPress = NEVER; hearts = 3; fox.x = checkpoint; fox.y = GY - 300; fox.vx = 0; fox.vy = 0; fox.inv = INV; fox.ground = false; arenaLock = false; if (boss.state === 'fight') { boss.state = 'wait'; boss.x = L.bossX; } }
-    function fell() { falls++; hearts--; sfx('hurt'); if (hearts <= 0) { say('Back to the checkpoint! You can do it!'); respawn(); return; } say(pick(['Whoa, that was a long way down!', 'Splat! I\'ll jump sooner next time.']), 2.5); lastGround = lastPress = NEVER; fox.x = lastSafe.x; fox.y = lastSafe.y - 260; fox.vx = 0; fox.vy = 0; fox.inv = INV; }
+    function respawn() { lastGround = lastPress = NEVER; hearts = 3; fox.x = checkpoint; fox.y = GY - 300; arenaLock = false; backCam(); fox.vx = 0; fox.vy = 0; fox.inv = INV; fox.ground = false; arenaLock = false; if (boss.state === 'fight') { boss.state = 'wait'; boss.x = L.bossX; } }
+    function fell() { falls++; hearts--; sfx('hurt'); if (hearts <= 0) { say('Back to the checkpoint! You can do it!'); respawn(); return; } say(pick(['Whoa, that was a long way down!', 'Splat! I\'ll jump sooner next time.']), 2.5); lastGround = lastPress = NEVER; fox.x = lastSafe.x; fox.y = lastSafe.y - 260; fox.vx = 0; fox.vy = 0; fox.inv = INV; backCam(); }
+    function backCam() { /* the camera swings back to him at once: otherwise the screen edge would shove him onto the lip of the pit */ focusX = fox.x; lookX = 0; if (!arenaLock) cam = Math.max(0, Math.min(cam, fox.x - viewW() * 0.4)); }
     let lastSafe = { x: 330, y: GY };
     function dropPuff() { if (!fox.puff) return; fox.puff = false; fox.glided = false; for (let k = 0; k < 14; k++) parts.push({ x: fox.x + rand(-30, 30), y: fox.y - FH * 1.2 + rand(-25, 25), vx: rand(60, 220), vy: rand(-120, 20), life: rand(1.2, 2), t: 0, c: '#ffffff', r: 3, seed: true, grav: -20 }); }
     // the wind where (x, y) is: sideways push and whether an updraft lifts him
@@ -229,7 +230,8 @@
       const dir = (right() ? 1 : 0) - (left() ? 1 : 0);
       const acc = fox.ground ? ACC : AIR_ACC;
       if (dir) { fox.vx += dir * acc * dt; fox.face = dir; } else if (fox.ground) { const f = FRICTION * dt; fox.vx = Math.abs(fox.vx) <= f ? 0 : fox.vx - Math.sign(fox.vx) * f; }
-      fox.vx = clamp(fox.vx, -RUN, RUN);
+      const run = fox.hop && !fox.ground ? HOP_RUN : RUN; /* a carrot bounce goes mostly up: holding → never flings him into the pit after it */
+      fox.vx = clamp(fox.vx, -run, run);
       // the jump core: buffer, coyote time, variable height, all counted in whole ticks
       const jk = jumpKey(), pressed = pressLatch || (jk && !jumpHeld); pressLatch = false;
       if (pressed) lastPress = tick;
@@ -252,7 +254,8 @@
         fox.glided = true;
         if (W0.lift) { fox.vy += (LIFT_V - fox.vy) * (1 - Math.exp(-dt * 3)); if (!d.saidLift) { d.saidLift = true; say('Wheee! The wind lifts me up!', 2.5); } }
         else {
-          fox.vy = Math.min(fox.vy + GRAV * GLIDE_G * dt, GLIDE_FALL);
+          const overGround = LEVEL.ground.some(([a, b]) => fox.x > a + 60 && fox.x < b - 60); /* over safe ground the puff settles him down: no drifting past it into the next gap */
+          fox.vy = Math.min(fox.vy + GRAV * GLIDE_G * dt * (overGround ? 2.5 : 1), overGround ? 430 : GLIDE_FALL);
           fox.puffT -= dt; // the seeds blow off as he floats
           if (Math.random() < dt * 9) parts.push({ x: fox.x + rand(-20, 20), y: fox.y - FH * 1.45, vx: rand(-160, -40) * fox.face, vy: rand(-80, 0), life: rand(0.9, 1.4), t: 0, c: '#ffffff', r: 2.5, seed: true, grav: -10 });
           if (fox.puffT <= 0) { dropPuff(); fox.gliding = false; say(pick(['Oops, all the seeds blew away!', 'No more seeds! Down I go!']), 2); }
@@ -271,7 +274,7 @@
       if (fox.vy >= 0) {
         for (const [a, b, top, owner] of surfaces()) {
           if (fox.x < a - 22 || fox.x > b + 22) continue;
-          if (fox.prevY <= top + 2 + (owner ? Math.abs(owner.dy) + 2 : 0) && fox.y >= top) { fox.y = top; fox.vy = 0; fox.ground = true; fox.plat = owner; break; }
+          if (fox.prevY <= top + 2 + (owner ? Math.abs(owner.dy) + 2 : 0) && fox.y >= top) { fox.y = top; fox.vy = 0; fox.ground = true; fox.plat = owner; fox.hop = false; break; }
         }
         for (const m of mush) { // the mushroom cap throws him high
           const top = GY - 122;
@@ -286,7 +289,9 @@
       }
       // squash and stretch spring back with a little overshoot
       fox.sqv += (-340 * fox.sq - 17 * fox.sqv) * dt; fox.sq += fox.sqv * dt;
-      if (fox.ground && !fox.plat) lastSafe = { x: fox.x, y: fox.y };
+      if (fox.ground && !fox.plat) { /* come back well inside the ledge he stood on, never on its lip: a child still holding → would walk straight off again */
+        const sf = surfaces().find(([a, b, top, o]) => !o && Math.abs(top - fox.y) < 3 && fox.x >= a - 24 && fox.x <= b + 24); /* he may stand a little past the lip */
+        if (sf) lastSafe = { x: sf[1] - sf[0] < 460 ? (sf[0] + sf[1]) / 2 : clamp(fox.x, sf[0] + 230, sf[1] - 230), y: fox.y }; }
       if (fox.ground && fox.plat) lastSafe = { x: fox.plat.cx, y: fox.plat.cy };
       fox.inv = Math.max(0, fox.inv - dt);
       fox.step += Math.abs(fox.vx) * dt;
@@ -311,7 +316,7 @@
       }
       // Chili Pepper's checkpoint
       if (!checkpointHit && fox.x > LEVEL.check + 40) { checkpointHit = true; checkpoint = LEVEL.check; hearts = 3; sfx('bell'); burst(LEVEL.check + 150, GY - 140, 16, ['#ff9ec0', '#ffffff', '#ffd6e6'], 200); say(pick(L.lines.check), 3.2); env.onCheck && env.onCheck(); }
-      if (arenaLock && boss.state === 'wait') { boss.state = 'fight'; boss.hopT = 1.2; say(L.lines.boss, 3); }
+      if (arenaLock && boss.state === 'wait') { boss.state = 'fight'; checkpoint = Math.max(checkpoint, LEVEL.arena[0] - 250); /* out of hearts in the fight: try the boss again, not the whole second half */ boss.hopT = 1.2; say(L.lines.boss, 3); }
       // the teddy: home free
       if (teddy.state === 'free' && Math.abs(teddy.x - fox.x) < 70 && Math.abs(teddy.y - (L.prize.floaty ? fox.y - FH * 0.5 : fox.y)) < (L.prize.floaty ? 140 : 120)) win();
     }
@@ -323,7 +328,7 @@
         if (d.phase !== 'play') continue;
         const top = GY - 118;
         if (Math.abs(c.x - fox.x) < 52 && fox.y > top - 6 && fox.y - FH * 0.8 < GY) {
-          if (fox.vy > 60 && fox.prevY <= top + 40) { c.alive = false; c.squash = 0; fox.vy = -(jumpKey() ? STOMP * 1.25 : STOMP); fox.y = top; sfx('pop'); burst(c.x, top + 30, 12, ['#ff8a2a', '#5f9a3a', '#ffd08a'], 220); float(c.x, top - 20, '+1 🥕'); feedback('medium'); fox.sq = -0.12; fox.sqv = 0; if (!d.saidStomp) { d.saidStomp = true; say('Stomp! Jump on the carrots from above!', 2.5); } }
+          if (fox.vy > 60 && fox.prevY <= top + 40) { c.alive = false; fox.hop = true; c.squash = 0; fox.vy = -(jumpKey() ? STOMP * 1.25 : STOMP); fox.y = top; sfx('pop'); burst(c.x, top + 30, 12, ['#ff8a2a', '#5f9a3a', '#ffd08a'], 220); float(c.x, top - 20, '+1 🥕'); feedback('medium'); fox.sq = -0.12; fox.sqv = 0; if (!d.saidStomp) { d.saidStomp = true; say('Stomp! Jump on the carrots from above!', 2.5); } }
           else hurt(c.x);
         }
       }
@@ -548,6 +553,7 @@
     d.fox = fox;
     d.state = () => ({ hearts, stars: stars.filter((s) => s.got).length, starsTotal: stars.length, acorns: acorns.map((a) => a.got), boss: boss.state, bossHp: boss.hp, check: checkpointHit, time: d.t, phase: d.phase });
     d.foxScreen = () => [(fox.x - cam) * u(), (fox.y - FH - camY) * u()];
+    d.footScreen = () => (fox.y - camY) * u(); /* his feet: a speech bubble goes under him when the HUD is above */
     d.level = LEVEL; d.world = { stars, acorns, carrots, boss, teddy, clouds, mush, plants, winds, get cam() { return cam; } };
     say(pick(L.lines.start), 3.5);
     return d;

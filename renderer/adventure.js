@@ -125,7 +125,7 @@
     const float = (x, y, text, color = '#fff6d6') => texts.push({ x, y, text, color, t: 0 });
     const feedback = (tier) => { const T = { small: [0.12, 0], medium: [0.32, 0.05], large: [0.75, 0.12] }[tier]; trauma = Math.min(1, trauma + T[0]); hitStop = Math.max(hitStop, T[1]); };
     const near = (ax, ay, bx, by, rx, ry = rx) => ((ax - bx) / rx) ** 2 + ((ay - by) / ry) ** 2 < 1;
-    function respawn() { hearts = 3; fox.x = checkpoint; fox.y = START.y; fox.vx = FLY ? 300 : 0; fox.vy = 0; fox.inv = INV; fox.air = AIR_MAX; arenaLock = false; if (boss.state === 'fight') { boss.state = 'wait'; boss.x = L.bossX; } drops.length = 0; }
+    function respawn() { hearts = 3; fox.x = checkpoint; fox.y = START.y; fox.vx = FLY ? 300 : 0; fox.vy = 0; fox.inv = INV; fox.air = AIR_MAX; arenaLock = false; if (boss.state === 'fight') { boss.state = 'wait'; boss.x = L.bossX; } drops.length = 0; cam = Math.max(0, fox.x - viewW() * 0.3); focusX = fox.x; lookX = 0; /* the camera comes back with him, or the screen edge would hold him in place */ }
     function hurt(fx, fy, why) {
       if (fox.inv > 0 || d.phase !== 'play') return;
       hearts--; hits++; fox.inv = INV; const a = Math.atan2(fox.y - fy, fox.x - fx); fox.vx = Math.cos(a) * 380 + (FLY ? 120 : 0); fox.vy = Math.sin(a) * 380;
@@ -185,7 +185,7 @@
       }
       if (!heart.got && near(heart.x, heart.y, fox.x, fox.y, 80)) { heart.got = true; hearts = Math.min(3, hearts + 1); fox.air = AIR_MAX; sfx('bell'); burst(heart.x, heart.y, 14, ['#ff5a7a', '#ffd6e6', '#ffffff'], 200); float(heart.x, heart.y - 40, '+❤️', '#ffd6e6'); say(pick(['A heart from Chili Pepper! Deep breath… here we go.', 'Full of love and ready!']), 3); }
       if (!checkpointHit && fox.x > L.check + 40) { checkpointHit = true; checkpoint = L.check; hearts = 3; fox.air = AIR_MAX; sfx('bell'); say(pick(L.lines.check), 3.2); env.onCheck && env.onCheck(); }
-      if (arenaLock && boss.state === 'wait') { boss.state = 'fight'; boss.t = 0; say(L.lines.boss, 3.2); }
+      if (arenaLock && boss.state === 'wait') { boss.state = 'fight'; checkpoint = Math.max(checkpoint, L.arena[0] - 300); /* out of hearts in the fight: try the boss again */ boss.t = 0; say(L.lines.boss, 3.2); }
       if (prize.state === 'free' && near(prize.x, prize.y, fox.x, fox.y, 110, 100)) win();
     }
 
@@ -562,7 +562,12 @@
         ctx.strokeStyle = '#6a5a4a'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(sx(B.x), sy(B.y + 150)); ctx.lineTo(sx(prize.state === 'held' ? prize.x : B.x), sy(prize.state === 'held' ? prize.y - 30 : B.y + 170)); ctx.stroke();
         ctx.save(); ctx.translate(sx(B.x), sy(B.y - 40)); ctx.scale(1 + sq * 0.3, 1 - sq); ctx.rotate(B.state === 'beaten' ? Math.sin(B.beaten * 6) * 0.2 : Math.sin(d.t * 0.8) * 0.04);
         if (im) put(ctx, im, 0, 50 * k, 380 * k); else emojiAt(ctx, '🎈', 0, 0, 280 * k);
-        if (rider) { /* the sergeant stands in the basket (beaten, he sinks away in it, dizzy): draw him, then the basket's front again over his legs */
+        if (!im) { /* the pixel look: no felt balloon, so hang a basket under the emoji and put the sergeant in it */
+          ctx.strokeStyle = '#6a5a4a'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(-60 * k, 95 * k); ctx.lineTo(-42 * k, 165 * k); ctx.moveTo(60 * k, 95 * k); ctx.lineTo(42 * k, 165 * k); ctx.stroke();
+          ctx.save(); ctx.rotate(B.state === 'beaten' ? Math.sin(B.beaten * 9) * 0.3 : Math.sin(d.t * 3) * 0.08); emojiAt(ctx, '🥕', 0, 140 * k, 80 * k); ctx.restore();
+          if (B.state === 'beaten') emojiAt(ctx, '💫', 0, 90 * k, 40 * k);
+          ctx.fillStyle = '#a0682f'; ctx.fillRect(-46 * k, 162 * k, 92 * k, 46 * k); ctx.fillStyle = '#7a4a1e'; for (let i = 0; i < 3; i++) ctx.fillRect(-46 * k, (170 + i * 13) * k, 92 * k, 4 * k); ctx.fillStyle = '#c98a4a'; ctx.fillRect(-50 * k, 158 * k, 100 * k, 8 * k);
+        } else if (rider) { /* the sergeant stands in the basket (beaten, he sinks away in it, dizzy): draw him, then the basket's front again over his legs */
           put(ctx, rider, 0, 188 * k, 124 * k, B.state === 'beaten' ? Math.sin(B.beaten * 9) * 0.3 : Math.sin(d.t * 3) * 0.08);
           if (B.state === 'beaten') emojiAt(ctx, '💫', 0, 110 * k, 40 * k);
           if (im) { const hh = 380 * k, ww = hh * im.width / im.height, top = 50 * k - hh / 2, cut = 0.905; ctx.drawImage(im, 0, im.height * cut, im.width, im.height * (1 - cut), -ww / 2, top + hh * cut, ww, hh * (1 - cut)); }
@@ -587,6 +592,7 @@
       }
       if (im) put(ctx, im, sx(x), sy(y), P.h * k, Math.sin(d.t * 2) * 0.08); else emojiAt(ctx, P.emoji, sx(x), sy(y), P.h * 0.9 * k);
     }
+    let pxPlane = null;
     function drawFox(ctx, k, sx, sy) {
       if (fox.inv > 0 && d.phase === 'play' && Math.floor(fox.inv * 12) % 2) return;
       const x = sx(fox.x), y = sy(fox.y);
@@ -595,7 +601,13 @@
         ctx.rotate(fox.pitch); if (fox.face < 0 && d.phase === 'play') ctx.scale(-1, 1);
         const im = art('plane');
         if (im) { const ww = 240 * k, hh = ww * im.height / im.width; ctx.drawImage(im, -ww / 2, -hh * 0.55, ww, hh); }
-        else { emojiAt(ctx, '✈️', 0, 0, 120 * k); }
+        else if (window.Sprites && window.Sprites.drawPlane) { /* the pixel look: the same pixel plane with Captain Timmy as the plane mission (the ✈️ emoji always looked like it was climbing) */
+          if (!pxPlane) { pxPlane = document.createElement('canvas'); pxPlane.width = 72; pxPlane.height = 39; }
+          const g = pxPlane.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 72, 39); g.setTransform(1, 0, 0, 1, 1, 1);
+          window.Sprites.drawPlane(g, { frame: Math.floor(d.t * 10) % 4, spin: d.t * 30, gear: false, pilot: true, happy: d.phase === 'win' });
+          g.setTransform(1, 0, 0, 1, 0, 0); if (window.Sprites.outline) window.Sprites.outline(g, 72, 39);
+          const ww = 230 * k, hh = ww * 39 / 72; ctx.imageSmoothingEnabled = false; ctx.drawImage(pxPlane, -ww / 2, -hh * 0.6, ww, hh); ctx.imageSmoothingEnabled = true;
+        } else { ctx.rotate(Math.PI / 4); emojiAt(ctx, '✈️', 0, 0, 120 * k); }
       } else {
         const moving = Math.hypot(fox.vx, fox.vy) > 50 || d.phase === 'win';
         const name = moving ? 'dive-swim' + (1 + Math.floor(fox.swimT * 4) % 4) : 'dive-glide', im = art(name) || art('dive-swim1');
@@ -610,6 +622,7 @@
     d.fox = fox;
     d.state = () => ({ hearts, stars: stars.filter((s) => s.got).length, starsTotal: stars.length, acorns: acorns.map((a) => a.got), boss: boss.state, bossHp: boss.hp, check: checkpointHit, time: d.t, phase: d.phase, air: FLY ? null : fox.air, airMax: AIR_MAX });
     d.foxScreen = () => [(fox.x - cam) * u(), (fox.y - (FLY ? 70 : 90)) * u()];
+    d.footScreen = () => (fox.y + (FLY ? 55 : 70)) * u();
     d.level = L; d.world = { stars, acorns, boss, teddy: prize, prize, storms, carriers, bombers, bombs, crabs, jellies, puffers, sharks, clams, bubbles, vents, winds, get cam() { return cam; } };
     say(pick(L.lines.start), 3.5);
     return d;

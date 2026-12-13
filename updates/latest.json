@@ -1,6 +1,6 @@
 {
-  "version": "1.39.0",
-  "file": "fox-buddy-1.39.0.tar.gz",
-  "sha256": "7808c711d2ea69e08bfcf15a33dff638f23ebbd57c9a9c21f95789512762e843",
-  "notes": "Snow level redone: a real downhill run with a camera that follows, a ramp before every gap, snappier jumps and rolling snowballs. Level 3 no longer gets stuck after the balloon boss; the basket floats to Timmy."
+  "version": "1.40.0",
+  "file": "fox-buddy-1.40.0.tar.gz",
+  "sha256": "31238bb70c5c223209eef28828964b7f337ecd9050a31e033d4efc3962dc6038",
+  "notes": "Game check-up: safer respawns after falls, camera follows you back, boss retry starts just before the boss, gentler carrot bounce, float settles over ground, no stale speech, bubbles stay off the scoreboard, new crevasse and ramp art, pixel-look plane and boss balloon"
 }

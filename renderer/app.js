@@ -615,7 +615,7 @@
   window.addEventListener('mousedown', () => { lastUserAct = performance.now(); }, true);
   window.addEventListener('keydown', () => { lastUserAct = performance.now(); }, true);
   const sayQueue = new Map(); // speaker -> the next plain line, said once the current one is finished
-  function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false, keep = false, cls = '', important = false } = {}) {
+  function say(who, text, { buttons = null, life = null, kid = false, custom = null, menu = false, you = null, chat = false, force = false, keep = false, cls = '', important = false, fresh = false } = {}) {
     const speaker = who === 'dad' ? dad : who === 'wife' ? wife : kits[who];
     if (!speaker) return null;
     // 🤫 quiet mode: nobody says or writes anything on their own. Menus you open, answers you asked for, reminders and
@@ -630,7 +630,7 @@
     const plain = !buttons && !custom && !menu && !chat && !you;
     const cur = bubbles.get(who);
     if (plain && cur && !cur.interactive && !cur.chat && !/^\.{1,4}$/.test(cur.full) && (cur.speaking || cur.wait || cur.shown < Array.from(cur.full).length || cur.t < (cur.readUntil || 0))) {
-      const q = sayQueue.get(who) || []; q.push({ text, opts: { life, kid, force, keep, cls }, at: performance.now(), scene });
+      const q = (sayQueue.get(who) || []).filter((x) => !(fresh && x.opts.fresh)); q.push({ text, opts: { life, kid, force, keep, cls, fresh }, at: performance.now(), scene }); /* a game line only waits for the newest one: no 'One more!' after the boss is beaten */
       sayQueue.set(who, q.slice(-3));
       return cur;
     }
@@ -711,13 +711,16 @@
       const hgt = b.el.offsetHeight || 60;
       // only while flying high up: no room above, so show it under his feet (on the ground the strip grows instead)
       if (b.speaker.flying && H - bottom - hgt < 4) bottom = Math.round(H - (GROUND - b.speaker.jump) - hgt - 12);
+      if (meadow && b.speaker === dad && meadow.footScreen) { /* in a level, never over the HUD: high up, the bubble goes under him */
+        const hudEl = document.getElementById('hud'), hudB = hudEl && hudEl.offsetParent ? hudEl.getBoundingClientRect().bottom : 0;
+        if (H - bottom - hgt < hudB + 6) bottom = Math.round(H - meadow.footScreen() - hgt - 12); }
       if (left !== b.left) { b.left = left; b.el.style.left = left + 'px'; }
       if (bottom !== b.bottom) { b.bottom = bottom; b.el.style.bottom = bottom + 'px'; }
       const busy = (b.speaking || b.wait || b.shown < chars.length) && b.t < b.life + 12; // never close while he is still talking (but don't hang on a voice that never came)
       const waiting = sayQueue.has(who) && b.t >= (b.readUntil || 0) && !b.interactive; // the next line is waiting: move on once this one is read
       if ((b.t > b.life || waiting) && !(b.chat && chatOpen) && !busy) {
         b.speaker.mouth = false; shut(who);
-        const q = (sayQueue.get(who) || []).filter((x) => x.scene === scene && performance.now() - x.at < 12000), next = q.shift();
+        const q = (sayQueue.get(who) || []).filter((x) => x.scene === scene && performance.now() - x.at < (x.opts.fresh ? 3000 : 12000)), next = q.shift();
         if (q.length) sayQueue.set(who, q); else sayQueue.delete(who);
         if (next) say(who, next.text, next.opts);
       }
@@ -3114,7 +3117,7 @@
         if (name === 'sky') return felt.sky || null;
         return felt.art[name] || (name.startsWith('carrot-') && felt.carrots && felt.carrots[name.slice(7)]) || null;
       },
-      sfx, say: (text, life) => say('dad', text, { life, force: true }),
+      sfx, say: (text, life) => say('dad', text, { life, force: true, fresh: true }),
       onWin: (r) => {
         dad.star = 1.4; questEvent(n === 1 ? 'meadow' : 'meadow' + n);
         const old = meadowSave()[key] || { stars: 0, acorns: 0, time: 0 };
