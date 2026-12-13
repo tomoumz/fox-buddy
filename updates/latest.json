@@ -1,6 +1,6 @@
 {
-  "version": "1.45.0",
-  "file": "fox-buddy-1.45.0.tar.gz",
-  "sha256": "ddc83da6231ed44b5bac46a81e226d6342e6024e642c69137d3643cdfad2fce7",
-  "notes": "Daily quests removed"
+  "version": "1.46.0",
+  "file": "fox-buddy-1.46.0.tar.gz",
+  "sha256": "0d92443f821d29c9278862e9d443ae4d7986ef043ecdb7b123c9c4da556b8a61",
+  "notes": "Disco night moved into Timmy's menu; Play section removed"
 }

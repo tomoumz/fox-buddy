@@ -990,11 +990,8 @@
     openAskMenu();
   }
   // Timmy's menu: everything he can do, in four tabs.
-  const TABS = [['tasks', '📋 Tasks'], ['play', '🎮 Play'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
+  const TABS = [['tasks', '📋 Tasks'], ['ask', '💬 Ask'], ['timmy', '🦊 Timmy'], ['settings', '⚙️ Settings']];
   async function menuItems(tab) {
-    if (tab === 'play') return [
-      ['🪩 Disco night', () => startGame('dance')]
-    ];
     if (tab === 'ask') return [
       ['💪 Motivate me', () => askFor('motivation')], ['💡 Creative idea', () => askFor('creative')], ['😂 Tell a joke', () => askFor('joke')],
       ['🧘 Calm me down', () => askFor('calm')], ['🥰 Cheer me up', () => askFor('compliment')], ['💬 Let\'s talk', openChat]
@@ -1003,6 +1000,7 @@
       ['🥕 Feed a carrot', () => eatCarrot(true)], ['☕ Coffee break', () => { shut('dad'); drinkCoffee(); }],
       ['👧 Call the twins', () => callTwins()],
       [`💌 ${wifeName()}`, () => startWifeVisit()],
+      ['🪩 Disco night', () => startGame('dance')],
       ['🌙 Bedtime', () => { manualSleepUntil = Date.now() + 2 * 60 * 60 * 1000; goToSleep('night'); }]
     ];
     const p = await api.getPrefs();
@@ -1063,11 +1061,12 @@
     scene++; // drop any queued small talk so it can't cover the menu
     if (!tab) settingsGroup = null; // a fresh click on Timmy starts at the top
     menuTab = tab || menuTab;
+    if (!TABS.some(([k]) => k === menuTab)) menuTab = 'ask';
     const items = menuTab === 'tasks' ? [] : await menuItems(menuTab);
     const todo = menuTab === 'tasks' ? await api.assistantGet() : null;
     api.focus(); // so a click anywhere else closes the menu (see 'blur' below)
     const open = todo ? todo.tasks.filter((t) => !t.done).length : 0;
-    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'play' ? L.games.playMenu : menuTab === 'settings' ? ({ alerts: 'Alerts & sounds 🔔', voice: 'My voice 🗣️', family: 'Music & family 🎵', account: 'API key & memory 🔑' })[settingsGroup] || 'Settings ⚙️ What should I change?' : pick(L.askMenu);
+    const title = menuTab === 'tasks' ? (open ? `Here's your list, {you}! ${open} to go 💪` : 'Your list is clear! Anything for me? 📋') : menuTab === 'settings' ? ({ alerts: 'Alerts & sounds 🔔', voice: 'My voice 🗣️', family: 'Music & family 🎵', account: 'API key & memory 🔑' })[settingsGroup] || 'Settings ⚙️ What should I change?' : pick(L.askMenu);
     say('dad', title, { menu: true, life: 90, custom: (el) => {
       const tabs = document.createElement('div'); tabs.className = 'tabs';
       for (const [id, label] of TABS) {
@@ -1198,7 +1197,7 @@
   });
   window.addEventListener('focus', () => { if (chatOpen && !chatInput.disabled) chatInput.focus(); });
   const openAskMenu = () => openMainMenu('ask');
-  const openPlayMenu = () => openMainMenu('play');
+  const openPlayMenu = () => openMainMenu('timmy'); // the games live in Timmy's tab now (Disco night)
   // What to ask Claude for each button (when an API key is set); otherwise use the built-in lines.
   const ASK = {
     motivation: { pool: 'motivation', prompt: 'Give me a quick, personal motivational boost for right now. Use what you know about me.' },

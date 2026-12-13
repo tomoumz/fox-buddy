@@ -229,7 +229,6 @@ window.Lines = {
 
   games: {
     dance: "DANCE PARTY! 🎶",
-    playMenu: "Yesss! What do you want to play?"
   },
   dive: {
     boat: ["All aboard! Steer me anywhere and click to jump in. Word is, a shark guards a treasure chest by the old wreck... 🦈🚤", "Captain Timmy at the wheel! Park us close to the wreck: when I open that chest, I'll need to race the shark back here! 🦈🚤"],

@@ -135,11 +135,7 @@ function buildMenu() {
     { label: '☕ Coffee break', click: () => send('command', 'coffee') },
     { label: `💌 I miss ${config.wifeName || 'Chili Pepper'}`, click: () => send('command', 'wife') },
     { label: `👧 Call ${(config.twins || ['Sussie', 'Mimi']).join(' & ')}`, click: () => send('command', 'twins') },
-    {
-      label: '🎮 Play with me', submenu: [
-        { label: '🪩 Disco night', click: () => send('command', 'game:dance') }
-      ]
-    },
+    { label: '🪩 Disco night', click: () => send('command', 'game:dance') },
     { type: 'separator' },
     { label: 'Wake up now ☀️', click: () => send('command', 'wake') },
     { label: 'Bedtime now 🌙', click: () => send('command', 'sleep') },
