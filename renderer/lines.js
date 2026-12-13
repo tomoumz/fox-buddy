@@ -66,12 +66,6 @@ window.Lines = {
     "Ooh, a visitor! What do you need?"
   ],
 
-  quests: {
-    head: ["Today's quests, {you}! 📜", "Here's what we could do today! 📜"],
-    headDone: ["All done for today! Come back tomorrow for new ones! 🏅"],
-    one: ["Quest done: {q}! 📜✅", "Tick! {q}! ✅"],
-    all: ["ALL three quests done! That's a {n}-day streak and medal number {m}! 🏅🔥", "We did every quest today! {n} days in a row! 🏅"]
-  },
   plane: {
     appear: ["Ooh! Is that... MY plane?! ✈️", "Wait for it... ✈️"],
     suit: ["Captain Timmy, reporting for duty! ✈️", "Goggles: on. Scarf: fabulous. Let's fly! ✈️"],
