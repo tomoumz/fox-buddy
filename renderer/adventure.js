@@ -439,13 +439,18 @@
       drawKids(ctx, k, sx, sy, 140, GY - 8); drawBunny(ctx, k, sx, sy, L.check + 150, GY - 8);
     }
     function drawCloudSea(ctx, k, w, h, sx, sy) { // the soft sea of clouds he flies over (in front, so the plane dips into it)
-      const step = 230, x0 = Math.floor(cam / step) * step - step;
-      for (let x = x0, i = Math.floor(x0 / step); x < cam + viewW() + step; x += step, i++) {
-        const im = cloudImg(1 + ((i % 6) + 6) % 6), bob = Math.sin(d.t * 0.8 + i) * 5;
-        if (im) { const cw = 380 * k, ch = cw * im.height / im.width; ctx.drawImage(im, sx(x) - cw / 2, sy(GY - 30 + bob + (i % 2) * 18), cw, ch); }
-        else { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(sx(x), sy(GY + 30 + bob), 170 * k, 70 * k, 0, 0, TAU); ctx.fill(); }
+      /* no flat band under it: a soft shaded underlay, then rows of wool clouds stacked down to the bottom of the screen */
+      const top = sy(GY + 50), g = ctx.createLinearGradient(0, top, 0, top + 120 * k);
+      g.addColorStop(0, 'rgba(236,214,212,0)'); g.addColorStop(1, 'rgba(232,212,212,1)'); ctx.fillStyle = g; ctx.fillRect(0, top, w, Math.max(0, h - top));
+      const step = 230;
+      for (let row = 0; sy(GY - 30 + row * 75) < h + 20 && row < 12; row++) {
+        const off = (row % 2) * step / 2, x0 = Math.floor((cam - off) / step) * step - step + off;
+        for (let x = x0, i = Math.floor((x0 - off) / step); x < cam + viewW() + step; x += step, i++) {
+          const j = i + row * 3, im = cloudImg(1 + ((j % 6) + 6) % 6), bob = Math.sin(d.t * 0.8 + i + row) * (row ? 3 : 5);
+          if (im) { const cw = (380 + row * 30) * k, ch = cw * im.height / im.width; ctx.drawImage(im, sx(x) - cw / 2, sy(GY - 30 + row * 75 + bob + (i % 2) * 18), cw, ch); }
+          else { ctx.fillStyle = row ? '#f6eeee' : '#ffffff'; ctx.beginPath(); ctx.ellipse(sx(x), sy(GY + 30 + row * 75 + bob), (170 + row * 15) * k, 70 * k, 0, 0, TAU); ctx.fill(); }
+        }
       }
-      ctx.fillStyle = 'rgba(255,248,240,0.9)'; ctx.fillRect(0, sy(GY + 60), w, h);
     }
     function drawSkyThings(ctx, k, sx, sy, vis) {
       for (const s of storms) {

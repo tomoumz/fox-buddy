@@ -1,6 +1,6 @@
 {
-  "version": "1.40.0",
-  "file": "fox-buddy-1.40.0.tar.gz",
-  "sha256": "31238bb70c5c223209eef28828964b7f337ecd9050a31e033d4efc3962dc6038",
-  "notes": "Game check-up: safer respawns after falls, camera follows you back, boss retry starts just before the boss, gentler carrot bounce, float settles over ground, no stale speech, bubbles stay off the scoreboard, new crevasse and ramp art, pixel-look plane and boss balloon"
+  "version": "1.40.1",
+  "file": "fox-buddy-1.40.1.tar.gz",
+  "sha256": "53fc6b2e54abb8342cffd1b1e6917bf7f82a4068592c4e17a645718427a3378f",
+  "notes": "Flight level: the white bar at the bottom is gone; the cloud sea now fills the bottom of the screen with soft wool clouds"
 }
