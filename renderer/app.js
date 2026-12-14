@@ -99,6 +99,7 @@
   // only on this Mac. Without it everything stays pixel art.
   const felt = { walk: [], plane: null, carrots: {}, sky: null, art: {}, geo: null, clouds: [], phase: 0, lastX: null };
   const FELT_H = 150;                          // felt Timmy's height on screen
+  const FELT_SLEEP_H = 98;                     // curled up asleep: the same fox, so the same head and body size, only lower
   const FELT_STRIDE = 180 * FELT_H / 300;      // ground one walk cycle covers, so his boots don't slide (measured on the walk pictures)
   const loadImg = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
   // The pack is only pictures, so the plane's measurements are read from them: its propeller and its wheel each
@@ -1808,7 +1809,7 @@
   }
   // ----- the plane's size on screen, and where things are on it -----
   // The felt plane is bigger than the pixel one. Its picture stands on its wheel: bottom middle at (x, GROUND - alt).
-  const FELT_PLANE_W = PLANE.w * 1.5;
+  const FELT_PLANE_W = PLANE.w * 1.62; // the pilot's head is as big as Timmy's on the ground
   const feltPlaneOn = () => !!felt.plane && (!flight || flight.plane.pilot || !!felt.art['plane-empty']);
   const planeW = () => (feltPlaneOn() ? FELT_PLANE_W : PLANE.w);
   const planeH = () => (feltPlaneOn() ? FELT_PLANE_W * felt.plane.height / felt.plane.width : PLANE.h);
@@ -2595,9 +2596,9 @@
   }
   function drawFurnitureBack() {
     const fa = feltReady() ? felt.art : {};
-    if (furn.bed && fa['prop-bed'] && fa['timmy-sleep']) drawFeltArt(fa['prop-bed'], dad.x, 92, 0, -dad.dir, 0, 3);
+    if (furn.bed && fa['prop-bed'] && fa['timmy-sleep']) drawFeltArt(fa['prop-bed'], dad.x, 120, 0, -dad.dir, 0, 3);
     else if (furn.bed) blit(bedOff, bedG, (g) => drawBedBack(g), {}, dad.x - 29 * dad.dir, BED.w, BED.h, 0, -dad.dir);
-    if (furn.chair && fa['prop-chair'] && fa['timmy-sit']) drawFeltArt(fa['prop-chair'], dad.x - dad.dir * 14, 104, 0, -dad.dir, 0, 3);
+    if (furn.chair && fa['prop-chair'] && fa['timmy-sit']) drawFeltArt(fa['prop-chair'], dad.x - dad.dir * 14, 112, 0, -dad.dir, 0, 3);
     else if (furn.chair) blit(chairOff, chairG, (g) => drawChair(g), {}, dad.x - dad.dir * 4, CHAIR.w, CHAIR.h, 0, 1);
     for (const p of props) if (p.type === 'toy' && fa['prop-' + FELT_TOY[p.toy]]) { shadow(p.x, 46, 0); drawFeltArt(fa['prop-' + FELT_TOY[p.toy]], p.x, p.toy === 'beachball' ? 40 : p.toy === 'blocks' ? 50 : 54, 0, 1, 0, 2); }
       else if (p.type === 'toy') { shadow(p.x, TOY.w * 0.6, 0); blit(toyOff, toyG, (g, q) => drawToy(g, q.toy), p, p.x, TOY.w, TOY.h, 0, 1); }
@@ -3516,8 +3517,8 @@
     const pose = feltPose();
     if (pose) { // sleeping, coffee in his armchair, munching a carrot, disco
       const img = felt.art[pose], t = performance.now() / 1000;
-      if (pose === 'timmy-sleep') return drawFeltArt(img, dad.x + dad.dir * 4, 70 + Math.sin(t * 1.6) * 1.5, 24, dad.dir, 0, 0);
-      if (pose === 'timmy-sit') return drawFeltArt(img, dad.x + dad.dir * 6, FELT_H * 0.92, 4, dad.dir, 0, 0);
+      if (pose === 'timmy-sleep') return drawFeltArt(img, dad.x + dad.dir * 4, FELT_SLEEP_H + Math.sin(t * 1.6) * 1.5, 30, dad.dir, 0, 0);
+      if (pose === 'timmy-sit') return drawFeltArt(img, dad.x + dad.dir * 6, FELT_H, 6, dad.dir, 0, 0);
       if (pose === 'timmy-eat') return drawFeltArt(img, dad.x, FELT_H, dad.jump + Math.abs(Math.sin(t * 9)) * 2, dad.dir, 0, 3);
       return drawFeltArt(img, dad.x, FELT_H, dad.jump + dad.lift + Math.abs(Math.sin(t * 6.3)) * 7, dad.dir, Math.sin(t * 3.15) * 0.1 - (dad.rear || 0) * 0.5, 3);
     }

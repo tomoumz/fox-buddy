@@ -150,7 +150,7 @@
     const H0 = env.H(), sc = () => Math.max(0.2, env.H() / H0); // the sea is built once for this height; if the window grows or shrinks it is scaled to fit
     let W = env.W(), H = H0;
     const grow = env.fullH ? Math.max(1, env.fullH() / H0) : 1;  // if the window is still growing, the sea gets scaled up by this much later
-    const u = env.foxH ? clamp(env.foxH() / (SIZE.fox * 1.72) / grow, 0.2, 1.5) // everything is sized so that Timmy is as tall as he is on the desktop
+    const u = env.foxH ? clamp(env.foxH() / (SIZE.fox * 1.535) / grow, 0.2, 1.5) // everything is sized so that Timmy's head and body are as big as on the desktop (his fins make the diving pictures taller, so it is not 1.72)
       : clamp(H / 900, 0.55, 1.5);
     const WW = Math.max(W * 4.4, 5600 * u);                  // how wide the sea is
     const R = rng(20261211);
@@ -277,12 +277,12 @@
     const bubble = (x, y, r, vx = 0, vy = 0) => { if (bubbles.length < 260) bubbles.push({ x, y, r, vx, vy, ph: rand(0, TAU), t: 0 }); };
     function foxPose() { // which picture, how big, how turned: swimming flat, or pulled up to float upright
       const hov = fox.hover, side = fox.turn >= 0 ? 1 : -1;
-      if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * (pic(key).pixel ? 1.45 : 1.6) * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.18 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
+      if (hov > 0.5) { const k = (hov - 0.5) * 2, key = fox.pose === 'wow' ? 'wow' : 'wave'; return { key, name: key, h: size('fox') * (pic(key).pixel ? 1.45 : 1.72) * (0.9 + 0.1 * ease(k)), sx: side, rot: side * 0.18 * (1 - ease(k)) + Math.sin(d.time * 1.3) * 0.05 * k }; }
       const glide = fox.dash > 0.15, felt1 = !pic('swim1').pixel;
       // felt: always the one swimming picture, bent by a smooth kick (see putSwim); four separately drawn kick pictures
       // swapped in turn made his face and body change shape every frame
       const k = hov * 2, name = glide ? 'glide' : felt1 ? 'swim1' : 'swim' + (KICK[Math.floor(fox.kick) % KICK.length] + 1), im = pic(name);
-      const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 270 : 330) * u * im.height / im.width; // felt pictures: sized so his head and body match in both (the glide picture is drawn bigger, arms out)
+      const h = im.pixel ? size('fox') * (glide ? 0.95 : 1) : (glide ? 292 : 330) * u * im.height / im.width; // felt pictures: sized so his head and body match in both (the glide picture is drawn bigger, arms out)
       const tuck = 1 - 0.1 * Math.sin(Math.PI * clamp((fox.turnT || 0) / 0.22, 0, 1)); // a small tuck as he turns round
       return { key: glide ? 'glide' : 'swim', name, h: h * tuck, sx: fox.face, rot: fox.tilt * fox.face * (1 - k) - fox.face * 0.3 * ease(k) + Math.sin(fox.kick * 1.05) * 0.035 };
     }
